@@ -440,7 +440,8 @@ function showImage(source, displayPath, settings) {
 			if (settings["backgroundImage"] && settings["fitTo"] != "cover") {
 				html += '<img ';
 				if (coverStyle != '') html += 'style="' + coverStyle + '"';
-				html += 'class="image background ' + coverClasses + 'media" src="file://' + source + '"/>';
+				// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
+				html += 'class="image background ' + coverClasses + 'media" src="' + source + '"/>';
 			}
 			if (settings["fitTo"] == "cover") {
 				mainStyle = coverStyle;
@@ -450,7 +451,8 @@ function showImage(source, displayPath, settings) {
 			// Main image
 			html += '<img ';
 			if (mainStyle != '') html += 'style="' + mainStyle + '"';
-			html += 'class="image front ' + mainClasses +'media" src="file://' + source + '"/>';
+			// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
+			html += 'class="image front ' + mainClasses +'media" src="' + source + '"/>';
 		break;
 		case "video":
 			html = getVideoHTML5(source, settings);

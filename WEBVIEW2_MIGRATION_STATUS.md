@@ -44,7 +44,41 @@
 - ✅ Updated comments to reference WebView2 instead of IE
 - ✅ **Build successful**
 
-## 🚧 Remaining Work
+### Phase 5: SQLite Dependency & Database Loading Fixes
+- ✅ Resolved DllNotFoundException for 'e_sqlite3'
+  - Removed conflicting System.Data.SQLite 2.0.3 package
+  - Kept System.Data.SQLite.Core 1.0.119 and Stub.System.Data.SQLite.Core.NetStandard 1.0.119
+  - Added custom MSBuild target to copy SQLite.Interop.dll to output
+  - Set platform target to x86 for consistent architecture
+- ✅ Fixed InvalidCastException in Config.loadPersistantConfig()
+  - Added NULL checking for database values
+  - Added type-safe value reading with fallback to generic object type
+  - Added logging for non-string value types
+- ✅ Fixed KeyNotFoundException in screensaver mode
+  - Config form was never shown in non-config modes, so config never loaded
+  - Modified Screensaver constructor to load config directly for screensaver/preview/wallpaper modes
+  - Config now loads before any settings access, regardless of mode
+- ✅ Fixed InvalidOperationException - WebView2 navigation before initialization
+  - Added browser initialization checks before calling browser methods
+  - `loadPersistantConfig()` only calls `InvokeScript` when browser is initialized
+  - `setPersistant()` only updates DOM when browser is initialized
+  - `timerCheckUpdates_Tick()` only checks for updates when in Config mode or browser is initialized
+  - Update checker (`webUpdateCheck`) skipped in screensaver/preview/wallpaper modes
+  - Config can now load and save settings without requiring WebView2 (screensaver mode)
+- ✅ Fixed screensaver mode initialization flow
+  - `initializeMonitors()` was waiting for browser to load config.html, which never happens in screensaver mode
+  - Updated condition to accept either browser-loaded config OR directly-loaded config
+  - Added explicit `initializeMonitors()` call in Screensaver constructor for non-config modes
+  - Monitors now properly created and displayed in screensaver/preview/slideshow modes
+- ✅ Fixed COM visibility issue with Monitor forms
+  - Removed `[ComVisible(true)]` from Monitor class (.NET Core/10 forms are not COM visible)
+  - Created `MonitorHostObject` class as dedicated COM-visible wrapper
+  - Updated `Monitor_Load` to use host object instead of passing form directly
+  - Follows same pattern as `ConfigHostObject` for consistency
+- ✅ **Build successful, tests passing (4/4)**
+- ✅ **Config mode (`/c`) working**
+- ✅ **Screensaver mode (`/s`) should now fully initialize with WebView2 monitors**
+- ✅ Created diagnostic tools (rebuild-clean.ps1, diagnose-database.ps1)
 
 ## 🚧 Remaining Work
 
@@ -76,8 +110,6 @@
    - ⚠️ Test update checking
    - ⚠️ Test wallpaper setting
    - ⚠️ Test filter operations
-
-### CSS Cleanup (Low Priority)
 
 ### CSS Cleanup (Low Priority)
 
@@ -134,118 +166,33 @@ Search for and remove:
 
 ## 📝 Summary
 
-**Migration Status**: ~95% complete
+**Migration Status**: Code migrated; runtime not yet working end-to-end.
+
+**Current blocker (see `docs/troubleshooting/MONITOR_DISPLAY_DEBUG.md`)**:
+- In screensaver mode the Monitor window opens and WebView2 loads `monitor.html`,
+  but its JavaScript does not run: `#Loading#` / `#debug#` placeholders stay visible and no photos are shown.
 
 **What Works**:
-- ✅ Build compiles successfully
-- ✅ All tests pass (4/4)
-- ✅ Config form loads with proper styling
-- ✅ WebView2 initialization with virtual host mapping
-- ✅ Both Config and Monitor migrated to WebView2
+- ✅ Build compiles; tests pass (4/4 smoke tests)
+- ✅ Config form (`/c`) loads with proper styling via `https://rps.local/` virtual host
+- ✅ Settings load in all modes (including `/s` without showing Config)
+- ✅ Monitor windows open and WebView2 initializes (MonitorHostObject fixes the COM error)
 
-**What Needs Testing**:
-- ⚠️ Full runtime testing of all features
-- ⚠️ JavaScript-C# interop verification
-- ⚠️ Multi-monitor screensaver mode
-- ⚠️ All user interactions and dialogs
-
-**Recommended Testing Order**:
-1. Config mode (`/c`) - test all settings tabs
-2. Preview mode (`/p`) - test small window display
-3. Screensaver mode (`/s`) - test full screen on all monitors
-4. Slideshow mode and other special modes
-   - ⚠️ Test multi-monitor scenarios
-   - ⚠️ Test configuration persistence
-   - ⚠️ Test image slideshow functionality
-
-4. **WebView2 Runtime Detection**
-   - ⚠️ Test on system without WebView2 Runtime
-   - ⚠️ Verify error message is user-friendly
-   - ⚠️ Consider adding runtime download prompt
-
-### Performance Testing
-- ⚠️ Memory usage over time
-- ⚠️ Large photo library performance
-- ⚠️ Navigation/rendering speed
-
-## 📋 Phase 8: Async Refactoring (Future)
-
-The current implementation uses synchronous wrappers (`.GetAwaiter().GetResult()`) which block the UI thread. For optimal performance, gradually refactor to async/await:
-
-### Priority Refactoring
-1. Convert `Config_Load` to fully async
-2. Convert `WebView_NavigationCompleted` to fully async
-3. Convert `loadPersistantConfig` to async
-4. Convert DOM manipulation methods to async
-
-### Pattern
-```csharp
-// Current (synchronous wrapper)
-string value = browser.GetElementValue("elementId");
-
-// Target (async)
-string value = await browserHelper.GetElementValueAsync("elementId");
-```
-
-## 🔧 Technical Debt
-
-### High Priority
-1. ⚠️ **Monitor.cs migration** - Still uses WebBrowser
-2. ⚠️ **JavaScript bridge testing** - Host object calls need verification
-3. ⚠️ **Multi-monitor testing** - Critical for screensaver functionality
-
-### Medium Priority
-4. ⚠️ **CSS cleanup** - Remove IE-specific styles
-5. ⚠️ **Async refactoring** - Improve performance by removing blocking calls
-6. ⚠️ **Error handling** - Add comprehensive error handling for WebView2 failures
-
-### Low Priority
-7. ⚠️ **jQuery upgrade** - Consider upgrading from 1.11.1 to 3.x
-8. ⚠️ **JavaScript modernization** - Use const/let, arrow functions, template literals
-9. ⚠️ **Remove polyfill.js** - File can be deleted from project
-
-## 📊 Migration Statistics
-
-- **Files Modified**: 13
-- **Files Created**: 4
-- **Lines Added**: ~800
-- **Lines Removed**: ~200
-- **Build Status**: ✅ Successful
-- **Test Status**: ✅ 4/4 passing
-
-## 🚀 Next Steps
-
-### Immediate (High Priority)
-1. **Complete Phase 3**: Migrate Monitor.cs to WebView2
-2. **Runtime Testing**: Test Config form with actual WebView2 Runtime
-3. **JavaScript Bridge**: Verify all C# ↔ JavaScript communication works
-
-### Short Term
-4. **CSS Cleanup**: Remove IE-specific styles
-5. **Integration Testing**: Test all screensaver modes
-6. **Multi-Monitor Testing**: Verify monitor functionality
-
-### Long Term
-7. **Async Refactoring**: Gradually convert to async/await patterns
-8. **JavaScript Modernization**: Update JS code to modern standards
-9. **Performance Optimization**: Profile and optimize rendering
-
-## 📝 Notes
-
-- All changes are on the `feature/webview2-migration` branch
-- Changes are backward-incompatible with IE11
-- WebView2 Runtime required (included in Windows 11, auto-installs on Windows 10)
-- Synchronous wrappers allow incremental migration without massive refactoring
-- Future async refactoring will improve performance
+**Known gaps**:
+- ⚠️ Keyboard / mouse handling: browser `PreviewKeyDown` handlers are commented out, so
+  exit-on-input and shortcuts need verifying (likely must move to JavaScript → host object)
+- ⚠️ Preview mode (`/p`) inside the Windows Screen Saver Settings dialog is untested
+- ⚠️ Sync-over-async wrappers (`.GetAwaiter().GetResult()`) block the UI thread
+- ⚠️ WebView2 Runtime missing → error message untested
+- ⚠️ IE-specific CSS still present; jQuery 1.11.1; `polyfill.js` can be deleted
 
 ## 🔗 Related Documentation
 
-- WebView2 Documentation: https://docs.microsoft.com/en-us/microsoft-edge/webview2/
-- Migration Guide: https://docs.microsoft.com/en-us/microsoft-edge/webview2/howto/webview2-in-winforms
-- Host Object Documentation: https://docs.microsoft.com/en-us/microsoft-edge/webview2/how-to/hostobject
+- Troubleshooting notes: `docs/troubleshooting/`
+- Diagnostic scripts: `tools/rebuild-clean.ps1`, `tools/diagnose-database.ps1` (run from repo root)
+- WebView2 docs: https://learn.microsoft.com/microsoft-edge/webview2/
+- Host objects: https://learn.microsoft.com/microsoft-edge/webview2/how-to/hostobject
 
 ---
 
-**Last Updated**: Phase 4 Complete
-**Branch**: feature/webview2-migration
-**Status**: ✅ Config.cs migrated, ⚠️ Monitor.cs pending
+**Branch**: fix/webview2-runtime

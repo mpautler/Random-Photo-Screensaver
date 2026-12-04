@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>RPS</RootNamespace>
     <AssemblyName>RPS4</AssemblyName>
+    <PlatformTarget>x86</PlatformTarget>
     <IsWebBootstrapper>false</IsWebBootstrapper>
     <PublishUrl>publish\</PublishUrl>
     <Install>true</Install>
@@ -26,6 +27,7 @@
     <!-- Suppress CA1416 warnings - this is a Windows-only application (net10.0-windows) -->
     <!-- Suppress NU1510 warnings - packages may be included in framework but are explicitly needed -->
     <NoWarn>$(NoWarn);CA1416;NU1510</NoWarn>
+    <Configurations>Debug;Release</Configurations>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
     <OutputPath>bin\x86\Debug\</OutputPath>
@@ -94,8 +96,8 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.8" />
-    <PackageReference Include="System.Data.SQLite" Version="2.0.3" />
     <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+    <PackageReference Include="Stub.System.Data.SQLite.Core.NetStandard" Version="1.0.119" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.8" />
     <PackageReference Include="System.Management" Version="10.0.8" />
     <PackageReference Include="TaskScheduler" Version="2.12.2" />
@@ -202,4 +204,16 @@
   </ItemGroup>
   <PropertyGroup>
   </PropertyGroup>
+
+  <!-- Ensure SQLite native binaries are copied to output -->
+  <Target Name="CopySQLiteNativeBinaries" AfterTargets="Build">
+    <PropertyGroup>
+      <SQLiteInteropFile>$(NuGetPackageRoot)stub.system.data.sqlite.core.netstandard\1.0.119\runtimes\win-x86\native\SQLite.Interop.dll</SQLiteInteropFile>
+    </PropertyGroup>
+
+    <Copy SourceFiles="$(SQLiteInteropFile)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('$(SQLiteInteropFile)')" />
+
+    <Message Text="Copied SQLite.Interop.dll to $(OutputPath)" Importance="high" Condition="Exists('$(SQLiteInteropFile)')" />
+    <Warning Text="SQLite.Interop.dll not found at: $(SQLiteInteropFile)" Condition="!Exists('$(SQLiteInteropFile)')" />
+  </Target>
 </Project>

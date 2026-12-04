@@ -61,7 +61,7 @@ namespace RPS {
             #if (DEBUG)
                 this.debugLog = new List<string>();
             #endif
-            
+
             this.version = new Version(Application.ProductVersion);
             this.readOnly = readOnly;
             this.action = action;
@@ -72,8 +72,21 @@ namespace RPS {
             // WebView2: Navigation happens in Config_Load after initialization
             // this.config.browser.Navigate() is now called after WebView2 is initialized
 
-            if (this.action == Actions.Config) this.config.Show();
+            if (this.action == Actions.Config) {
+                this.config.Show();
+            }
             else {
+                // For non-config modes (screensaver, preview, wallpaper), 
+                // load persistent config immediately without showing the form
+                Debug.WriteLine($"[Screensaver] Non-config mode detected, loading config directly...");
+                int nrMonitors = this.getNrMonitors();
+                this.config.loadPersistantConfig(nrMonitors);
+                Debug.WriteLine($"[Screensaver] Config loaded: {this.config.persistantLoaded()}");
+
+                // Initialize monitors now that config is loaded
+                Debug.WriteLine($"[Screensaver] Initializing monitors...");
+                this.initializeMonitors();
+
                 if (this.action != Actions.Wallpaper) {
                     this.mouseMoveTimer = new System.Windows.Forms.Timer();
                     this.mouseMoveTimer.Interval = 1500;
@@ -132,13 +145,27 @@ namespace RPS {
                 this.debugLog.Add("initializeMonitors");
             #endif
 
+            Debug.WriteLine($"[Screensaver] initializeMonitors START - Action: {this.action}");
+
             //MessageBox.Show("ConfigDocumentCompleted:" + this.action.ToString());
             if (this.action != Actions.Config && this.action != Actions.Wallpaper) {
-                // Complete initialisation when config.html is loaded.
-                if (!this.configInitialised && this.config.browser.IsInitialized && 
+                // Complete initialisation when config.html is loaded (Config mode)
+                // OR when config is already loaded (Screensaver/Preview mode)
+                bool browserReady = this.config.browser.IsInitialized && 
                     this.config.browser.WebView.Source != null && 
-                    this.config.browser.WebView.Source.Segments.Last().Equals(Constants.ConfigHtmlFile)) {
-                    this.initForScreensaverAndWallpaper();
+                    this.config.browser.WebView.Source.Segments.Last().Equals(Constants.ConfigHtmlFile);
+                bool configReady = this.config.persistantLoaded();
+
+                if (!this.configInitialised && (browserReady || configReady)) {
+                    Debug.WriteLine($"[Screensaver] Config ready (browser: {browserReady}, persistant: {configReady})");
+
+                    // Only call initForScreensaverAndWallpaper if not already done
+                    if (!this.configInitialised) {
+                        Debug.WriteLine($"[Screensaver] Calling initForScreensaverAndWallpaper...");
+                        this.initForScreensaverAndWallpaper();
+                    }
+
+                    Debug.WriteLine($"[Screensaver] Getting backgroundColour from config...");
                     System.Drawing.Color backgroundColour = System.Drawing.ColorTranslator.FromHtml(this.config.getPersistantString("backgroundColour"));
                     int i = 0;
                     if (this.action == Actions.Test || this.action == Actions.Preview) {

@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -34,7 +36,22 @@ namespace RPS
 
             try
             {
-                await _webView.EnsureCoreWebView2Async(null);
+                // Create custom environment for WebView2 to avoid permission issues in screensaver mode
+                var userDataFolder = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "RandomPhotoScreensaver", 
+                    "WebView2");
+
+                Debug.WriteLine($"WebView2 UserDataFolder: {userDataFolder}");
+                Directory.CreateDirectory(userDataFolder);
+
+                var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(
+                    null, // browser executable folder (null = auto-detect)
+                    userDataFolder,
+                    new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions());
+
+                await _webView.EnsureCoreWebView2Async(environment);
+                Debug.WriteLine("WebView2 EnsureCoreWebView2Async completed successfully");
 
                 // Add host object for JavaScript to C# communication
                 if (hostObject != null)

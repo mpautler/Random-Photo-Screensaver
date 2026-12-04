@@ -106,5 +106,25 @@ namespace RPS
         {
             return _config.getInitialFoldersJSON(dumdum);
         }
+
+        public string getFolderJSON(string folder)
+        {
+            return _config.getFolderJSON(folder);
+        }
+
+        public void InvokeScriptOnMonitor(int monitor, string function, string parameters)
+        {
+            _config.InvokeScriptOnMonitor(monitor, function, parameters);
+        }
+
+        public void resetWallpaper()
+        {
+            _config.resetWallpaper();
+        }
+
+        public bool savePersistantConfig()
+        {
+            return _config.savePersistantConfig();
+        }
     }
 }

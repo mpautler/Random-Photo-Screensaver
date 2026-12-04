@@ -18,8 +18,8 @@ using System.Security.Principal;
 using Microsoft.VisualBasic;
 
 namespace RPS {
-    // Note: PermissionSet removed - Code Access Security is obsolete in modern .NET
-    [System.Runtime.InteropServices.ComVisibleAttribute(true)]
+    // Note: ComVisible removed - WebView2 host objects should use dedicated COM-visible classes
+    // instead of marking the entire Form as COM visible, which causes issues in .NET Core/.NET 10
     public partial class Monitor : Form {
         static Random rnd = new Random();
         private int id;
@@ -28,6 +28,7 @@ namespace RPS {
         // WebView2 wrapper for browser operations
         internal WebView2SyncWrapper browser;
         private bool _isWebViewInitialized = false;
+        private bool _isInitializing = false; // Guard against double Load event
 
         public string info = "";
         private string priorityInfo = "";
@@ -68,6 +69,36 @@ namespace RPS {
 
         #endregion
 
+        /// <summary>
+        /// Convert a local file path to a virtual host URL for WebView2
+        /// Example: "F:\photos\image.jpg" -> "https://rps-drive-f.local/photos/image.jpg"
+        /// </summary>
+        private string ConvertFilePathToVirtualUrl(string filePath) {
+            if (string.IsNullOrEmpty(filePath)) return filePath;
+
+            try {
+                // Get the drive letter
+                string driveLetter = Path.GetPathRoot(filePath)?.TrimEnd('\\', '/').ToLower().Replace(":", "");
+                if (string.IsNullOrEmpty(driveLetter)) return filePath;
+
+                // Get the path without the drive
+                string pathWithoutDrive = filePath.Substring(Path.GetPathRoot(filePath).Length);
+
+                // Convert backslashes to forward slashes for URL
+                pathWithoutDrive = pathWithoutDrive.Replace('\\', '/');
+
+                // Build virtual host URL
+                string virtualUrl = $"https://rps-drive-{driveLetter}.local/{pathWithoutDrive}";
+
+                Debug.WriteLine($"[Monitor {this.id}] Path conversion: {filePath} -> {virtualUrl}");
+                return virtualUrl;
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"[Monitor {this.id}] Error converting path '{filePath}': {ex.Message}");
+                return filePath; // Return original on error
+            }
+        }
+
         public bool RunningFromRPS() {
             return true;
         }
@@ -82,6 +113,127 @@ namespace RPS {
             this.id = id;
             this.Text = "Monitor " + Convert.ToString(this.id+1) + " " + AppSettings.Name;
             this.history = new List<long>();
+
+            // Use Load event instead of Shown - Shown doesn't fire reliably in screensaver mode
+            this.Load += Monitor_Load;
+        }
+
+        private async void Monitor_Load(object sender, EventArgs e) {
+            // Guard against double Load event firing
+            if (_isInitializing) {
+                Debug.WriteLine($"[Monitor {this.id}] Monitor_Load already in progress, ignoring duplicate call");
+                return;
+            }
+
+            _isInitializing = true;
+            Debug.WriteLine($"[Monitor {this.id}] Monitor_Load event fired");
+
+            // Small delay to let form finish initializing
+            await Task.Delay(50);
+
+            Debug.WriteLine($"[Monitor {this.id}] Starting WebView2 initialization");
+            try {
+                await PerformWebView2Initialization();
+            } catch (Exception ex) {
+                Debug.WriteLine($"[Monitor {this.id}] Init exception: {ex.Message}");
+                MessageBox.Show($"Error initializing Monitor: {ex.Message}\n\n{ex.StackTrace}");
+            }
+        }
+
+        private async Task PerformWebView2Initialization() {
+            try {
+                Debug.WriteLine($"[Monitor {this.id}] ======== PerformWebView2Initialization START ========");
+                Debug.WriteLine($"[Monitor {this.id}] Call stack:\n{Environment.StackTrace}");
+
+                this.webView.CoreWebView2InitializationCompleted += (s, args) => {
+                    Debug.WriteLine($"[Monitor {this.id}] CoreWebView2InitializationCompleted - IsSuccess: {args.IsSuccess}");
+                    if (!args.IsSuccess) {
+                        Debug.WriteLine($"[Monitor {this.id}] CoreWebView2 init error: {args.InitializationException?.Message}");
+                    }
+                };
+
+                // Initialize WebView2 asynchronously with a COM-visible host object
+                var hostObject = new MonitorHostObject(this);
+                await browser.InitializeAsync(hostObject, "monitor");
+                Debug.WriteLine($"[Monitor {this.id}] WebView2 initialized");
+
+                // DON'T await anything else - just set up and navigate synchronously from here
+                Debug.WriteLine($"[Monitor {this.id}] CoreWebView2 null? {this.webView.CoreWebView2 == null}");
+                Debug.WriteLine($"[Monitor {this.id}] WebView Handle: {this.webView.Handle}");
+                Debug.WriteLine($"[Monitor {this.id}] Current Source: {this.webView.CoreWebView2?.Source}");
+
+                #if DEBUG
+                // Enable DevTools in debug builds
+                // Access via edge://inspect or right-click context menu
+                this.webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
+                this.webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+                Debug.WriteLine($"[Monitor {this.id}] DevTools enabled - right-click to open or navigate to edge://inspect");
+
+                // Optionally auto-open DevTools on first monitor
+                if (this.id == 0) {
+                    this.webView.CoreWebView2.OpenDevToolsWindow();
+                    Debug.WriteLine($"[Monitor {this.id}] DevTools window opened automatically");
+                }
+                #endif
+
+                // Set up virtual host name mapping for local files
+                string monitorHtmlPath = Constants.getDataFolder(Constants.MonitorHtmlFile);
+                string dataFolder = Path.GetDirectoryName(monitorHtmlPath);
+                Debug.WriteLine($"[Monitor {this.id}] Monitor HTML full path: {monitorHtmlPath}");
+                Debug.WriteLine($"[Monitor {this.id}] Data folder: {dataFolder}");
+                Debug.WriteLine($"[Monitor {this.id}] File exists: {File.Exists(monitorHtmlPath)}");
+
+                this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    $"rps-monitor{this.id}.local",  // Unique virtual host per monitor
+                    dataFolder, 
+                    Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                Debug.WriteLine($"[Monitor {this.id}] Virtual host mapping set: rps-monitor{this.id}.local -> {dataFolder}");
+
+                // Map all fixed drives to allow photo access from any location
+                // This is needed because WebView2 blocks file:// URLs for security
+                var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady);
+                foreach (var drive in drives) {
+                    try {
+                        string driveLetter = drive.Name.TrimEnd('\\').ToLower();
+                        string virtualHost = $"rps-drive-{driveLetter.Replace(":", "")}.local";
+                        this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                            virtualHost,
+                            drive.RootDirectory.FullName,
+                            Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                        Debug.WriteLine($"[Monitor {this.id}] Drive mapping: {virtualHost} -> {drive.RootDirectory.FullName}");
+                    } catch (Exception ex) {
+                        Debug.WriteLine($"[Monitor {this.id}] Failed to map drive {drive.Name}: {ex.Message}");
+                    }
+                }
+
+                // Use the WinForms control's NavigationCompleted event (like Config does)
+                this.webView.NavigationCompleted += WebView_NavigationCompleted;
+                Debug.WriteLine($"[Monitor {this.id}] NavigationCompleted handler attached");
+
+                _isWebViewInitialized = true;
+
+                Debug.WriteLine($"[Monitor {this.id}] About to navigate...");
+
+                // Navigate using unique virtual host name (this is the correct approach for WebView2)
+                string url = $"https://rps-monitor{this.id}.local/{Constants.MonitorHtmlFile}";
+                Debug.WriteLine($"[Monitor {this.id}] Navigating to: {url}");
+
+                try {
+                    this.webView.CoreWebView2.Navigate(url);
+                    Debug.WriteLine($"[Monitor {this.id}] Navigation initiated via CoreWebView2.Navigate()");
+                } catch (Exception navEx) {
+                    Debug.WriteLine($"[Monitor {this.id}] Navigation failed: {navEx.Message}");
+                    throw;
+                }
+
+                Debug.WriteLine($"[Monitor {this.id}] PerformWebView2Initialization complete, will wait for NavigationCompleted event");
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"[Monitor {this.id}] ERROR: {ex.Message}");
+                Debug.WriteLine($"[Monitor {this.id}] Stack trace: {ex.StackTrace}");
+                MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
+                    "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         public Monitor(Rectangle Bounds, int id, Screensaver screensaver): this(id, screensaver) {
@@ -116,17 +268,51 @@ namespace RPS {
         }
 
         private void WebView_NavigationCompleted(object sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e) {
+            Debug.WriteLine($"[Monitor {this.id}] WebView_NavigationCompleted - IsSuccess: {e.IsSuccess}");
+
             if (!e.IsSuccess) {
+                Debug.WriteLine($"[Monitor {this.id}] Navigation failed: {e.WebErrorStatus}");
                 MessageBox.Show($"Navigation failed: {e.WebErrorStatus}", "Navigation Error");
                 return;
             }
 
+            Debug.WriteLine($"[Monitor {this.id}] Navigation succeeded, Source: {this.webView.Source}");
+
+            // Inject window.external compatibility shim for WebView2
+            // The old IE WebBrowser used window.external, but WebView2 uses chrome.webview.hostObjects
+            string compatibilityShim = @"
+(async function() {
+    if (window.chrome && window.chrome.webview && window.chrome.webview.hostObjects) {
+        const monitor = await window.chrome.webview.hostObjects.monitor;
+        window.external = {
+            RunningFromRPS: function() { return monitor.RunningFromRPS(); },
+            rotateImage: function(degrees) { return monitor.rotateImage(degrees); },
+            saveDebug: function() { return monitor.saveDebug(); },
+            jsOverrideTimerInterval: function(duration) { 
+                console.log('[Monitor] jsOverrideTimerInterval called with:', duration);
+            }
+        };
+        console.log('[Monitor] window.external compatibility shim installed');
+    } else {
+        console.error('[Monitor] WebView2 host objects not available');
+    }
+})();
+";
+            try {
+                browser.ExecuteScript(compatibilityShim);
+                Debug.WriteLine($"[Monitor {this.id}] Compatibility shim injected");
+            } catch (Exception ex) {
+                Debug.WriteLine($"[Monitor {this.id}] Failed to inject compatibility shim: {ex.Message}");
+            }
+
             // Check if correct document loaded (not about:blank)
             if (this.webView.Source != null && this.webView.Source.Segments.Last().Equals(Constants.MonitorHtmlFile)) {
+                Debug.WriteLine($"[Monitor {this.id}] Correct document loaded: {Constants.MonitorHtmlFile}");
 
                 string classes = "monitor" + (this.id + 1);
                 if (this.screensaver.monitors.Length > 1) classes += " multimonitor";
                 if (this.screensaver.readOnly) classes += " readonly";
+                Debug.WriteLine($"[Monitor {this.id}] Setting body classes: {classes}");
 
                 // Set body classes using the Config helper
                 this.screensaver.config.SetWebViewBodyClasses(this.browser, this.screensaver.action, classes);
@@ -135,6 +321,7 @@ namespace RPS {
                 var identifyElement = browser.GetElementById("identify");
                 if (identifyElement != null) {
                     identifyElement.InnerText = Convert.ToString(this.id+1);
+                    Debug.WriteLine($"[Monitor {this.id}] Set identify element to: {this.id+1}");
                 }
 
                 // Focus webView to ensure key strokes are captured
@@ -145,40 +332,22 @@ namespace RPS {
 
                 // Set defaults for monitor.html
                 if (this.screensaver.config.persistantLoaded()) {
+                    Debug.WriteLine($"[Monitor {this.id}] Calling defaultShowHide()");
                     this.defaultShowHide();
                 }
-                
+
+                Debug.WriteLine($"[Monitor {this.id}] Calling showImage(true)");
                 this.showImage(true);
+
+                // NOW start the timer after everything is ready
+                Debug.WriteLine($"[Monitor {this.id}] Starting timer with interval 1ms");
+                this.timer.Interval = 1;
+                this.startTimer();
+
+                Debug.WriteLine($"[Monitor {this.id}] WebView_NavigationCompleted complete");
+            } else {
+                Debug.WriteLine($"[Monitor {this.id}] Wrong document loaded or null source");
             }
-        }
-
-        private async void Monitor_Load(object sender, EventArgs e) {
-            try {
-                // Initialize WebView2 asynchronously with this Monitor instance as host object
-                await browser.InitializeAsync(this, "monitor");
-
-                // Set up virtual host name mapping for local files
-                string dataFolder = Path.GetDirectoryName(Constants.getDataFolder(Constants.MonitorHtmlFile));
-                this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    "rps.local", 
-                    dataFolder, 
-                    Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
-
-                // Set up navigation completed handler
-                this.webView.NavigationCompleted += WebView_NavigationCompleted;
-
-                _isWebViewInitialized = true;
-
-                // Navigate using virtual host name
-                browser.Navigate($"https://rps.local/{Constants.MonitorHtmlFile}");
-            }
-            catch (Exception ex) {
-                MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
-                    "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-
-            this.timer.Interval = 1;
-            this.startTimer();
         }
 
         public void startTimer() {
@@ -585,7 +754,9 @@ namespace RPS {
         }
 
         public void showImage(bool animated) {
+            Debug.WriteLine($"[Monitor {this.id}] showImage START - currentImage: {(this.currentImage != null ? "not null" : "null")}");
             if (this.currentImage != null) {
+                Debug.WriteLine($"[Monitor {this.id}] showImage - path: {Convert.ToString(this.currentImage["path"])}");
                 this.imageSettings["play.interval"] = this.timer.Interval;
                 this.imageSettings["animated"] = Convert.ToString(animated).ToLower();
                 if (animated) {
@@ -658,7 +829,12 @@ namespace RPS {
                         }
                         this.showInfoOnMonitor(this.info, false, true);
                         try {
-                            this.browser.InvokeScript("showImage", Convert.ToString(e.Result), "<span class='folder'>" + Convert.ToString(this.currentImage["path"]) + "</span>", JsonConvert.SerializeObject(this.imageSettings));
+                            // Convert file path to virtual host URL for WebView2
+                            string imageUrl = ConvertFilePathToVirtualUrl(Convert.ToString(e.Result));
+                            string displayPath = Convert.ToString(this.currentImage["path"]);
+
+                            Debug.WriteLine($"[Monitor {this.id}] Calling showImage with URL: {imageUrl}");
+                            this.browser.InvokeScript("showImage", imageUrl, "<span class='folder'>" + displayPath + "</span>", JsonConvert.SerializeObject(this.imageSettings));
                         } catch (Exception f) {
                             this.showInfoOnMonitor(f.Message, true);
                         }
@@ -1001,14 +1177,18 @@ namespace RPS {
         }
 
         public void timer_Tick(object sender, EventArgs e) {
+            Debug.WriteLine($"[Monitor {this.id}] timer_Tick START");
             bool panoramaShownPreviously = this.isMonitor0PanoramaImage(true);
             this.nextImage(1, panoramaShownPreviously);
+            Debug.WriteLine($"[Monitor {this.id}] nextImage called, currentImage: {(this.currentImage != null ? "not null" : "null")}");
             if (this.currentImage == null || Convert.ToString(this.currentImage["path"]) == "") {
+                Debug.WriteLine($"[Monitor {this.id}] No current image, doubling interval");
                 this.timer.Interval *= 2;
                 if (this.screensaver.config.persistantLoaded() && this.timer.Interval > Convert.ToInt32(this.screensaver.config.getPersistant("timeout")) * 1000) {
                     this.setTimerInterval();
                 }
             } else {
+                Debug.WriteLine($"[Monitor {this.id}] Have image, path: {Convert.ToString(this.currentImage["path"])}");
                 this.setTimerInterval();
                 this.showImage(true);
                 if (this.id == 0 && this.screensaver.config.syncMonitors()) {

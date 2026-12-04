@@ -84,8 +84,23 @@ namespace RPS {
         }
 
         public SQLiteConnection connectToDB() {
-            this.dbConnector = new DBConnector(Constants.selectProgramAppDataFolder(Constants.PersistantConfigFileName), Constants.SettingsDefinition, false);
-            return this.dbConnector.connection;
+            try {
+                string dbPath = Constants.selectProgramAppDataFolder(Constants.PersistantConfigFileName);
+                Debug.WriteLine($"[Config] connectToDB - Database path: {dbPath}");
+                Debug.WriteLine($"[Config] connectToDB - File exists: {File.Exists(dbPath)}");
+
+                this.dbConnector = new DBConnector(dbPath, Constants.SettingsDefinition, false);
+
+                Debug.WriteLine($"[Config] connectToDB - Connection state: {this.dbConnector.connection?.State}");
+                Debug.WriteLine($"[Config] connectToDB - Connection string: {this.dbConnector.connection?.ConnectionString}");
+
+                return this.dbConnector.connection;
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"[Config] connectToDB ERROR: {ex.GetType().Name}: {ex.Message}");
+                Debug.WriteLine($"[Config] Stack trace: {ex.StackTrace}");
+                throw;
+            }
         }
 
         private async void Config_Load(object sender, EventArgs e) {
@@ -94,6 +109,13 @@ namespace RPS {
                 var hostObject = new ConfigHostObject(this);
                 await browser.InitializeAsync(hostObject, "config");
                 await webUpdateCheck.InitializeAsync(null);
+
+                #if DEBUG
+                // Enable DevTools in debug builds
+                this.webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
+                this.webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+                Debug.WriteLine("[Config] DevTools enabled - right-click to open or press F12");
+                #endif
 
                 // Set up virtual host name mapping for local files
                 // This allows relative paths in HTML (js/, css/, vendor/) to work correctly
@@ -246,137 +268,115 @@ namespace RPS {
                 this.screensaver.debugLog.Add("loadPersistantConfig(" + nrMonitors + ")");
             #endif
 
-            this.connectToDB();
-            this.persistant = new Dictionary<string, object>();
+            try {
+                Debug.WriteLine($"[Config] loadPersistantConfig START - monitors: {nrMonitors}");
 
-            // Load settings from SQLite database using raw SQL
-            using (var command = new SQLiteCommand("SELECT key, value FROM Setting", this.dbConnector.connection)) {
-                using (var reader = command.ExecuteReader()) {
-                    while (reader.Read()) {
-                        string key = reader.GetString(0);
-                        string value = reader.GetString(1);
-                        this.persistant.Add(key, value);
-                    }
-                }
-            }
+                // Connect to database
+                Debug.WriteLine($"[Config] Connecting to database...");
+                this.connectToDB();
+                Debug.WriteLine($"[Config] Database connected: {this.dbConnector?.connection?.State}");
 
-            if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
+                this.persistant = new Dictionary<string, object>();
+                Debug.WriteLine($"[Config] persistant dictionary created");
 
-            object regvalue = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\" + Constants.regkeyGPURendering, Constants.regkeyExecutable, 0);
-            bool gpuRendering = (regvalue != null && (int)regvalue == 1);
-            if (this.persistant.ContainsKey("gpuRendering")) this.persistant["gpuRendering"] = gpuRendering;
-            else this.persistant.Add("gpuRendering", gpuRendering);
+                // Load settings from SQLite database using raw SQL
+                Debug.WriteLine($"[Config] Loading settings from database...");
+                int settingCount = 0;
+                using (var command = new SQLiteCommand("SELECT key, value FROM Setting", this.dbConnector.connection)) {
+                    using (var reader = command.ExecuteReader()) {
+                        while (reader.Read()) {
+                            string key = reader.IsDBNull(0) ? null : reader.GetString(0);
+                            if (string.IsNullOrEmpty(key)) {
+                                Debug.WriteLine($"[Config] WARNING: Skipping row with null/empty key");
+                                continue;
+                            }
 
-            this.browser.InvokeScript("initMonitors", Convert.ToString(Screen.AllScreens.Length));
-            
-            if (!this.persistant.ContainsKey("folders") || this.persistant["folders"] == null || this.getPersistantString("folders").Trim().Length == 0) { 
-                string path = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) + Environment.NewLine + 
-                                                        Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-                if (!this.persistant.ContainsKey("folders")) {
-                    this.persistant.Add("folders", path);
-                } else {
-                    this.persistant["folders"] = path;
-                }
-            }
-
-            if (!this.persistant.ContainsKey("rawFolder") || this.persistant["rawFolder"] == null || Convert.ToString(this.persistant["rawFolder"]).Trim().Length == 0) {
-                string path = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 
-                    AppSettings.Name,
-                    Constants.RawCacheFolder
-                );
-                    
-                if (!this.persistant.ContainsKey("rawFolder")) {
-                    this.persistant.Add("rawFolder", path);
-                } else {
-                    this.persistant["rawFolder"] = path;
-                }
-            }
-
-            if (this.persistant.ContainsKey("effects") && this.persistant["effects"] != null && Convert.ToString(this.persistant["effects"]) != "null" && Convert.ToString(this.persistant["effects"]).Trim().Length > 0) {
-                this.effects = JsonConvert.DeserializeObject<jsonFolder>(Convert.ToString(this.persistant["effects"]));
-            } else {
-                this.effects = new jsonFolder();
-            }
-            string jsonPath = Constants.getDataFolder(Constants.EffectsJsonFile);
-            if (File.Exists(jsonPath)) {
-                //this.effects = new jsonFolder();
-                JsonSerializer serializer = new JsonSerializer();
-                serializer.NullValueHandling = NullValueHandling.Ignore;
-                using (StreamReader sr = new StreamReader(jsonPath))
-                using (JsonReader reader = new JsonTextReader(sr)) {
-                    jsonFolder newEffects = serializer.Deserialize<jsonFolder>(reader);
-                    this.effects.mergeChildren(newEffects);
-                }
-            }
-
-            WebView2ElementCollection hec = browser.GetElementsByTagName("input");
-            foreach (HtmlElement e in hec) {
-                if (this.persistant.ContainsKey(e.GetAttribute("id")) || (e.GetAttribute("type") == "radio" && this.persistant.ContainsKey(e.GetAttribute("name")))) {
-                    switch (e.GetAttribute("type")) {
-                        case "checkbox":
-                            if (this.getPersistantBool(e.GetAttribute("id")) == true) {
-                                e.SetAttribute("checked", "true");
+                            // Handle various value types
+                            object value;
+                            if (reader.IsDBNull(1)) {
+                                value = null;
                             } else {
-                                e.SetAttribute("checked", "");
+                                // Try to get as string first, fall back to object
+                                try {
+                                    value = reader.GetString(1);
+                                } catch (InvalidCastException) {
+                                    value = reader.GetValue(1);
+                                    Debug.WriteLine($"[Config] Key '{key}' has non-string value type: {value?.GetType().Name ?? "null"}");
+                                }
                             }
-                            break;
-                        case "radio":
-                            if (this.getPersistantString(e.GetAttribute("name")) == e.GetAttribute("value")) {
-                                e.SetAttribute("checked", "true");
-                            }
-                            break;
-                        default:
-                            e.SetAttribute("value", this.getPersistantString(e.GetAttribute("id")));
-                            break;
+
+                            this.persistant.Add(key, value);
+                            settingCount++;
+                        }
                     }
+                }
+                Debug.WriteLine($"[Config] Loaded {settingCount} settings from database");
+
+                if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
+
+                object regvalue = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\" + Constants.regkeyGPURendering, Constants.regkeyExecutable, 0);
+                bool gpuRendering = (regvalue != null && (int)regvalue == 1);
+                if (this.persistant.ContainsKey("gpuRendering")) this.persistant["gpuRendering"] = gpuRendering;
+                else this.persistant.Add("gpuRendering", gpuRendering);
+
+                // Only call browser methods if browser is initialized (Config mode)
+                if (this.browser != null && this.browser.IsInitialized) {
+                    Debug.WriteLine($"[Config] Calling initMonitors script...");
+                    this.browser.InvokeScript("initMonitors", Convert.ToString(Screen.AllScreens.Length));
+                    Debug.WriteLine($"[Config] initMonitors script called");
                 } else {
-                    switch (e.GetAttribute("type")) {
-                        case "checkbox":
-                            this.persistant[e.GetAttribute("id")] =  this.getDomCheckboxValue(e.GetAttribute("id"));
-                        break;
-                        case "radio":
-                            this.persistant[e.GetAttribute("name")] =  this.getDomRadioValue(e.GetAttribute("name"));
-                        break;
-                        default:
-                            this.persistant[e.GetAttribute("id")] =  this.getDomValue(e.GetAttribute("id"));
-                        break;
+                    Debug.WriteLine($"[Config] Browser not initialized, skipping initMonitors script call");
+                }
+
+                if (!this.persistant.ContainsKey("folders") || this.persistant["folders"] == null || this.getPersistantString("folders").Trim().Length == 0) {
+                    string path = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) + Environment.NewLine + 
+                                                            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+                    if (!this.persistant.ContainsKey("folders")) {
+                        this.persistant.Add("folders", path);
+                    } else {
+                        this.persistant["folders"] = path;
                     }
-                    
-                    // Set persistant value with default
                 }
-            }
 
-            hec = browser.GetElementsByTagName("textarea");
-            foreach (HtmlElement e in hec) {
-                if (this.persistant.ContainsKey(e.GetAttribute("id"))) {
-                    e.SetAttribute("value", Utils.HtmlDecode(Convert.ToString(this.persistant[e.GetAttribute("id")])));
+                Debug.WriteLine($"[Config] loadPersistantConfig COMPLETE - Total keys: {this.persistant.Count}");
+                Debug.WriteLine($"[Config] Available keys: {string.Join(", ", this.persistant.Keys.Take(20))}");
+
+                // Continue with remaining initialization
+                if (!this.persistant.ContainsKey("rawFolder") || this.persistant["rawFolder"] == null || Convert.ToString(this.persistant["rawFolder"]).Trim().Length == 0) {
+                    string path = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 
+                        AppSettings.Name,
+                        Constants.RawCacheFolder
+                    );
+
+                    if (!this.persistant.ContainsKey("rawFolder")) {
+                        this.persistant.Add("rawFolder", path);
+                    } else {
+                        this.persistant["rawFolder"] = path;
+                    }
+                }
+
+                if (this.persistant.ContainsKey("effects") && this.persistant["effects"] != null && Convert.ToString(this.persistant["effects"]) != "null" && Convert.ToString(this.persistant["effects"]).Trim().Length > 0) {
+                    this.effects = JsonConvert.DeserializeObject<jsonFolder>(Convert.ToString(this.persistant["effects"]));
                 } else {
-                    this.persistant[e.GetAttribute("id")] = Utils.HtmlDecode(this.getDomValue(e.GetAttribute("id")));
+                    this.effects = new jsonFolder();
                 }
             }
-
-            hec = browser.GetElementsByTagName("select");
-            foreach (HtmlElement e in hec) {
-                if (this.persistant.ContainsKey(e.GetAttribute("id"))) {
-                    e.SetAttribute("value", Convert.ToString(this.persistant[e.GetAttribute("id")]));
-                } else {
-                    this.persistant[e.GetAttribute("id")] = this.getDomValue(e.GetAttribute("id"));
+            catch (Exception ex) {
+                Debug.WriteLine($"[Config] loadPersistantConfig ERROR: {ex.GetType().Name}: {ex.Message}");
+                Debug.WriteLine($"[Config] Stack trace: {ex.StackTrace}");
+                if (ex.InnerException != null) {
+                    Debug.WriteLine($"[Config] Inner exception: {ex.InnerException.Message}");
                 }
+
+                // Write to crash log
+                try {
+                    string logPath = Path.Combine(Constants.selectProgramAppDataFolder(""), "crash.log");
+                    File.AppendAllText(logPath, $"\n\n=== {DateTime.Now} - Config Load Error ===\n{ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}\n");
+                } catch { }
+
+                throw;
             }
-
-            string classes = null;
-            if (nrMonitors > 1) classes += "multi ";
-            if (this.screensaver.readOnly) classes += "readonly ";
-
-            SetWebViewBodyClasses(this.browser, this.screensaver.action, classes);
-
-            this.browser.InvokeScript("persistantConfigLoaded", Convert.ToString(Screen.AllScreens.Length));
-
-            if (this.screensaver.action == Screensaver.Actions.Preview && this.screensaver.monitors != null) {
-                this.screensaver.monitors[0].defaultShowHide();
-            }
-
         }
 
         public string jsonAllPersistant() {
@@ -689,7 +689,10 @@ namespace RPS {
                 this.screensaver.showInfoOnMonitors("Invalid configuration key: null", true);
             } else { 
                 this.persistant[key] = value;
-                if (updateDom) this.setDomValue(key, Convert.ToString(value));
+                // Only update DOM if browser is initialized (Config mode)
+                if (updateDom && this.browser != null && this.browser.IsInitialized) {
+                    this.setDomValue(key, Convert.ToString(value));
+                }
             }
         }
 
@@ -850,17 +853,71 @@ namespace RPS {
 
         private void WebView_NavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e) {
             if (!e.IsSuccess) {
-                Debug.WriteLine($"Navigation failed: {e.WebErrorStatus}");
+                Debug.WriteLine($"[Config] Navigation failed: {e.WebErrorStatus}");
                 return;
             }
 
+            Debug.WriteLine($"[Config] WebView_NavigationCompleted - Action: {this.screensaver.action}");
+
+            // Inject window.external compatibility shim for WebView2
+            string compatibilityShim = @"
+(async function() {
+    if (window.chrome && window.chrome.webview && window.chrome.webview.hostObjects) {
+        const config = await window.chrome.webview.hostObjects.config;
+        window.external = {
+            jsFileBrowserDialog: function(filename, filter) { return config.jsFileBrowserDialog(filename, filter); },
+            jsFolderBrowserDialog: function(path) { return config.jsFolderBrowserDialog(path); },
+            jsRawConverterAvailable: function(path) { return config.jsRawConverterAvailable(path); },
+            jsGetUFRawLocation: function() { return config.jsGetUFRawLocation(); },
+            jsInputChanged: function(id, value) { config.jsInputChanged(id, value); },
+            jsSetSelectedEffects: function(jsonEffects) { config.jsSetSelectedEffects(jsonEffects); },
+            jsOpenExternalLink: function(href) { config.jsOpenExternalLink(href); },
+            jsGetSelectedEffects: function() { return config.jsGetSelectedEffects(); },
+            jsGetFilters: function() { return config.jsGetFilters(); },
+            jsGetFilterColumns: function() { return config.jsGetFilterColumns(); },
+            jsOpenProgramAppDataFolder: function() { config.jsOpenProgramAppDataFolder(); },
+            jsonAllPersistant: function() { return config.jsonAllPersistant(); },
+            jsApplyFilter: function(filter) { config.jsApplyFilter(filter); },
+            jsClearFilter: function(jsDummy) { config.jsClearFilter(jsDummy); },
+            jsSetGPURendering: function() { return config.jsSetGPURendering(); },
+            getInitialFoldersJSON: function(dumdum) { return config.getInitialFoldersJSON(dumdum); },
+            getFolderJSON: function(folder) { return config.getFolderJSON(folder); },
+            InvokeScriptOnMonitor: function(monitor, func, params) { config.InvokeScriptOnMonitor(monitor, func, params); },
+            resetWallpaper: function() { config.resetWallpaper(); },
+            savePersistantConfig: function() { return config.savePersistantConfig(); }
+        };
+        console.log('[Config] window.external compatibility shim installed');
+    } else {
+        console.error('[Config] WebView2 host objects not available');
+    }
+})();
+";
+            try {
+                browser.ExecuteScript(compatibilityShim);
+                Debug.WriteLine($"[Config] Compatibility shim injected");
+            } catch (Exception ex) {
+                Debug.WriteLine($"[Config] Failed to inject compatibility shim: {ex.Message}");
+            }
+
             if (this.screensaver.action == Screensaver.Actions.Wallpaper) {
+                Debug.WriteLine($"[Config] Wallpaper action - calling initForScreensaverAndWallpaper");
                 this.screensaver.initForScreensaverAndWallpaper();
                 Wallpaper wallpaper = new Wallpaper(this.screensaver);
                 wallpaper.generateWallpaper();
                 Application.Exit();
             } else {
+                Debug.WriteLine($"[Config] Non-wallpaper action - initializing monitors and config");
+
+                // Load config before initializing monitors (needed for backgroundColour and other settings)
+                if (!this.persistantLoaded()) {
+                    Debug.WriteLine($"[Config] Config not loaded yet, loading now...");
+                    this.loadPersistantConfig();
+                } else {
+                    Debug.WriteLine($"[Config] Config already loaded");
+                }
+
                 this.screensaver.initializeMonitors();
+
                 if (!this.configInitialised) {
                     this.setInnerHTML("version", Constants.getNiceVersion());
                     // Removed versionIE display (IE-specific)
@@ -869,6 +926,8 @@ namespace RPS {
                     this.configInitialised = true;
                 }
             }
+
+            Debug.WriteLine($"[Config] WebView_NavigationCompleted COMPLETE");
         }
 
         private void setCurrentTrackChanges() {
@@ -1065,9 +1124,17 @@ namespace RPS {
                 }
             }
         }
-        
+
         public void timerCheckUpdates_Tick(object sender, EventArgs e) {
             this.timerCheckUpdates.Enabled = false;
+
+            // Only check for updates in Config mode or when browser is initialized
+            if (this.screensaver.action != Screensaver.Actions.Config && 
+                (this.webUpdateCheck == null || !this.webUpdateCheck.IsInitialized)) {
+                Debug.WriteLine($"[Config] Skipping update check - not in Config mode and browser not initialized");
+                return;
+            }
+
             if (this.screensaver.action != Screensaver.Actions.Preview) {
                 string update;
                 try {
@@ -1088,7 +1155,7 @@ namespace RPS {
                         this.checkUpdates = true;
                         break;
                 }
-                if (this.checkUpdates) {
+                if (this.checkUpdates && this.webUpdateCheck != null && this.webUpdateCheck.IsInitialized) {
                     webUpdateCheck.Navigate(this.getUpdateUri().ToString());
                 }
             }
