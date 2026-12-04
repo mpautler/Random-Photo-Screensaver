@@ -724,6 +724,17 @@ namespace RPS {
                 //this.cancelCompleteEvent.WaitOne();
                 this.fileDatabase.storePersistant();
                 this.fileDatabase.CloseConnections();
+                this.stopExifTool();
+            }
+        }
+
+        // The legacy app relied on the wrappers' finalizers, which .NET Framework ran on exit and .NET does not
+        private void stopExifTool() {
+            try {
+                if (this.exifToolMain != null) this.exifToolMain.Dispose();
+                if (this.exifToolWorker != null) this.exifToolWorker.Dispose();
+            } catch (Exception e) {
+                Debug.WriteLine("[FileNodes] Stopping exiftool failed: " + e.Message);
             }
         }
 

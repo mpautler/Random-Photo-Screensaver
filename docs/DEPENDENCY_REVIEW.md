@@ -34,10 +34,9 @@ file formats since then, e.g. HEIC, are poorly supported). Current Windows relea
 copy step in the project and `ExifToolWrapper` need adjusting. Re-test rotate and rating (now documented in
 `WEBVIEW2_MIGRATION_STATUS.md`).
 
-Related: exiftool runs as a child process with `-stay_open`, and RPS4 never stops it: `FileNodes` starts two wrappers
-and never calls `Stop`/`Dispose` (same in the original). The exiftool processes keep running after RPS4 exits,
-including after a normal exit (seen during testing). Stopping both wrappers on exit, plus a Windows Job Object that
-kills them if RPS4 is killed, would fix that.
+Related (fixed): exiftool processes kept running after RPS4 exited. The legacy code relied on the wrappers'
+finalizers, which .NET Framework runs at exit and .NET does not. RPS4 now stops both wrappers on exit, and puts the
+exiftool processes in a Windows Job Object so they also end when RPS4 is killed.
 
 ### 3. JavaScript libraries in `data/vendor` (all from 2014)
 

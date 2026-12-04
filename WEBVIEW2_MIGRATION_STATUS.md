@@ -232,6 +232,9 @@ Search for and remove:
     "Update available" with a link to the release page, and Ctrl+U saved the ignored version.
   - `/c` opens with only the settings page (no hidden update-check page) and closes on Escape.
   - Download and checksum mismatch are covered by unit tests against a local HTTP server; no installer was run.
+- **Fixed 2026-12-04: exiftool processes outlived RPS.** The legacy code stopped them from the wrappers' finalizers,
+  which .NET Framework runs at exit and .NET does not. `FileNodes.OnExitCleanUp` now stops both, and a job object
+  (`KillOnExitJob.cs`) ends them if RPS is killed. Verified in `/s`: none left after Escape or after a forced kill.
 - Dependency review and updates: `docs/DEPENDENCY_REVIEW.md`.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
