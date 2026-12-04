@@ -168,9 +168,13 @@ Search for and remove:
 
 **Migration Status**: Code migrated; runtime not yet working end-to-end.
 
-**Current blocker (see `docs/troubleshooting/MONITOR_DISPLAY_DEBUG.md`)**:
-- In screensaver mode the Monitor window opens and WebView2 loads `monitor.html`,
-  but its JavaScript does not run: `#Loading#` / `#debug#` placeholders stay visible and no photos are shown.
+**Previous blocker, fixed but not yet confirmed in the real screensaver (see `docs/troubleshooting/MONITOR_DISPLAY_DEBUG.md`)**:
+- In screensaver mode the Monitor window opened, but `#Loading#` / `#debug#` placeholders stayed visible and
+  no photos were shown. The cause was not JavaScript: the Monitor's UI thread deadlocked on its first
+  synchronous WebView2 call (proven by `RPS.Tests/Runtime/WebView2SyncWrapperTests`).
+- Fixed by (1) `WebView2SyncWrapper` processing UI messages while it waits and (2) running the page setup via
+  `BeginInvoke` after `NavigationCompleted` returns, plus `monitor.js` now detecting the host object directly.
+- **Next:** run `/s` and `/c` for real and confirm photos appear and settings populate.
 
 **What Works**:
 - ✅ Build compiles; tests pass (4/4 smoke tests)

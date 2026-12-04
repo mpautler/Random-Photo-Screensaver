@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -11,11 +12,37 @@ namespace RPS
     /// Synchronous wrapper for WebView2 to provide compatibility with legacy WebBrowser code.
     /// This allows minimal code changes during migration from WebBrowser to WebView2.
     /// 
-    /// WARNING: Uses .GetAwaiter().GetResult() which blocks the UI thread.
-    /// For production code, gradually refactor to use async/await patterns.
+    /// WARNING: Each call waits for WebView2 while processing UI messages (see WaitPumpingMessages), so
+    /// other UI events can run during the call. For production code, gradually refactor to async/await.
     /// </summary>
     public class WebView2SyncWrapper
     {
+        /// <summary>
+        /// Waits for a WebView2 task without deadlocking the UI thread.
+        /// WebView2 completes its async calls through the UI thread's message loop, so blocking that thread
+        /// with task.GetAwaiter().GetResult() never returns. Like the legacy WebBrowser control's synchronous
+        /// COM calls, keep processing window messages until the task completes.
+        /// </summary>
+        internal static void WaitPumpingMessages(Task task)
+        {
+            if (SynchronizationContext.Current is WindowsFormsSynchronizationContext)
+            {
+                var handle = ((IAsyncResult)task).AsyncWaitHandle;
+                while (!task.IsCompleted)
+                {
+                    Application.DoEvents();
+                    if (!task.IsCompleted) handle.WaitOne(1);
+                }
+            }
+            task.GetAwaiter().GetResult(); // completed (or not on a UI thread): rethrow exceptions unwrapped
+        }
+
+        internal static T WaitPumpingMessages<T>(Task<T> task)
+        {
+            WaitPumpingMessages((Task)task);
+            return task.GetAwaiter().GetResult();
+        }
+
         private readonly WebView2 _webView;
         private readonly WebView2Helper _helper;
         private bool _isInitialized = false;
@@ -53,7 +80,7 @@ namespace RPS
 
             try
             {
-                _helper.InitializeAsync(hostObject, hostObjectName).GetAwaiter().GetResult();
+                WaitPumpingMessages(_helper.InitializeAsync(hostObject, hostObjectName));
                 _isInitialized = true;
             }
             catch (Exception ex)
@@ -83,7 +110,7 @@ namespace RPS
             if (!_isInitialized)
                 throw new InvalidOperationException("WebView2 must be initialized before executing scripts");
 
-            return _helper.ExecuteScriptAsync(script).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.ExecuteScriptAsync(script));
         }
 
         /// <summary>
@@ -95,7 +122,7 @@ namespace RPS
 
             try
             {
-                var result = _helper.InvokeScriptAsync(functionName, args).GetAwaiter().GetResult();
+                var result = WaitPumpingMessages(_helper.InvokeScriptAsync(functionName, args));
                 // Try to parse the result
                 if (result == "null" || result == "undefined") return null;
                 // Return as-is if it's a JSON string or simple value
@@ -114,7 +141,7 @@ namespace RPS
         public void SetInnerHTML(string elementId, string html)
         {
             if (!_isInitialized) return;
-            _helper.SetInnerHTMLAsync(elementId, html).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetInnerHTMLAsync(elementId, html));
         }
 
         /// <summary>
@@ -123,7 +150,7 @@ namespace RPS
         public string GetInnerHTML(string elementId)
         {
             if (!_isInitialized) return null;
-            return _helper.GetInnerHTMLAsync(elementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetInnerHTMLAsync(elementId));
         }
 
         /// <summary>
@@ -132,7 +159,7 @@ namespace RPS
         public void SetInnerText(string elementId, string text)
         {
             if (!_isInitialized) return;
-            _helper.SetInnerTextAsync(elementId, text).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetInnerTextAsync(elementId, text));
         }
 
         /// <summary>
@@ -141,7 +168,7 @@ namespace RPS
         public string GetElementValue(string elementId)
         {
             if (!_isInitialized) return null;
-            return _helper.GetElementValueAsync(elementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetElementValueAsync(elementId));
         }
 
         /// <summary>
@@ -150,7 +177,7 @@ namespace RPS
         public void SetElementValue(string elementId, string value)
         {
             if (!_isInitialized) return;
-            _helper.SetElementValueAsync(elementId, value).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetElementValueAsync(elementId, value));
         }
 
         /// <summary>
@@ -159,7 +186,7 @@ namespace RPS
         public string GetElementAttribute(string elementId, string attributeName)
         {
             if (!_isInitialized) return null;
-            return _helper.GetElementAttributeAsync(elementId, attributeName).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetElementAttributeAsync(elementId, attributeName));
         }
 
         /// <summary>
@@ -168,7 +195,7 @@ namespace RPS
         public void SetElementAttribute(string elementId, string attributeName, string value)
         {
             if (!_isInitialized) return;
-            _helper.SetElementAttributeAsync(elementId, attributeName, value).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetElementAttributeAsync(elementId, attributeName, value));
         }
 
         /// <summary>
@@ -213,7 +240,7 @@ namespace RPS
         public string GetDocumentHTML()
         {
             if (!_isInitialized) return null;
-            return _helper.GetDocumentHTMLAsync().GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetDocumentHTMLAsync());
         }
 
         /// <summary>
@@ -222,7 +249,7 @@ namespace RPS
         public bool GetElementChecked(string elementId)
         {
             if (!_isInitialized) return false;
-            return _helper.GetElementCheckedAsync(elementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetElementCheckedAsync(elementId));
         }
 
         /// <summary>
@@ -231,7 +258,7 @@ namespace RPS
         public string GetRadioValue(string containerElementId)
         {
             if (!_isInitialized) return null;
-            return _helper.GetRadioValueAsync(containerElementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetRadioValueAsync(containerElementId));
         }
 
         /// <summary>

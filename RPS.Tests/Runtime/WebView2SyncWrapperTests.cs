@@ -1,0 +1,115 @@
+using System.Drawing;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace RPS.Tests.Runtime;
+
+/// <summary>
+/// Runtime tests that host a real WebView2 in a small off-screen window on its own STA/UI thread.
+/// They need the WebView2 Runtime (included in Windows 11).
+/// </summary>
+public class WebView2SyncWrapperTests
+{
+    private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Runs <paramref name="onPageLoaded"/> on the UI thread once a page has loaded in a WebView2 wrapped by
+    /// WebView2SyncWrapper, exactly as Monitor/Config do from their NavigationCompleted handlers.
+    /// Returns false if the UI thread did not finish within the watchdog (i.e. it deadlocked).
+    /// </summary>
+    private static bool RunOnWebView(Func<WebView2SyncWrapper, Task<string?>> onPageLoaded, out string? result, out Exception? error)
+    {
+        string? r = null;
+        Exception? err = null;
+        var thread = new Thread(() =>
+        {
+            using var form = new Form
+            {
+                ShowInTaskbar = false,
+                StartPosition = FormStartPosition.Manual,
+                Location = new Point(-3000, -3000),
+                Size = new Size(200, 200),
+            };
+            var webView = new WebView2 { Dock = DockStyle.Fill };
+            form.Controls.Add(webView);
+            var wrapper = new WebView2SyncWrapper(webView);
+
+            form.Load += async (_, _) =>
+            {
+                try
+                {
+                    await wrapper.InitializeAsync(null, "test");
+                    // Same pattern as Monitor/Config: NavigationCompleted only reads the event args and
+                    // BeginInvokes the page work, which then makes synchronous wrapper calls.
+                    var done = new TaskCompletionSource<string?>();
+                    webView.NavigationCompleted += (_, e) =>
+                    {
+                        bool isSuccess = e.IsSuccess;
+                        form.BeginInvoke(new Action(async () =>
+                        {
+                            try
+                            {
+                                Assert.True(isSuccess, "navigation failed");
+                                done.TrySetResult(await onPageLoaded(wrapper));
+                            }
+                            catch (Exception ex)
+                            {
+                                done.TrySetException(ex);
+                            }
+                        }));
+                    };
+                    webView.CoreWebView2.NavigateToString("<html><body><div id='x'>hello</div></body></html>");
+                    r = await done.Task;
+                }
+                catch (Exception ex)
+                {
+                    err = ex;
+                }
+                finally
+                {
+                    form.Close();
+                }
+            };
+            Application.Run(form);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true; // a deadlocked UI thread must not keep the test host alive
+        thread.Start();
+        bool finished = thread.Join(Watchdog);
+        result = r;
+        error = err;
+        return finished;
+    }
+
+    [Fact]
+    public void AsyncExecuteScript_ReturnsResult()
+    {
+        // Control: proves WebView2 itself works in this environment, so a failure below is the wrapper's fault.
+        bool finished = RunOnWebView(async w => await w.CoreWebView2.ExecuteScriptAsync("1+1"), out var result, out var error);
+
+        Assert.True(finished, "async ExecuteScriptAsync did not complete");
+        Assert.Null(error);
+        Assert.Equal("2", result);
+    }
+
+    [Fact]
+    public void SyncExecuteScript_OnUiThread_DoesNotDeadlock()
+    {
+        // Monitor.WebView_NavigationCompleted calls browser.ExecuteScript(...) / InvokeScript(...) synchronously.
+        bool finished = RunOnWebView(w => Task.FromResult<string?>(w.ExecuteScript("1+1")), out var result, out var error);
+
+        Assert.True(finished, $"WebView2SyncWrapper.ExecuteScript blocked the UI thread for over {Watchdog.TotalSeconds}s (deadlock)");
+        Assert.Null(error);
+        Assert.Equal("2", result);
+    }
+
+    [Fact]
+    public void SyncInvokeScript_OnUiThread_DoesNotDeadlock()
+    {
+        bool finished = RunOnWebView(w => Task.FromResult<string?>(Convert.ToString(w.InvokeScript("String", "abc"))), out var result, out var error);
+
+        Assert.True(finished, $"WebView2SyncWrapper.InvokeScript blocked the UI thread for over {Watchdog.TotalSeconds}s (deadlock)");
+        Assert.Null(error);
+        Assert.Equal("\"abc\"", result);
+    }
+}

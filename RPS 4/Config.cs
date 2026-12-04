@@ -857,8 +857,16 @@ namespace RPS {
         }
 
         private void WebView_NavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e) {
-            if (!e.IsSuccess) {
-                Debug.WriteLine($"[Config] Navigation failed: {e.WebErrorStatus}");
+            // WebView2 holds back its callbacks while one of its event handlers is running, so the synchronous
+            // browser calls in onPageLoaded would deadlock here. Run them right after this handler returns.
+            bool isSuccess = e.IsSuccess;
+            var webErrorStatus = e.WebErrorStatus;
+            this.BeginInvoke(new Action(() => this.onPageLoaded(isSuccess, webErrorStatus)));
+        }
+
+        private void onPageLoaded(bool isSuccess, CoreWebView2WebErrorStatus webErrorStatus) {
+            if (!isSuccess) {
+                Debug.WriteLine($"[Config] Navigation failed: {webErrorStatus}");
                 return;
             }
 
@@ -1073,8 +1081,12 @@ namespace RPS {
         }
 
         private void webViewUpdateCheck_NavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e) {
+            // See WebView_NavigationCompleted: synchronous browser calls must run after the WebView2 handler returns
             if (!e.IsSuccess) return;
+            this.BeginInvoke(new Action(this.onUpdateCheckPageLoaded));
+        }
 
+        private void onUpdateCheckPageLoaded() {
             if (webUpdateCheck.IsInitialized && webUpdateCheck.WebView.Source != null && webUpdateCheck.WebView.Source.Equals(this.getUpdateUri())) {
                 WebView2Element he = webUpdateCheck.GetElementById("download");
                 if (he != null) {

@@ -587,7 +587,9 @@ $(function(){
 window.onload = function() {
 	resize();
 	clockTick();
-	if (typeof(window.external.RunningFromRPS)=== "undefined") {
+	// The host object is registered before navigation, so it exists by onload. (The window.external shim is
+	// injected from NavigationCompleted, i.e. after onload, so it cannot be used for this check.)
+	if (typeof(window.chrome) === "undefined" || typeof(window.chrome.webview) === "undefined" || typeof(window.chrome.webview.hostObjects) === "undefined" || typeof(window.chrome.webview.hostObjects.monitor) === "undefined") {
 		setBackgroundColour("#000000");
 		clockTick();
 	} else {

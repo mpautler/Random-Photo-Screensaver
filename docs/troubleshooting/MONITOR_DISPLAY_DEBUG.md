@@ -1,5 +1,28 @@
 # Monitor Display Issue - Troubleshooting
 
+## Resolution (root cause found)
+
+The diagnosis below ("JavaScript is not running") was wrong: the ticking clock shows `monitor.js` ran.
+The real causes:
+
+1. **UI thread deadlock.** `Monitor.WebView_NavigationCompleted` made synchronous calls through
+   `WebView2SyncWrapper` (`ExecuteScript`/`InvokeScript` → `task.GetAwaiter().GetResult()`).
+   WebView2 completes async calls through the UI thread's message loop, and it holds back its callbacks
+   while one of its own event handlers is still running. The first call (injecting the `window.external`
+   shim) never returned, so body classes, `defaultShowHide()`, `showImage()` and the timer never ran.
+   - Fix: the wrapper processes UI messages while waiting (`WaitPumpingMessages`), and the Monitor/Config
+     `NavigationCompleted` handlers `BeginInvoke` their page setup so it runs after the handler returns.
+   - Regression tests: `RPS.Tests/Runtime/WebView2SyncWrapperTests.cs` (without the fix, both sync
+     tests time out after 30 s).
+2. **Placeholders not cleared.** `monitor.js` `window.onload` checked `window.external.RunningFromRPS`,
+   but the shim is injected after `onload`. It now checks `window.chrome.webview.hostObjects.monitor`.
+
+Not yet confirmed by running the real screensaver (`/s`).
+
+---
+
+## Original notes
+
 ## Current Status
 ✅ Monitor forms are creating and showing
 ✅ WebView2 is initializing without COM errors

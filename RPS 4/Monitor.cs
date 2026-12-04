@@ -268,11 +268,19 @@ namespace RPS {
         }
 
         private void WebView_NavigationCompleted(object sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e) {
-            Debug.WriteLine($"[Monitor {this.id}] WebView_NavigationCompleted - IsSuccess: {e.IsSuccess}");
+            // WebView2 holds back its callbacks while one of its event handlers is running, so the synchronous
+            // browser calls in onPageLoaded would deadlock here. Run them right after this handler returns.
+            bool isSuccess = e.IsSuccess;
+            var webErrorStatus = e.WebErrorStatus;
+            this.BeginInvoke(new Action(() => this.onPageLoaded(isSuccess, webErrorStatus)));
+        }
 
-            if (!e.IsSuccess) {
-                Debug.WriteLine($"[Monitor {this.id}] Navigation failed: {e.WebErrorStatus}");
-                MessageBox.Show($"Navigation failed: {e.WebErrorStatus}", "Navigation Error");
+        private void onPageLoaded(bool isSuccess, Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus webErrorStatus) {
+            Debug.WriteLine($"[Monitor {this.id}] WebView_NavigationCompleted - IsSuccess: {isSuccess}");
+
+            if (!isSuccess) {
+                Debug.WriteLine($"[Monitor {this.id}] Navigation failed: {webErrorStatus}");
+                MessageBox.Show($"Navigation failed: {webErrorStatus}", "Navigation Error");
                 return;
             }
 
