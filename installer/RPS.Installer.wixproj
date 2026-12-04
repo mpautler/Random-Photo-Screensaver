@@ -1,0 +1,50 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Builds RPS4-<version>-x64.msi: publishes the app (self-contained, win-x86) and the launcher, then packages them.
+      dotnet build installer\RPS.Installer.wixproj -c Release
+    Output: installer\bin\Release\RPS4-<version>.msi (version from RPS 4\Properties\AssemblyInfo.cs).
+
+    WiX 5 is used deliberately: it is MS-RL licensed with no maintenance fee or EULA (WiX 6+ adds the Open Source
+    Maintenance Fee, WiX 7 an EULA).
+  -->
+  <PropertyGroup>
+    <OutputName>RPS4-Setup</OutputName>
+    <OutputType>Package</OutputType>
+    <!-- x64 package: it writes the 64-bit registry view and Program Files, where the original installer put RPS.
+         The app itself is x86 (runs on x64 and ARM64 Windows). -->
+    <InstallerPlatform>x64</InstallerPlatform>
+    <SuppressValidation Condition="'$(SuppressValidation)' == ''">false</SuppressValidation>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..'))\</RepoRoot>
+    <AppProject>$(RepoRoot)RPS 4\RPS 4.csproj</AppProject>
+    <LauncherProject>$(RepoRoot)RPS Launcher\RPS Launcher\RPS Launcher.csproj</LauncherProject>
+    <StageDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\stage\</StageDir>
+    <AppPublishDir>$(StageDir)app\</AppPublishDir>
+    <LauncherDir>$(StageDir)launcher\</LauncherDir>
+    <DefineConstants>AppDir=$(AppPublishDir);LauncherDir=$(LauncherDir);RepoRoot=$(RepoRoot)</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Publish the app and build the launcher into obj\...\stage before the MSI is compiled -->
+  <Target Name="StagePayload" BeforeTargets="BeforeBuild" Condition="'$(SkipStage)' != 'true'">
+    <RemoveDir Directories="$(StageDir)" />
+    <Exec Command="dotnet publish &quot;$(AppProject)&quot; -c $(Configuration) -r win-x86 --self-contained true -p:Platform=x86 -o &quot;$(StageDir)app&quot; -nologo -v q" />
+    <Exec Command="dotnet build &quot;$(LauncherProject)&quot; -c $(Configuration) -p:OutDir=&quot;$(LauncherDir)\&quot; -nologo -v q" />
+    <!-- (A path ending in \ before a closing quote escapes the quote, hence "app" without \ and "\\" above.) -->
+    <!-- Not shipped: debug symbols and XML docs -->
+    <ItemGroup>
+      <_StageJunk Include="$(AppPublishDir)**\*.pdb;$(AppPublishDir)**\*.xml" />
+    </ItemGroup>
+    <Delete Files="@(_StageJunk)" />
+  </Target>
+
+  <!-- Name the MSI after the app version, the form the update check expects to find in a GitHub release -->
+  <Target Name="NameAfterVersion" AfterTargets="Build">
+    <PropertyGroup>
+      <_RpsAssemblyInfo>$([System.IO.File]::ReadAllText('$(RepoRoot)RPS 4\Properties\AssemblyInfo.cs'))</_RpsAssemblyInfo>
+      <_RpsFileVersion>$([System.Text.RegularExpressions.Regex]::Match($(_RpsAssemblyInfo), 'AssemblyFileVersion\("([0-9.]+)"\)').Groups[1].Value)</_RpsFileVersion>
+      <_RpsMsiName>RPS4-$([System.Version]::Parse('$(_RpsFileVersion)').ToString(3))-x64.msi</_RpsMsiName>
+    </PropertyGroup>
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Set-MsiFileVersion.ps1&quot; -Msi &quot;$(TargetPath)&quot; -FileId ExifToolExe -Version 65535.0.0.0" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(TargetDir)$(_RpsMsiName)" />
+    <Message Importance="high" Text="Installer: $(TargetDir)$(_RpsMsiName)" />
+  </Target>
+</Project>

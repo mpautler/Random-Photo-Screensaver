@@ -1096,7 +1096,12 @@ namespace RPS {
                 return;
             }
             try {
-                Utils.RunTaskScheduler(@"Run" + AppSettings.Abbr + "Update", path, null);
+                // An .msi is not an executable: start it through Windows Installer
+                if (Path.GetExtension(path).Equals(".msi", StringComparison.OrdinalIgnoreCase)) {
+                    Utils.RunTaskScheduler(@"Run" + AppSettings.Abbr + "Update", "msiexec.exe", "/i \"" + path + "\"");
+                } else {
+                    Utils.RunTaskScheduler(@"Run" + AppSettings.Abbr + "Update", path, null);
+                }
                 this.screensaver.OnExit();
                 this.showUpdateInfo("Running installer");
             } catch (System.ComponentModel.Win32Exception we) {

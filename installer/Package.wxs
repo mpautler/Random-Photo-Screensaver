@@ -1,0 +1,163 @@
+<!--
+  Random Photo Screensaver installer.
+
+  Upgrades an install made by the original abScreensavers.com installer (NSIS, 4.x) in place:
+  - installs into the folder in HKLM\Software\abScreensavers.com\Random Photo Screensaver\installFolder when present,
+    so the existing "Random Photo Screensaver.scr" screensaver setting, settings.sqlite and the photo index
+    (C:\ProgramData\Random Photo Screensaver) keep working;
+  - replaces the launcher in the Windows folder and the Start menu shortcuts, removes files the new version no longer
+    uses, and takes over the "Programs and Features" entry (the old uninstaller is removed).
+  Later versions of this MSI upgrade it with MajorUpgrade (same UpgradeCode).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Random Photo Screensaver"
+           Manufacturer="Random Photo Screensaver"
+           Version="!(bind.FileVersion.RPS4dll)"
+           UpgradeCode="ABD3D00F-EF81-4826-8748-881224443990"
+           Scope="perMachine"
+           Language="1033">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
+                  Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="rps4.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\rps4.ico" />
+    <Icon Id="gear.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\gear.ico" />
+    <Icon Id="desktop.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\desktop.ico" />
+    <Icon Id="screensaveron.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\screensaver-on.ico" />
+    <Icon Id="screensaveroff.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\screensaver-off.ico" />
+    <Property Id="ARPPRODUCTICON" Value="rps4.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mpautler/Random-Photo-Screensaver" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/mpautler/Random-Photo-Screensaver/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Existing install folder (original installer or an earlier version of this one); both registry views -->
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="InstallFolder32" Root="HKLM" Key="Software\abScreensavers.com\Random Photo Screensaver"
+                      Name="installFolder" Type="directory" Bitness="always32" />
+      <RegistrySearch Id="InstallFolder64" Root="HKLM" Key="Software\abScreensavers.com\Random Photo Screensaver"
+                      Name="installFolder" Type="directory" Bitness="always64" />
+    </Property>
+
+    <!-- The app shows its pages in WebView2 (included in Windows 11 and installed on current Windows 10) -->
+    <Property Id="WEBVIEW2MACHINE">
+      <RegistrySearch Id="WebView2Machine" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv" Type="raw" Bitness="always32" />
+    </Property>
+    <Property Id="WEBVIEW2USER">
+      <RegistrySearch Id="WebView2User" Root="HKCU" Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR (WEBVIEW2MACHINE AND WEBVIEW2MACHINE &lt;&gt; &quot;0.0.0.0&quot;) OR (WEBVIEW2USER AND WEBVIEW2USER &lt;&gt; &quot;0.0.0.0&quot;)"
+            Message="Random Photo Screensaver needs the Microsoft Edge WebView2 Runtime. Install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and run this setup again." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="CompanyFolder" Name="abscreensavers.com">
+        <Directory Id="INSTALLFOLDER" Name="Random Photo Screensaver">
+          <Directory Id="LegacyX86Folder" Name="x86" />
+          <Directory Id="LegacyX64Folder" Name="x64" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="WindowsFolder" />
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="Random Photo Screensaver" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Random Photo Screensaver">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="Launcher" />
+      <ComponentGroupRef Id="Shortcuts" />
+      <ComponentGroupRef Id="Registration" />
+      <ComponentGroupRef Id="LegacyCleanup" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component>
+        <File Id="RPS4exe" Source="$(var.AppDir)RPS4.exe" KeyPath="yes" />
+      </Component>
+      <Component>
+        <File Id="RPS4dll" Source="$(var.AppDir)RPS4.dll" KeyPath="yes" />
+      </Component>
+      <!-- The original installer's vendor\exiftool.exe (ExifTool 9.72) has file version 9.7.2.0 and the current
+           ExifTool launcher 1.6, so Windows Installer would keep the old file. The build sets its version in the MSI to 65535.0.0.0 (Set-MsiFileVersion.ps1). -->
+      <Component Directory="INSTALLFOLDER" Subdirectory="vendor">
+        <File Id="ExifToolExe" Source="$(var.AppDir)vendor\exiftool.exe" KeyPath="yes" />
+      </Component>
+      <Files Include="$(var.AppDir)**">
+        <Exclude Files="$(var.AppDir)RPS4.exe" />
+        <Exclude Files="$(var.AppDir)RPS4.dll" />
+        <Exclude Files="$(var.AppDir)vendor\exiftool.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- The file Windows runs as the screensaver; same name as before so the current screensaver setting
+         (HKCU\Control Panel\Desktop\SCRNSAVE.EXE) keeps pointing at it -->
+    <ComponentGroup Id="Launcher" Directory="WindowsFolder">
+      <Component>
+        <File Id="LauncherScr" Source="$(var.LauncherDir)Random Photo Screensaver.scr" KeyPath="yes" />
+        <!-- The original .NET Framework 4.0 launcher's config file -->
+        <RemoveFile Id="LegacyLauncherConfig" Name="Random Photo Screensaver.scr.config" On="install" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Shortcuts" Directory="ShortcutFolder">
+      <Component Id="StartMenuShortcuts" Guid="F83F9BBD-1B58-41B4-B37A-FAFC020D0AF1">
+        <!-- Shortcuts left by the original installer (it also had uninstall, website and payment links) -->
+        <RemoveFile Id="LegacyShortcuts" Name="*.lnk" On="install" />
+        <Shortcut Id="RunShortcut" Name="Run Random Photo Screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/s"
+                  WorkingDirectory="INSTALLFOLDER" Icon="rps4.ico" />
+        <Shortcut Id="ConfigureShortcut" Name="Configure Random Photo Screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/c"
+                  WorkingDirectory="INSTALLFOLDER" Icon="gear.ico" />
+        <Shortcut Id="WallpaperShortcut" Name="Randomise desktop background" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/w"
+                  WorkingDirectory="INSTALLFOLDER" Icon="desktop.ico" />
+        <Shortcut Id="EnableShortcut" Name="Enable screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/on"
+                  WorkingDirectory="INSTALLFOLDER" Icon="screensaveron.ico" />
+        <Shortcut Id="DisableShortcut" Name="Disable screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/off"
+                  WorkingDirectory="INSTALLFOLDER" Icon="screensaveroff.ico" />
+        <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
+        <!-- Shortcuts in the Start menu count as per-user data for Windows Installer, so the key path is per-user -->
+        <RegistryValue Root="HKCU" Key="Software\abScreensavers.com\Random Photo Screensaver" Name="shortcuts"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Read by the launcher (and by the next version of this installer) -->
+    <ComponentGroup Id="Registration" Directory="INSTALLFOLDER">
+      <Component>
+        <RegistryValue Root="HKLM" Key="Software\abScreensavers.com\Random Photo Screensaver" Name="installFolder"
+                       Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RemoveRegistryKey Root="HKLM" Key="Software\abScreensavers.com\Random Photo Screensaver" Action="removeOnUninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- What the original installer left that this version does not use. User data in
+         C:\ProgramData\Random Photo Screensaver (settings, photo index, its old copy of the pages) is not touched. -->
+    <ComponentGroup Id="LegacyCleanup">
+      <Component Id="LegacyFiles" Directory="INSTALLFOLDER" Guid="6FB8CF86-0BAF-42B0-A48A-C6F00F7C13E0">
+        <CreateFolder />
+        <RemoveFile Id="LegacySQLite" Name="System.Data.SQLite.dll" On="install" />
+        <RemoveFile Id="LegacyAppConfig" Name="RPS4.exe.config" On="install" />
+        <RemoveFile Id="LegacyUninstaller" Name="uninstall.exe" On="install" />
+        <RemoveFile Id="LegacyInstallLog" Name="install.log" On="install" />
+        <RemoveFile Id="LegacyReadme" Name="readme.txt" On="install" />
+        <RemoveFile Id="LegacyVisualElements" Name="RPS4.visualelementsmanifest.xml" On="install" />
+        <RemoveFile Id="LegacyTile150" Name="rps4-tile150x150.png" On="install" />
+        <RemoveFile Id="LegacyTile71" Name="rps4-tile71x71.png" On="install" />
+        <RemoveFile Id="LegacyWebsiteLink" Name="Visit abScreensavers.com.URL" On="install" />
+        <RemoveFile Id="LegacyPaymentLink" Name="Karmaware payment.URL" On="install" />
+      </Component>
+      <Component Id="LegacyInterop" Directory="LegacyX86Folder" Guid="D2B40596-D5C1-4F7A-B039-720CCDD85920">
+        <RemoveFile Id="LegacyInteropX86" Directory="LegacyX86Folder" Name="SQLite.Interop.dll" On="install" />
+        <RemoveFile Id="LegacyInteropX64" Directory="LegacyX64Folder" Name="SQLite.Interop.dll" On="install" />
+        <RemoveFolder Id="LegacyX86Remove" Directory="LegacyX86Folder" On="both" />
+        <RemoveFolder Id="LegacyX64Remove" Directory="LegacyX64Folder" On="both" />
+        <!-- The original installer's "Programs and Features" entry (32-bit view) -->
+        <RemoveRegistryKey Root="HKLM" Key="SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Random Photo Screensaver"
+                           Action="removeOnInstall" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

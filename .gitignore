@@ -15,3 +15,7 @@
 /tools/CharacterizationRecorder/bin/
 /tools/CharacterizationRecorder/obj/
 /RPS 4/vendor/exiftool-*/
+
+# Installer build output
+/installer/bin/
+/installer/obj/
