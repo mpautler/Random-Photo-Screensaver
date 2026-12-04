@@ -22,5 +22,5 @@ namespace RPS
 		public const string Name = "Random Photo Screensaver";			
 		public const string Abbr = "RPS";			
 		public const string Company = "abScreensavers.com";			
-		public const string UpdateCheckURL = "http://www.abscreensavers.com/abdownloads/rps/latestversion.php";			}
+		public const string UpdateRepository = "mpautler/Random-Photo-Screensaver";			}
 }

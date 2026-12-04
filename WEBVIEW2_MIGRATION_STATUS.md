@@ -62,8 +62,7 @@
   - Added browser initialization checks before calling browser methods
   - `loadPersistantConfig()` only calls `InvokeScript` when browser is initialized
   - `setPersistant()` only updates DOM when browser is initialized
-  - `timerCheckUpdates_Tick()` only checks for updates when in Config mode or browser is initialized
-  - Update checker (`webUpdateCheck`) skipped in screensaver/preview/wallpaper modes
+  - The update check no longer uses a WebView (see "Update check" below), so it runs in every mode except preview
   - Config can now load and save settings without requiring WebView2 (screensaver mode)
 - ✅ Fixed screensaver mode initialization flow
   - `initializeMonitors()` was waiting for browser to load config.html, which never happens in screensaver mode
@@ -107,7 +106,7 @@
 3. **Integration Testing**
    - ⚠️ Test all command-line modes (`/c`, `/s`, `/p`, `/t`, `/w`)
    - ⚠️ Test settings persistence
-   - ⚠️ Test update checking
+   - ✅ Test update checking (see "Update check" below)
    - ⚠️ Test wallpaper setting
    - ⚠️ Test filter operations
 
@@ -224,8 +223,15 @@ Search for and remove:
     page loaded, and that page is no longer loaded outside Config mode; `Main` now does it directly.
   - Fixed: two `getPersistant("mouseSensitivity") == "none"` checks compared object references (always false; same
     in the original), so the update message never said "Click to install now".
-  - **Not fixed:** U in `/s` shows "Checking for updates." and never answers: the update check needs the settings
-    window's WebView. See `docs/DEPENDENCY_REVIEW.md` (update check) for the options.
+- **Update check (2026-12-04)** now reads this fork's GitHub Releases over HTTPS (`UpdateChecker.cs`) instead of the
+  original project's page over HTTP in a hidden WebView. Installers are only downloaded and run when the release gives
+  their SHA-256 (GitHub's asset digest, or a `<installer>.sha256` / `SHA256SUMS` asset); otherwise the update
+  message links to the release page. Verified in `/s`:
+  - U: "Checking for updates." then "All up to date (5.0.0.0)" (the fork has no releases yet). Before, it never answered.
+  - With the repository temporarily set to one that has releases: the automatic check after 10 s showed
+    "Update available" with a link to the release page, and Ctrl+U saved the ignored version.
+  - `/c` opens with only the settings page (no hidden update-check page) and closes on Escape.
+  - Download and checksum mismatch are covered by unit tests against a local HTTP server; no installer was run.
 - Dependency review and updates: `docs/DEPENDENCY_REVIEW.md`.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.

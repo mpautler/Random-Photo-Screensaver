@@ -10,25 +10,23 @@ Snapshot of what the .NET 10 / WebView2 build depends on, what was updated, and 
 | Microsoft.Web.WebView2 1.0.3967.48 → 1.0.4370.26 | Latest SDK; app and tests pass, `/s` and `/c` smoke-tested |
 | System.Management 10.0.8 → 10.0.15 | Latest .NET 10 servicing patch |
 | Removed System.Drawing.Common and System.Configuration.ConfigurationManager package references | Both ship with the Windows Desktop runtime (`UseWindowsForms`); the build's NU1510 warning said so |
+| Update check: this fork's GitHub Releases over HTTPS with `HttpClient` (`UpdateChecker.cs`) | Replaced the check of the original project's page over HTTP (which offered the original's installer, checked by MD5 from the same page). Installers run only if their SHA-256 matches; `WebClient` and the hidden update-check WebView are gone, so U answers in `/s` again |
 | Kept `UseWPF` (with a comment) | No WPF is used, but the WebView2 package always references its WPF control; without `UseWPF` the build reports a WindowsBase conflict (MSB3277) |
 
 Stay on .NET 10: it is the LTS release (supported until November 2028); .NET 11 is a shorter-term release.
 
 ## Recommended, in priority order
 
-### 1. Update check and self-update (needs a decision)
-- Checks the **original** project's site (`http://www.abscreensavers.com/.../latestversion.php`), over plain HTTP. It currently
-  offers 4.5.11 of the original app, so this fork (5.0) never sees an update; if the site ever offered a higher version,
-  the fork would download and run the original's installer.
-- Integrity is an MD5 hash from the same HTTP page; the installer is then run through Task Scheduler.
-- Since the WebView2 migration it only works in `/c`: the check runs in a WebView that is only set up when the settings
-  window is shown, so U in `/s` shows "Checking for updates." and never answers (the original checked in every mode).
-- It reads one `<a id="download">` from a page, so it needs no browser at all.
+### 1. Update check and self-update (done)
+Replaced (see the Applied table). To publish an update for the fork, create a GitHub release whose tag is the version
+(`v5.1.0`) and attach the installer (`.msi` preferred, else `.exe`). GitHub records a SHA-256 digest for each
+uploaded asset, which the app checks before running the installer; a `<installer>.sha256` or `SHA256SUMS` asset
+also works. Tags with a suffix (`v5.2.0-beta.1`) or marked as prerelease are only offered with the "beta and release
+candidate" setting.
 
-Options: (a) check this fork's GitHub Releases over HTTPS with `HttpClient`, verify SHA-256 (or the installer's
-signature) before running; (b) remove the update check and download code until the fork has releases.
-Either way, `WebClient` (obsolete) and the hidden update-check WebView go away.
-
+The digest guards against a corrupted or tampered download, not against someone with write access to the repository.
+Signing the installer (Authenticode) and checking the signature before running it would cover that; it needs a
+code-signing certificate.
 ### 2. ExifTool 9.72 (2014) → current 13.x
 Used to read metadata and to write rotation and ratings into photos. 9.72 is about 12 years old (camera models and
 file formats since then, e.g. HEIC, are poorly supported). Current Windows releases ship as `exiftool(-k).exe` plus an
@@ -36,8 +34,10 @@ file formats since then, e.g. HEIC, are poorly supported). Current Windows relea
 copy step in the project and `ExifToolWrapper` need adjusting. Re-test rotate and rating (now documented in
 `WEBVIEW2_MIGRATION_STATUS.md`).
 
-Related: exiftool runs as a child process with `-stay_open`. When RPS4 is killed rather than closed, the exiftool
-processes keep running (seen during testing). Assigning them to a Windows Job Object that kills on close would fix that.
+Related: exiftool runs as a child process with `-stay_open`, and RPS4 never stops it: `FileNodes` starts two wrappers
+and never calls `Stop`/`Dispose` (same in the original). The exiftool processes keep running after RPS4 exits,
+including after a normal exit (seen during testing). Stopping both wrappers on exit, plus a Windows Job Object that
+kills them if RPS4 is killed, would fix that.
 
 ### 3. JavaScript libraries in `data/vendor` (all from 2014)
 

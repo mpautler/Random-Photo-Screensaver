@@ -46,7 +46,6 @@ namespace RPS {
 
         // WebView2 wrappers (synchronous for compatibility during migration)
         public WebView2SyncWrapper browser;
-        private WebView2SyncWrapper webUpdateCheck;
         private bool _isWebViewInitialized = false;
 
         private Dictionary<string, object> trackChanges = new Dictionary<string, object>() {
@@ -64,8 +63,6 @@ namespace RPS {
 
         public jsonFolder effects;
 
-        private bool checkUpdates = false;
-        private bool downloadUpdates = false;
         private bool newVersionAvailable = false;
 
         private Stopwatch downloadProgress = new Stopwatch();
@@ -76,7 +73,6 @@ namespace RPS {
 
             // Initialize WebView2 synchronous wrappers
             browser = new WebView2SyncWrapper(this.webView);
-            webUpdateCheck = new WebView2SyncWrapper(this.webViewUpdateCheck);
 
             foreach (Screen screen in Screen.AllScreens) {
                 this.maxMonitorDimension = Math.Max(Math.Max(this.maxMonitorDimension, screen.Bounds.Width), screen.Bounds.Height);
@@ -108,7 +104,6 @@ namespace RPS {
                 // Initialize WebView2 asynchronously with a COM-visible host object
                 var hostObject = new ConfigHostObject(this);
                 await browser.InitializeAsync(hostObject, "config");
-                await webUpdateCheck.InitializeAsync(null);
 
                 #if DEBUG
                 // Enable DevTools in debug builds
@@ -1073,224 +1068,152 @@ namespace RPS {
             return false;
         }
             
-        public bool? isUpdateNewer() {
-            if (webUpdateCheck.IsInitialized) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    Version update = new Version(he.GetAttribute("data-version"));
-                    return (this.screensaver.version.CompareTo(update) < 0);
-                }
-            }
-            return null;
+        // Update check: this fork's GitHub Releases over HTTPS (see UpdateChecker). Installers are only run
+        // once their SHA-256 matches; a release without a checksum is offered as a link to its page.
+
+        /// <summary>Newer release found by the last check; null if none</summary>
+        public UpdateRelease availableUpdate { get; private set; }
+
+        /// <summary>Path of the downloaded installer if it is there and still matches its SHA-256, else null</summary>
+        public string verifiedUpdatePath() {
+            if (this.availableUpdate == null || !this.availableUpdate.CanVerify) return null;
+            string path = this.updateFilePath(this.availableUpdate);
+            return UpdateChecker.VerifySha256(path, this.availableUpdate.Sha256) ? path : null;
         }
 
-        public string updateFilename() {
-            if (webUpdateCheck.IsInitialized) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    return Convert.ToString(Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href"))));
-                }
-            }
-            return null;
+        private string updateFilePath(UpdateRelease release) {
+            return Path.Combine(Constants.getUpdateFolder(), release.AssetName);
         }
 
-        public string updateDownloadUrl() {
-            if (webUpdateCheck.IsInitialized) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    return he.GetAttribute("href");
-                }
-            }
-            return null;
+        private string updateClickOrKey() {
+            if (this.getPersistantString("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) return "Click to install now";
+            return "Press 'U' key to update";
         }
-
-        public string updateFileMD5() {
-            if (webUpdateCheck.IsInitialized) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    return Convert.ToString(he.GetAttribute("data-md5"));
-                }
-            }
-            return null;
-        }
-        
 
         public void installUpdate() {
-            if (webUpdateCheck.IsInitialized) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    try {
-                        Utils.RunTaskScheduler(@"Run" + AppSettings.Abbr + "Update", Convert.ToString(Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href")))), null);
-                        this.screensaver.OnExit();
-                        this.showUpdateInfo("Running installer");
-                    } catch (System.ComponentModel.Win32Exception we) {
-                        this.screensaver.showInfoOnMonitors(AppSettings.Abbr + " update cancelled" + Environment.NewLine + we.Message, true, true);
-
-                        string clickOrKey = "Press 'U' key to update";
-                        if (this.getPersistantString("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) clickOrKey = "Click to install now";
-                        this.screensaver.showUpdateInfo(AppSettings.Abbr + " " + he.GetAttribute("data-version") + " downloaded<br/><a class='exit external' target='_blank' href='file://" + Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href"))) + "'>" + clickOrKey + "</a>.");
-
-                        this.screensaver.resetMouseMove();
-                    } 
-                    return;
-                }
-            }
-            this.showUpdateInfo("Nothing to install");
-        }
-
-        private void DownloadProgress(object sender, DownloadProgressChangedEventArgs e) {
-            if (!this.downloadProgress.IsRunning) this.downloadProgress.Start();
-            if (this.downloadProgress.ElapsedMilliseconds > 250) { 
-                if (this.screensaver.action == Screensaver.Actions.Config) {
-                    //this.downloadProgressIndicator(e.ProgressPercentage);
-                } else {
-                    this.screensaver.monitors[0].downloadProgressIndicator(e.ProgressPercentage);
-                }
-                this.downloadProgress.Reset();
-                this.downloadProgress.Start();
-            }
-        }
-
-        void DownloadFileCompleted(object sender, AsyncCompletedEventArgs e) {
-            WebView2Element he = webUpdateCheck.GetElementById("download");
-            string updatePath = Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href")));
-            if (!Utils.VerifyMD5(updatePath, he.GetAttribute("data-md5"))) {
-                // <a href='" + he.GetAttribute("href") + "'>
-                this.showUpdateInfo("Download " + he.GetAttribute("data-version") + " failed<br/>Please U key to start download manually.");
+            string path = this.verifiedUpdatePath();
+            if (path == null) {
+                this.showUpdateInfo("Nothing to install");
                 return;
             }
-            if (this.getPersistantString("checkUpdates") == "yes") this.installUpdate();
-            else {
-                string message = AppSettings.Abbr + " " + he.GetAttribute("data-version") + " downloaded<br/><a class='exit external' target='_blank' href='file://" + updatePath + "'>";
-                if (this.getPersistantString("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) {
-                    message += "Click to install now</a>";
-                } else {
-                    message += "Press 'U' key to update</a><div class='small'>(Ctrl + U to ignores this update)</div>";
-                }
-                this.screensaver.showUpdateInfo(message);
+            try {
+                Utils.RunTaskScheduler(@"Run" + AppSettings.Abbr + "Update", path, null);
+                this.screensaver.OnExit();
+                this.showUpdateInfo("Running installer");
+            } catch (System.ComponentModel.Win32Exception we) {
+                this.screensaver.showInfoOnMonitors(AppSettings.Abbr + " update cancelled" + Environment.NewLine + we.Message, true, true);
+                this.screensaver.showUpdateInfo(AppSettings.Abbr + " " + this.availableUpdate.Version + " downloaded<br/><a class='exit external' target='_blank' href='" + new Uri(path).AbsoluteUri + "'>" + this.updateClickOrKey() + "</a>.");
+                this.screensaver.resetMouseMove();
             }
+        }
+
+        private void downloadProgressChanged(int percent) {
+            if (!this.downloadProgress.IsRunning) this.downloadProgress.Start();
+            if (this.downloadProgress.ElapsedMilliseconds > 250 || percent == 100) {
+                if (this.screensaver.action != Screensaver.Actions.Config && this.screensaver.monitors != null) {
+                    this.screensaver.monitors[0].downloadProgressIndicator(percent);
+                }
+                this.downloadProgress.Restart();
+            }
+        }
+
+        private void updateDownloaded(UpdateRelease release) {
+            if (this.updateSetting("checkUpdates", "download") == "yes") {
+                this.installUpdate();
+                return;
+            }
+            string path = this.updateFilePath(release);
+            string message = AppSettings.Abbr + " " + release.Version + " downloaded<br/><a class='exit external' target='_blank' href='" + new Uri(path).AbsoluteUri + "'>" + this.updateClickOrKey() + "</a>";
+            if (this.updateClickOrKey() != "Click to install now") message += "<div class='small'>(Ctrl + U to ignore this update)</div>";
+            this.screensaver.showUpdateInfo(message);
         }
 
         public void showUpdateInfo(string info) {
-            WebView2Element he = browser.GetElementById("update");
-            he.InnerHtml = info.Replace("<br/>", " ");
+            // The settings page is only loaded when the settings window has been shown
+            WebView2Element he = this.browser.IsInitialized ? this.browser.GetElementById("update") : null;
+            if (he != null) he.InnerHtml = info.Replace("<br/>", " ");
             if (this.screensaver.action != Screensaver.Actions.Config) {
                 this.screensaver.showUpdateInfo(info);
             }
         }
 
-        private Uri getUpdateUri() {
-            string param = "?v=" + Constants.getNiceVersion();
-            if (this.screensaver.config.getPersistantBool("disableGoAn")) param = "?track=no";
-            return new Uri(AppSettings.UpdateCheckURL + param);
+        private bool updateCheckRunning = false;
+
+        // Settings the user never saved fall back to config.html's defaults
+        private string updateSetting(string key, string pageDefault) {
+            return this.persistant != null && this.persistant.ContainsKey(key) ? this.getPersistantString(key) : pageDefault;
         }
 
-        public string getUpdateVersion() {
-            if (webUpdateCheck.IsInitialized && webUpdateCheck.WebView.Source != null && webUpdateCheck.WebView.Source.Equals(this.getUpdateUri())) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    return he.GetAttribute("data-version");
+        private bool updateSettingBool(string key) {
+            return this.persistant != null && this.persistant.ContainsKey(key) && this.getPersistantBool(key);
+        }
+
+        /// <summary>
+        /// Checks GitHub for a newer release, then downloads it (and installs it, for "yes") or shows a link,
+        /// depending on the checkUpdates setting. <paramref name="manual"/> (U key) checks even when automatic
+        /// checks are off, and reports when everything is up to date or the check failed.
+        /// </summary>
+        public async void checkForUpdates(bool manual) {
+            if (this.updateCheckRunning) return;
+            this.updateCheckRunning = true;
+            UpdateRelease release = null;
+            try {
+                string mode = this.updateSetting("checkUpdates", "download");
+                bool downloadUpdates = mode == "yes" || mode == "download";
+                bool includeBeta = this.updateSettingBool("betaVersion");
+                release = await UpdateChecker.GetLatestReleaseAsync(AppSettings.UpdateRepository, includeBeta);
+
+                Version ignore = null;
+                if (this.updateSettingBool("ignoreUpdate")) ignore = UpdateChecker.ParseVersion(this.updateSetting("ignoreVersion", ""));
+                // A manual check (U) still offers an ignored version
+                if (manual) ignore = null;
+
+                if (release == null || !UpdateChecker.IsNewer(this.screensaver.version, release.Version, ignore, includeBeta)) {
+                    this.newVersionAvailable = false;
+                    this.availableUpdate = null;
+                    if (manual || this.screensaver.showUpdateStatus) this.screensaver.showAllUpToDate();
+                    return;
                 }
-            }
-            return null;
-        }
+                this.newVersionAvailable = true;
+                this.availableUpdate = release;
 
-        private void webViewUpdateCheck_NavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e) {
-            // See WebView_NavigationCompleted: synchronous browser calls must run after the WebView2 handler returns
-            if (!e.IsSuccess) return;
-            this.BeginInvoke(new Action(this.onUpdateCheckPageLoaded));
-        }
-
-        private void onUpdateCheckPageLoaded() {
-            if (webUpdateCheck.IsInitialized && webUpdateCheck.WebView.Source != null && webUpdateCheck.WebView.Source.Equals(this.getUpdateUri())) {
-                WebView2Element he = webUpdateCheck.GetElementById("download");
-                if (he != null) {
-                    Version ignore = null;
-                    Version compareTo = this.screensaver.version;
-                    //he.Get
-                    Version update;
+                if (downloadUpdates && release.CanVerify) {
+                    string path = this.updateFilePath(release);
+                    if (!UpdateChecker.VerifySha256(path, release.Sha256)) {
+                        this.showUpdateInfo("<div class='downloadProgress'><div class='downloadLabel'>Downloading update: " + release.Version + "</div><div class='downloadProgress' style='width: 0%'></div>");
+                        // Progress<T> reports on the UI thread
+                        await UpdateChecker.DownloadAsync(release, path, new Progress<int>(this.downloadProgressChanged));
+                    }
+                    this.updateDownloaded(release);
+                } else {
+                    string message = "Update available<br/><a class='exit external' target='_blank' href='" + release.PageUrl + "'>Download " + AppSettings.Abbr + " " + release.Version + "</a>";
+                    if (this.screensaver.action != Screensaver.Actions.Config) message += "<div class='small'>(U opens the download page, Ctrl + U ignores this update)</div>";
+                    this.showUpdateInfo(message);
+                }
+            } catch (Exception ex) when (!(ex is OutOfMemoryException)) {
+                Debug.WriteLine("[Config] Update check failed: " + ex);
+                if (manual || this.screensaver.showUpdateStatus) {
                     try {
-                        update = new Version(he.GetAttribute("data-version"));
-                    } catch (Exception ex) {
-                        this.screensaver.showInfoOnMonitors("Error detecting latest version" + Environment.NewLine + ex.Message, true, true);
-                        return;
-                    }
-                    if (this.getPersistantBool("ignoreUpdate")) {
-                        try {
-                            ignore = new Version(this.getPersistantString("ignoreVersion"));
-                        } catch (Exception) { }
-                        if (ignore != null && compareTo.CompareTo(ignore) < 0) {
-                            compareTo = ignore;
-                        }
-                    }
-                    if (!this.getPersistantBool("betaVersion")) {
-                        // Revision number = 0 for alpha release, 
-                        // Revision number != 0 indicates beta / release candidate version
-                        update = new Version(update.Major, update.Minor, update.Build);
-                    }
-                    this.newVersionAvailable = (compareTo.CompareTo(update) < 0);
-
-                    if (this.newVersionAvailable) {
-                        if (this.downloadUpdates) {
-                            string downloadedUpdateLocalPath = Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href")));
-                            if (!File.Exists(downloadedUpdateLocalPath) || !Utils.VerifyMD5(downloadedUpdateLocalPath, he.GetAttribute("data-md5"))) {
-                                if (File.Exists(downloadedUpdateLocalPath)) File.Delete(downloadedUpdateLocalPath);
-                                this.showUpdateInfo("<div class='downloadProgress'><div class='downloadLabel'>Downloading update: " + update.ToString() + "</div><div class='downloadProgress' style='width: 0%'></div>");
-                                Directory.CreateDirectory(Path.GetDirectoryName(downloadedUpdateLocalPath));//.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Constants.DownloadFolder));
-#pragma warning disable SYSLIB0014 // WebClient is obsolete - TODO: migrate to HttpClient
-                                WebClient client = new WebClient();
-#pragma warning restore SYSLIB0014
-                                client.DownloadFileCompleted += new AsyncCompletedEventHandler(DownloadFileCompleted);
-                                client.DownloadProgressChanged += new DownloadProgressChangedEventHandler(DownloadProgress);
-                                client.DownloadFileAsync(new Uri(he.GetAttribute("href")), downloadedUpdateLocalPath);
-                                return;
-                            } else {
-                                this.DownloadFileCompleted(this, null);
-                            }
-                        } else {
-                            this.showUpdateInfo("Update available<br/><a href='" + he.GetAttribute("href") + "'>Download " + AppSettings.Abbr + " " + he.GetAttribute("data -version-text") + "</a>");
-                        }
-                    } else if (this.screensaver.showUpdateStatus) {
-                        this.screensaver.showAllUpToDate();
-                    }
+                        string what = release != null && this.newVersionAvailable ? "Download " + release.Version + " failed" : "Update check failed";
+                        this.screensaver.showInfoOnMonitors(what + Environment.NewLine + ex.Message, true, true);
+                    } catch (Exception) { }
                 }
+            } finally {
+                this.updateCheckRunning = false;
             }
         }
 
         public void timerCheckUpdates_Tick(object sender, EventArgs e) {
             this.timerCheckUpdates.Enabled = false;
+            if (this.screensaver.action == Screensaver.Actions.Preview) return;
 
-            // Only check for updates in Config mode or when browser is initialized
-            if (this.screensaver.action != Screensaver.Actions.Config && 
-                (this.webUpdateCheck == null || !this.webUpdateCheck.IsInitialized)) {
-                Debug.WriteLine($"[Config] Skipping update check - not in Config mode and browser not initialized");
+            if (this.persistant == null) {
+                // Settings not loaded yet: try again in a bit
+                this.timerCheckUpdates.Interval *= 2;
+                this.timerCheckUpdates.Enabled = true;
                 return;
             }
-
-            if (this.screensaver.action != Screensaver.Actions.Preview) {
-                string update;
-                try {
-                    update = this.getPersistantString("checkUpdates");
-                } catch (KeyNotFoundException knfe) {
-                    // Try again in a bit
-                    this.timerCheckUpdates.Interval *= 2;
-                    this.timerCheckUpdates.Enabled = true;
-                    return;
-                }
-                switch (update) {
-                    case "yes":
-                    case "download":
-                        this.checkUpdates = true;
-                        this.downloadUpdates = true;
-                        break;
-                    case "notify":
-                        this.checkUpdates = true;
-                        break;
-                }
-                if (this.checkUpdates && this.webUpdateCheck != null && this.webUpdateCheck.IsInitialized) {
-                    webUpdateCheck.Navigate(this.getUpdateUri().ToString());
-                }
-            }
+            if (this.updateSetting("checkUpdates", "download") != "no") this.checkForUpdates(false);
         }
 
         private void Config_VisibleChanged(object sender, EventArgs e) {
@@ -1323,44 +1246,5 @@ namespace RPS {
                     }
                 }
           */
-        /*
-        [STAThread]
-        private void bgwCheckUpdate_DoWork(object sender, DoWorkEventArgs e) {
-            var wbCheckUpdate = new WebBrowser();
-            wbCheckUpdate.ScriptErrorsSuppressed = true;
-            wbCheckUpdate.Visible = false;
-            wbCheckUpdate.DocumentCompleted += wbCheckUpdate_DocumentCompleted;
-            wbCheckUpdate.Url = this.getUpdateUri();
-        }
-
-        void wbCheckUpdate_DocumentCompleted(object sender, WebBrowserDocumentCompletedEventArgs e) {
-            WebBrowser wbCheckUpdate = sender as WebBrowser;
-            if (wbCheckUpdate.Url.Equals(this.getUpdateUri())) {
-                HtmlElement he = wbCheckUpdate.Document.GetElementById("download");
-                if (he != null) {
-                    Version update = new Version(he.GetAttribute("data-version"));
-                    this.newVersionAvailable = (this.screensaver.version.CompareTo(update) < 0);
-
-                    if (this.newVersionAvailable) {
-                        if (this.downloadUpdates) {
-                            string updatePath = Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href")));
-                            if (!File.Exists(updatePath) || !this.VerifyMD5(updatePath, he.GetAttribute("data-md5"))) {
-                                this.showUpdateInfo("<div class='downloadProgress'><div class='downloadLabel'>Downloading update: " + update.ToString() + "</div><div class='downloadProgress' style='width: 0%'></div>");
-                                Directory.CreateDirectory(Path.GetDirectoryName(updatePath));//.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Constants.DownloadFolder));
-                                WebClient client = new WebClient();
-                                client.DownloadFileCompleted += new AsyncCompletedEventHandler(DownloadFileCompleted);
-                                client.DownloadProgressChanged += new DownloadProgressChangedEventHandler(DownloadProgress);
-                                client.DownloadFileAsync(new Uri(he.GetAttribute("href")), updatePath);
-                                return;
-                            } else {
-                                this.DownloadFileCompleted(this, null);
-                            }
-                        } else {
-                            this.showUpdateInfo("Update available<br/><a href='" + he.GetAttribute("href") + "'>Download " + AppSettings.Abbr + " " + he.GetAttribute("data-version-text") + "</a>");
-                        }
-                    }
-                }
-            }
-        }*/
     }
 }

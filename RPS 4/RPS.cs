@@ -723,39 +723,24 @@ namespace RPS {
                             }
                         break;
                         case Keys.U:
-                            string updateFilename = this.config.updateFilename();
-                            if (updateFilename == null) {
+                            UpdateRelease available = this.config.availableUpdate;
+                            if (available == null) {
                                 this.showUpdateStatus = true;
                                 this.showInfoOnMonitors("Checking for updates.", true, true);
-                                this.config.timerCheckUpdates_Tick(this, null);
+                                this.config.checkForUpdates(true);
+                            } else if (e.Control) {
+                                string update = available.Version.ToString();
+                                this.config.setPersistant("ignoreVersion", update);
+                                this.config.setPersistant("ignoreUpdate", Convert.ToString(true));
+                                this.hideUpdateInfo();
+                                this.showInfoOnMonitors("Update " + update + " will be ignored.", true, true);
                             } else {
-                                if (e.Control) {
-                                    string update = this.config.getUpdateVersion();
-                                    if (update != null) {
-                                        this.config.setPersistant("ignoreVersion", update);
-                                        this.config.setPersistant("ignoreUpdate", Convert.ToString(true));
-                                        this.hideUpdateInfo();
-                                        this.showInfoOnMonitors("Update " + update + " will be ignored.", true, true);
-                                    }
-                                } else {
-                                    switch (this.config.isUpdateNewer()) { 
-                                        case true:
-                                            this.showInfoOnMonitors("Activating update", true, true);
-                                            if (File.Exists(updateFilename) && Utils.VerifyMD5(updateFilename, this.config.updateFileMD5())) {
-                                                // Keep call to explorer.exe otherwise update won't start!
-                                                Utils.RunTaskScheduler(@"Run", "explorer.exe", updateFilename);
-                                            } else {
-                                                Utils.RunTaskScheduler(@"Run", "explorer.exe", this.config.updateDownloadUrl());
-                                            }
-                                            this.OnExit();
-                                        break;
-                                        case false:
-                                            this.showAllUpToDate();
-                                        break;
-                                        case null:
-                                        break;
-                                    }
-                                }
+                                this.showInfoOnMonitors("Activating update", true, true);
+                                // Only an installer whose SHA-256 still matches is run; otherwise open the release page
+                                string updateFilename = this.config.verifiedUpdatePath();
+                                // Keep call to explorer.exe otherwise update won't start!
+                                Utils.RunTaskScheduler(@"Run", "explorer.exe", updateFilename != null ? "\"" + updateFilename + "\"" : available.PageUrl);
+                                this.OnExit();
                             }
                         break;
                         case Keys.W:
