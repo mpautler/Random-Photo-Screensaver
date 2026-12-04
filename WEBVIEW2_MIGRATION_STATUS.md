@@ -206,9 +206,18 @@ Search for and remove:
   - Escape did nothing in the settings window: its keys are now forwarded too (`WebView2Helper.KeyForwardingScript`).
   - Monitors whose settings were never saved (e.g. a second monitor added later) failed to read their settings in
     `/s` (clock stayed on, T did nothing); `Config.addMonitorDefaults` adds config.html's per-monitor defaults.
-- **Still to check:** wallpaper (`/w`, and the W key), rotate (`[` `]` `+`, writes to photos), rating (Ctrl+0..5),
-  H (hides files), Delete, F2, C (clipboard), E (Explorer), U (update), and `/c` with two monitors after the
-  settings-page fix (the second pass ran on one display).
+- **Verified 2026-12-04, shortcuts that change photos** (on generated test JPEGs, with the settings and library
+  databases snapshotted and restored afterwards):
+  - `]` `+` `[` rotate: the page turns the photo, and the EXIF Orientation is written (1 → 6 → 8 → 3), after a
+    `.bak` copy of the original.
+  - Ctrl+3 / Ctrl+0: Rating 3 / RatingPercent 50, then 0 / 0 (with `.bak`); the page shows "Star rating set to".
+  - H: sets the Hidden attribute and removes the photo from the library; H again clears it.
+  - F2: the Rename box renames the file.
+  - Delete: after "Confirm File Delete" → Yes, the file goes to the Recycle Bin.
+  - No migration bugs found. Two behaviours are the same in the original: rotating or rating resumes a paused
+    slideshow (`Monitor.startTimer` clears `paused`), and `DoWorkDeleteFile` uses its retry counter as a monitor index.
+- **Still to check:** wallpaper (`/w`, and the W key), C (clipboard), E (Explorer), U (update), and `/c` with two
+  monitors after the settings-page fix (the second pass ran on one display).
 
 **What Works**:
 - ✅ Build compiles; tests pass (4/4 smoke tests)
