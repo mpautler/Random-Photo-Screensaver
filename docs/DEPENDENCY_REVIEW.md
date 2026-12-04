@@ -68,11 +68,24 @@ Still bundled from 2014: `jquery.highlight-4.js` (loaded but unused) and `jquery
 `xunit` 2.9.3 is deprecated in favour of `xunit.v3`. Upgrade together: `xunit.v3`, `xunit.runner.visualstudio` 3.x,
 `Microsoft.NET.Test.Sdk` 18.x, `coverlet.collector`.
 
-### 5. SQLite access
-`System.Data.SQLite.Core` 1.0.119 + `Stub.System.Data.SQLite.Core.NetStandard`, plus a custom target that copies the
-x86 `SQLite.Interop.dll`, which is also why the app is x86-only. `Microsoft.Data.Sqlite` handles native binaries for
-every architecture, which would allow x64/AnyCPU and drop the custom target. Moderate change (connection/command types
-are similar); the characterization tests cover reading settings written by the original app.
+### 5. SQLite access: System.Data.SQLite → Microsoft.Data.Sqlite 10.0.15 (done)
+Replaced `System.Data.SQLite.Core` 1.0.119, `Stub.System.Data.SQLite.Core.NetStandard` and the custom target that
+copied the x86 `SQLite.Interop.dll`. The native library (`e_sqlite3.dll`) now comes from the package for every
+architecture, so x86 is no longer required by SQLite (the app stays x86 for now). Publishing with `-r win-x86` keeps
+only the x86 native library; a plain build copies all of them to `runtimes\`.
+
+The two libraries differ in ways that matter for existing databases. `SqliteCompat` (in `DBConnector.cs`) covers them:
+- Microsoft.Data.Sqlite reports values by storage class; System.Data.SQLite typed columns by their declared type.
+  `SqliteCompat.Load` replaces `DataTable.Load` and keeps the old types (`DATETIME` → `DateTime`, `INTEGER` → `long`).
+- Dates are stored as text `yyyy-MM-dd HH:mm:ss.fffffff` (local time) as before (`SqliteCompat.ToDb`), so the file
+  index sees no changes in files indexed by earlier versions.
+- Connections are opened with `Pooling=False` (pooling is on by default and would keep the files open).
+- An open ADO.NET transaction requires every command to be enlisted, so the metadata batching uses `BEGIN`/`COMMIT`
+  and settings saving sets `Transaction` on its commands.
+
+Verified: the characterization tests (settings written by the original app read and stored identically) and new
+`SqliteCompatTests`; in `/s` on test databases, indexing, metadata, rating, filters (temp table joined with the
+metadata database) and saving settings on exit; the settings page against the baseline.
 
 ### 6. Project file and build
 - Leftover ClickOnce/bootstrapper settings (`BootstrapperPackage` for the **x64** .NET runtime although the app is x86,

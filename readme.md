@@ -137,7 +137,7 @@ graph TB
 | **RPS.cs** | Main entry point, application lifecycle | .NET WinForms/WPF |
 | **Config.cs & Monitor.cs** | User interfaces for configuration and preview | WinForms Windows Forms |
 | **Wallpaper.cs** | Display and rendering management | Windows API interop |
-| **DBConnector.cs** | SQLite database abstraction layer | System.Data.SQLite |
+| **DBConnector.cs** | SQLite database abstraction layer | Microsoft.Data.Sqlite |
 | **FileDatabase.cs** | Photo catalog and indexing | LINQ to Objects |
 | **ExifToolWrapper.cs** | External EXIF metadata extraction | Process wrapper for exiftool.exe |
 | **Web UI (HTML/JS)** | Browser-based configuration interface | WebView2 (Chromium/Edge engine) |

@@ -97,8 +97,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
-    <PackageReference Include="Stub.System.Data.SQLite.Core.NetStandard" Version="1.0.119" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <!-- System.Drawing.Common and System.Configuration.ConfigurationManager come with the Windows Desktop runtime -->
     <PackageReference Include="System.Management" Version="10.0.15" />
     <PackageReference Include="TaskScheduler" Version="2.12.2" />
@@ -241,16 +240,4 @@
   </ItemGroup>
   <PropertyGroup>
   </PropertyGroup>
-
-  <!-- Ensure SQLite native binaries are copied to output -->
-  <Target Name="CopySQLiteNativeBinaries" AfterTargets="Build">
-    <PropertyGroup>
-      <SQLiteInteropFile>$(NuGetPackageRoot)stub.system.data.sqlite.core.netstandard\1.0.119\runtimes\win-x86\native\SQLite.Interop.dll</SQLiteInteropFile>
-    </PropertyGroup>
-
-    <Copy SourceFiles="$(SQLiteInteropFile)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" Condition="Exists('$(SQLiteInteropFile)')" />
-
-    <Message Text="Copied SQLite.Interop.dll to $(OutputPath)" Importance="high" Condition="Exists('$(SQLiteInteropFile)')" />
-    <Warning Text="SQLite.Interop.dll not found at: $(SQLiteInteropFile)" Condition="!Exists('$(SQLiteInteropFile)')" />
-  </Target>
 </Project>

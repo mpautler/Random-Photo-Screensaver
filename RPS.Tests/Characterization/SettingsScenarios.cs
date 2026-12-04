@@ -1,4 +1,4 @@
-// Characterization scenarios for settings persisted in SQLite (settings.sqlite).
+﻿// Characterization scenarios for settings persisted in SQLite (settings.sqlite).
 // Compiled into both the net472 recorder (original RPS4.exe) and RPS.Tests (current code); see Scenarios.cs.
 //
 // Never touches the user's real settings database: Config.loadPersistantConfig() always opens the file in
@@ -10,7 +10,13 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
-using System.Data.SQLite;
+#if NETFRAMEWORK
+using DbConnection = System.Data.SQLite.SQLiteConnection;
+using DbCommand = System.Data.SQLite.SQLiteCommand;
+#else
+using DbConnection = Microsoft.Data.Sqlite.SqliteConnection;
+using DbCommand = Microsoft.Data.Sqlite.SqliteCommand;
+#endif
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -85,14 +91,14 @@ namespace RPS.Characterization {
                     add("Settings.fromOriginalFile/fixture", () => "<missing " + FixtureFileName + ">");
                 }
             } finally {
-                SQLiteConnection.ClearAllPools();
+                DbConnection.ClearAllPools();
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
 
-        static void RegisterValueScenarios(Action<string, Func<string>> add, string prefix, SQLiteConnection connection) {
+        static void RegisterValueScenarios(Action<string, Func<string>> add, string prefix, DbConnection connection) {
             foreach (object[] v in Values()) {
                 string key = (string)v[0];
                 add(prefix + ".storage/" + key, () => Scalar(connection,
@@ -134,13 +140,13 @@ namespace RPS.Characterization {
 
             add("DBConnector.missingColumn/afterOpen", () => {
                 string path = Path.Combine(dir, "missing-column.sqlite");
-                using (var c = new SQLiteConnection("Data Source=" + path + ";Version=3;")) {
+                using (var c = new DbConnection("Data Source=" + path)) {
                     c.Open();
-                    using (var cmd = new SQLiteCommand("CREATE TABLE `Setting` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `key` TEXT UNIQUE); INSERT INTO Setting (key) VALUES ('a');", c)) {
+                    using (var cmd = new DbCommand("CREATE TABLE `Setting` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `key` TEXT UNIQUE); INSERT INTO Setting (key) VALUES ('a');", c)) {
                         cmd.ExecuteNonQuery();
                     }
                 }
-                SQLiteConnection.ClearAllPools();
+                DbConnection.ClearAllPools();
                 object db = OpenDb(path, false);
                 string s = Columns(Connection(db)) + " rows=" + Scalar(Connection(db), "SELECT COUNT(*) FROM Setting");
                 CloseDb(db);
@@ -150,7 +156,7 @@ namespace RPS.Characterization {
             add("DBConnector.keepInMemory/saveAndReopen", () => {
                 string path = Path.Combine(dir, "in-memory.sqlite");
                 object mem = OpenDb(path, true);
-                using (var cmd = new SQLiteCommand("INSERT INTO Setting (key, value) VALUES ('k', 'v');", Connection(mem))) {
+                using (var cmd = new DbCommand("INSERT INTO Setting (key, value) VALUES ('k', 'v');", Connection(mem))) {
                     cmd.ExecuteNonQuery();
                 }
                 T("DBConnector").GetMethod("saveDBToFile").Invoke(mem, null);
@@ -177,26 +183,27 @@ namespace RPS.Characterization {
             }
         }
 
-        static SQLiteConnection Connection(object db) => (SQLiteConnection)T("DBConnector").GetField("connection").GetValue(db);
+        static DbConnection Connection(object db) => (DbConnection)T("DBConnector").GetField("connection").GetValue(db);
 
         static void CloseDb(object db) {
             T("DBConnector").GetMethod("Close").Invoke(db, null);
-            SQLiteConnection.ClearAllPools();
+            DbConnection.ClearAllPools();
         }
 
         // Same statements as Config.savePersistantConfig in both versions
-        static void WriteValues(SQLiteConnection connection) {
-            SQLiteTransaction transaction = connection.BeginTransaction(true);
+        static void WriteValues(DbConnection connection) {
+            var transaction = connection.BeginTransaction(true);
             foreach (object[] v in Values()) {
-                SQLiteCommand insertSQL = new SQLiteCommand("INSERT OR REPLACE INTO Setting (key, value) VALUES (@key, @value);", connection);
+                DbCommand insertSQL = new DbCommand("INSERT OR REPLACE INTO Setting (key, value) VALUES (@key, @value);", connection);
+                insertSQL.Transaction = transaction;
                 insertSQL.Parameters.AddWithValue("@key", v[0]);
-                insertSQL.Parameters.AddWithValue("@value", v[1]);
+                insertSQL.Parameters.AddWithValue("@value", v[1] ?? DBNull.Value); // the app binds null as DBNull (SqliteCompat.ToDb)
                 insertSQL.ExecuteNonQuery();
             }
             transaction.Commit();
         }
 
-        static Dictionary<string, object> ReadSettings(SQLiteConnection connection) {
+        static Dictionary<string, object> ReadSettings(DbConnection connection) {
 #if NETFRAMEWORK
             // Original Config.loadPersistantConfig:
             //   DataContext context = new DataContext(this.dbConnector.connection);
@@ -235,16 +242,16 @@ namespace RPS.Characterization {
             }
         }
 
-        static string Scalar(SQLiteConnection connection, string sql) {
-            using (var cmd = new SQLiteCommand(sql, connection)) {
+        static string Scalar(DbConnection connection, string sql) {
+            using (var cmd = new DbCommand(sql, connection)) {
                 object r = cmd.ExecuteScalar();
                 return r == null || r is DBNull ? "<NULL>" : Convert.ToString(r, CultureInfo.InvariantCulture);
             }
         }
 
-        static string Columns(SQLiteConnection connection) {
+        static string Columns(DbConnection connection) {
             var cols = new List<string>();
-            using (var cmd = new SQLiteCommand("PRAGMA table_info(`Setting`)", connection))
+            using (var cmd = new DbCommand("PRAGMA table_info(`Setting`)", connection))
             using (var reader = cmd.ExecuteReader()) {
                 while (reader.Read()) cols.Add(Convert.ToString(reader["name"]) + " " + Convert.ToString(reader["type"]) + (Convert.ToInt64(reader["pk"]) > 0 ? " pk" : ""));
             }

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 using System.Configuration;
 using System.IO;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 using System.Linq;
 using System.Collections;
 using Newtonsoft.Json;
@@ -79,7 +79,7 @@ namespace RPS {
             }
         }
 
-        public SQLiteConnection connectToDB() {
+        public SqliteConnection connectToDB() {
             try {
                 string dbPath = Constants.selectProgramAppDataFolder(Constants.PersistantConfigFileName);
                 Debug.WriteLine($"[Config] connectToDB - Database path: {dbPath}");
@@ -368,9 +368,9 @@ namespace RPS {
         /// Reads all rows of the Setting table into a dictionary. Separate from loadPersistantConfig
         /// so it can be tested without touching the user's real settings database.
         /// </summary>
-        internal static Dictionary<string, object> readSettings(SQLiteConnection connection) {
+        internal static Dictionary<string, object> readSettings(SqliteConnection connection) {
             var settings = new Dictionary<string, object>();
-            using (var command = new SQLiteCommand("SELECT key, value FROM Setting", connection)) {
+            using (var command = new SqliteCommand("SELECT key, value FROM Setting", connection)) {
                 using (var reader = command.ExecuteReader()) {
                     while (reader.Read()) {
                         string key = reader.IsDBNull(0) ? null : reader.GetString(0);
@@ -384,11 +384,9 @@ namespace RPS {
                         if (reader.IsDBNull(1)) {
                             value = null;
                         } else {
-                            // Try to get as string first, fall back to object
-                            try {
-                                value = reader.GetString(1);
-                            } catch (InvalidCastException) {
-                                value = reader.GetValue(1);
+                            // Text values as string, anything else (integer/real/blob storage) as its own type
+                            value = reader.GetValue(1);
+                            if (!(value is string)) {
                                 Debug.WriteLine($"[Config] Key '{key}' has non-string value type: {value?.GetType().Name ?? "null"}");
                             }
                         }
@@ -546,17 +544,18 @@ namespace RPS {
                 }
 
                 this.connectToDB();
-                SQLiteTransaction transaction = null;
+                SqliteTransaction transaction = null;
                 try {
                     transaction = this.dbConnector.connection.BeginTransaction();
-                } catch (System.Data.SQLite.SQLiteException se) {
+                } catch (SqliteException se) {
                     this.screensaver.showInfoOnMonitors("Error: " + se.Message, true);
                     return false;
                 }
                 foreach (var p in this.persistant) {
-                    SQLiteCommand insertSQL = new SQLiteCommand("INSERT OR REPLACE INTO Setting (key, value) VALUES (@key, @value);", this.dbConnector.connection);
+                    SqliteCommand insertSQL = new SqliteCommand("INSERT OR REPLACE INTO Setting (key, value) VALUES (@key, @value);", this.dbConnector.connection);
+                    insertSQL.Transaction = transaction;
                     insertSQL.Parameters.AddWithValue("@key", p.Key);
-                    insertSQL.Parameters.AddWithValue("@value", p.Value);
+                    insertSQL.Parameters.AddWithValue("@value", SqliteCompat.ToDb(p.Value));
                     insertSQL.ExecuteNonQuery();
                 }
                 transaction.Commit();
@@ -579,7 +578,7 @@ namespace RPS {
             if (this.screensaver.fileNodes != null) {
                 try { 
                     this.screensaver.fileNodes.setFilterSQL(filter);
-                } catch (System.Data.SQLite.SQLiteException e) {
+                } catch (SqliteException e) {
                     this.clearFilter();
                     this.setDomValue("useFilter", "false");
                     MessageBox.Show(e.Message + Environment.NewLine + "Correct fault and re-apply filter", "Filter fault", MessageBoxButtons.OK, MessageBoxIcon.Error);

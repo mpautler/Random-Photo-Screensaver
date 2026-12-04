@@ -4,7 +4,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Collections.Concurrent;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Forms;
@@ -639,9 +639,9 @@ namespace RPS {
             //this.cancelCompleteEvent.Set();
 
 /*
-            var command = new SQLiteCommand(conn);
+            var command = new SqliteCommand(conn);
             command.CommandText = @"SELECT COUNT(id) FROM `FileNodes`;";
-            //SQLiteDataReader reader = command.ExecuteReader();
+            //SqliteDataReader reader = command.ExecuteReader();
             //while (reader.Read()) {
             Debug.WriteLine("Rows in DB: " + Convert.ToInt32(command.ExecuteScalar()));
             */
