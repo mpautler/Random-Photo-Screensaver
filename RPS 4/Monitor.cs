@@ -69,34 +69,10 @@ namespace RPS {
 
         #endregion
 
-        /// <summary>
-        /// Convert a local file path to a virtual host URL for WebView2
-        /// Example: "F:\photos\image.jpg" -> "https://rps-drive-f.local/photos/image.jpg"
-        /// </summary>
+        /// <summary>URL the monitor page loads a photo or video from (served by PhotoServer, any drive or network share)</summary>
         private string ConvertFilePathToVirtualUrl(string filePath) {
-            if (string.IsNullOrEmpty(filePath)) return filePath;
-
-            try {
-                // Get the drive letter
-                string driveLetter = Path.GetPathRoot(filePath)?.TrimEnd('\\', '/').ToLower().Replace(":", "");
-                if (string.IsNullOrEmpty(driveLetter)) return filePath;
-
-                // Get the path without the drive
-                string pathWithoutDrive = filePath.Substring(Path.GetPathRoot(filePath).Length);
-
-                // Convert backslashes to forward slashes for URL
-                pathWithoutDrive = pathWithoutDrive.Replace('\\', '/');
-
-                // Build virtual host URL
-                string virtualUrl = $"https://rps-drive-{driveLetter}.local/{pathWithoutDrive}";
-
-                Debug.WriteLine($"[Monitor {this.id}] Path conversion: {filePath} -> {virtualUrl}");
-                return virtualUrl;
-            }
-            catch (Exception ex) {
-                Debug.WriteLine($"[Monitor {this.id}] Error converting path '{filePath}': {ex.Message}");
-                return filePath; // Return original on error
-            }
+            if (string.IsNullOrEmpty(filePath) || !Path.IsPathFullyQualified(filePath)) return filePath;
+            return PhotoServer.UrlFor(filePath);
         }
 
         public bool RunningFromRPS() {
@@ -189,22 +165,8 @@ namespace RPS {
                     Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
                 Debug.WriteLine($"[Monitor {this.id}] Virtual host mapping set: rps-monitor{this.id}.local -> {dataFolder}");
 
-                // Map all fixed drives to allow photo access from any location
-                // This is needed because WebView2 blocks file:// URLs for security
-                var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady);
-                foreach (var drive in drives) {
-                    try {
-                        string driveLetter = drive.Name.TrimEnd('\\').ToLower();
-                        string virtualHost = $"rps-drive-{driveLetter.Replace(":", "")}.local";
-                        this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                            virtualHost,
-                            drive.RootDirectory.FullName,
-                            Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
-                        Debug.WriteLine($"[Monitor {this.id}] Drive mapping: {virtualHost} -> {drive.RootDirectory.FullName}");
-                    } catch (Exception ex) {
-                        Debug.WriteLine($"[Monitor {this.id}] Failed to map drive {drive.Name}: {ex.Message}");
-                    }
-                }
+                // Photos and videos are served by PhotoServer (WebView2 blocks file:// URLs)
+                PhotoServer.Register(this.webView.CoreWebView2);
 
                 // Recreate IE's window.external before monitor.js runs
                 await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("monitor", typeof(MonitorHostObject)));

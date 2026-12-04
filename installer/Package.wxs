@@ -17,8 +17,10 @@
            Scope="perMachine"
            Language="1033">
 
+    <!-- AllowSameVersionUpgrades: a rebuilt MSI with the same version replaces the installed one instead of being
+         installed beside it -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
-                  Schedule="afterInstallInitialize" />
+                  Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="rps4.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\rps4.ico" />
