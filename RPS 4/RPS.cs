@@ -476,6 +476,21 @@ namespace RPS {
             return principal.IsInRole(WindowsBuiltInRole.Administrator);
         }
 
+        /// <summary>
+        /// Key pressed in a monitor page (forwarded by Monitor because WebView2 receives the keyboard input).
+        /// The legacy WebBrowser raised PreviewKeyDown twice per key press (browser and form) and PreviewKeyDown
+        /// ignores the second; this source raises it once, so clear the repeat check first.
+        /// </summary>
+        public void KeyDownFromPage(Keys keyData) {
+            this.previousKey = 0;
+            this.PreviewKeyDown(this, new PreviewKeyDownEventArgs(keyData));
+        }
+
+        /// <summary>Mouse button released in a monitor page (forwarded by Monitor).</summary>
+        public void MouseClickFromPage(MouseEventArgs e) {
+            this.MouseClick(this, e);
+        }
+
         public void PreviewKeyDown(object sender, PreviewKeyDownEventArgs e) {
             // Ignore shortcut keys when Config screen is visible
             // Ignore repeated keys

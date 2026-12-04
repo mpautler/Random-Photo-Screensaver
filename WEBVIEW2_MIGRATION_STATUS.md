@@ -174,7 +174,22 @@ Search for and remove:
   synchronous WebView2 call (proven by `RPS.Tests/Runtime/WebView2SyncWrapperTests`).
 - Fixed by (1) `WebView2SyncWrapper` processing UI messages while it waits and (2) running the page setup via
   `BeginInvoke` after `NavigationCompleted` returns, plus `monitor.js` now detecting the host object directly.
-- **Next:** run `/s` and `/c` for real and confirm photos appear and settings populate.
+- **Verified 2026-12-04 on a 2-monitor PC** (dev build, real settings):
+  - `/s`: photos, blurred backgrounds, filename, clock and index progress on both monitors; placeholders cleared;
+    exits on mouse move and on Escape; saving on exit keeps existing settings (only history changes).
+  - `/c`: settings load (e.g. timeout, update option, version); folder tree and transitions tree populate.
+- Fixed during that run:
+  - Dev builds served stale page files from `C:\ProgramData\Random Photo Screensaver\data`: `getDataFolder`
+    now also finds the project `data` folder from the SDK output path (`bin\Debug\net10.0-windows`).
+  - `window.external` used WebView2's async proxy (returns Promises), so `JSON.parse(window.external...)`
+    failed and the folder tree stayed empty. It now uses the synchronous proxy, installed before page scripts.
+    Host methods that update a page are deferred (`BeginInvoke`); Save passes the page's filters from JS.
+  - No exit on mouse/keyboard: input goes to WebView2's window. Monitor pages now forward keydown/mousemove/
+    mouseup to C# (`WebMessageReceived` → `Screensaver.KeyDownFromPage/MouseMove/MouseClickFromPage`).
+  - `InvokeScript` returned JSON-encoded strings (now decoded, like the legacy control).
+  - Exiting the screensaver saved `filters` as empty (settings page not loaded in `/s`); now kept.
+- **Still to check:** preview mode (`/p`), wallpaper (`/w`), keyboard shortcuts (next/previous, rotate, `S` for
+  setup), the Config `Save!!` button, and the `config` body class (missing in `/c`; the original added it).
 
 **What Works**:
 - ✅ Build compiles; tests pass (4/4 smoke tests)

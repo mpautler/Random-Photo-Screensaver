@@ -8,6 +8,13 @@ namespace RPS.Tests.Runtime;
 /// Runtime tests that host a real WebView2 in a small off-screen window on its own STA/UI thread.
 /// They need the WebView2 Runtime (included in Windows 11).
 /// </summary>
+[System.Runtime.InteropServices.ComVisible(true)]
+[System.Runtime.InteropServices.ClassInterface(System.Runtime.InteropServices.ClassInterfaceType.AutoDual)]
+public class TestHostObject
+{
+    public string Echo(string value) => value;
+}
+
 public class WebView2SyncWrapperTests
 {
     private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
@@ -18,6 +25,10 @@ public class WebView2SyncWrapperTests
     /// Returns false if the UI thread did not finish within the watchdog (i.e. it deadlocked).
     /// </summary>
     private static bool RunOnWebView(Func<WebView2SyncWrapper, Task<string?>> onPageLoaded, out string? result, out Exception? error)
+        => RunOnWebView(onPageLoaded, null, null, "<html><body><div id='x'>hello</div></body></html>", out result, out error);
+
+    private static bool RunOnWebView(Func<WebView2SyncWrapper, Task<string?>> onPageLoaded, object? hostObject,
+        Func<WebView2SyncWrapper, Task>? beforeNavigate, string html, out string? result, out Exception? error)
     {
         string? r = null;
         Exception? err = null;
@@ -38,7 +49,8 @@ public class WebView2SyncWrapperTests
             {
                 try
                 {
-                    await wrapper.InitializeAsync(null, "test");
+                    await wrapper.InitializeAsync(hostObject, "test");
+                    if (beforeNavigate != null) await beforeNavigate(wrapper);
                     // Same pattern as Monitor/Config: NavigationCompleted only reads the event args and
                     // BeginInvokes the page work, which then makes synchronous wrapper calls.
                     var done = new TaskCompletionSource<string?>();
@@ -58,7 +70,7 @@ public class WebView2SyncWrapperTests
                             }
                         }));
                     };
-                    webView.CoreWebView2.NavigateToString("<html><body><div id='x'>hello</div></body></html>");
+                    webView.CoreWebView2.NavigateToString(html);
                     r = await done.Task;
                 }
                 catch (Exception ex)
@@ -104,12 +116,34 @@ public class WebView2SyncWrapperTests
     }
 
     [Fact]
+    public void ExternalShim_ReturnsValuesSynchronously_DuringPageLoad()
+    {
+        // config.js/monitor.js use IE's window.external synchronously while the page loads, e.g.
+        // JSON.parse(window.external.getInitialFoldersJSON(0)) and checks in window.onload.
+        const string page = @"<html><body><script>
+            window.__inline = typeof window.external.Echo === 'function' ? JSON.parse(window.external.Echo('[1,2]')).length : 'missing';
+            window.onload = function() { window.__onload = window.external.Echo('onload'); };
+        </script></body></html>";
+
+        bool finished = RunOnWebView(
+            w => Task.FromResult<string?>(w.ExecuteScript("JSON.stringify([window.__inline, window.__onload])")),
+            new TestHostObject(),
+            w => w.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("test", typeof(TestHostObject))),
+            page, out var result, out var error);
+
+        Assert.True(finished, "page with window.external calls did not finish");
+        Assert.Null(error);
+        Assert.Equal("\"[2,\\\"onload\\\"]\"", result);
+    }
+
+    [Fact]
     public void SyncInvokeScript_OnUiThread_DoesNotDeadlock()
     {
         bool finished = RunOnWebView(w => Task.FromResult<string?>(Convert.ToString(w.InvokeScript("String", "abc"))), out var result, out var error);
 
         Assert.True(finished, $"WebView2SyncWrapper.InvokeScript blocked the UI thread for over {Watchdog.TotalSeconds}s (deadlock)");
         Assert.Null(error);
-        Assert.Equal("\"abc\"", result);
+        // Like the legacy WebBrowser.InvokeScript: the JavaScript string itself, not its JSON encoding
+        Assert.Equal("abc", result);
     }
 }

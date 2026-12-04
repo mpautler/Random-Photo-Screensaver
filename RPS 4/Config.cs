@@ -125,6 +125,11 @@ namespace RPS {
                     dataFolder, 
                     Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
 
+                // Recreate IE's window.external before config.js runs. Saving passes the filters from the page,
+                // because C# cannot synchronously call back into a page that is blocked in a host object call.
+                await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("config", typeof(ConfigHostObject),
+                    "ext.savePersistantConfig = function() { return host.savePersistantConfigWithFilters(typeof getJsonFilters === 'function' ? getJsonFilters() : null); };"));
+
                 // Set up navigation completed handler
                 this.webView.NavigationCompleted += WebView_NavigationCompleted;
 
@@ -392,9 +397,20 @@ namespace RPS {
         }
 
         public bool savePersistantConfig() {
+            // Only ask the settings page for its filters if it is loaded (it is not in screensaver mode);
+            // otherwise the saved filters would be overwritten with an empty value.
+            string filtersJson = null;
+            if (this.browser != null && this.browser.IsInitialized) {
+                filtersJson = Convert.ToString(this.browser.InvokeScript("getJsonFilters"));
+            }
+            return this.savePersistantConfig(filtersJson);
+        }
+
+        /// <param name="filtersJson">Filters from config.js getJsonFilters(); null keeps the current value.</param>
+        public bool savePersistantConfig(string filtersJson) {
             if (this.persistant != null) {
                 this.persistant["effects"] = JsonConvert.SerializeObject(this.effects);
-                this.persistant["filters"] = Convert.ToString(this.browser.InvokeScript("getJsonFilters"));
+                if (filtersJson != null) this.persistant["filters"] = filtersJson;
                 if (this.screensaver.action != Screensaver.Actions.Config) {
                     for (int i = 0; i < this.screensaver.monitors.Length; i++) {
                         this.persistant["historyM" + Convert.ToString(i)] = JsonConvert.SerializeObject(this.screensaver.monitors[i].historyLastEntries(Convert.ToInt32(this.getPersistant("rememberLast"))));
@@ -872,45 +888,7 @@ namespace RPS {
 
             Debug.WriteLine($"[Config] WebView_NavigationCompleted - Action: {this.screensaver.action}");
 
-            // Inject window.external compatibility shim for WebView2
-            string compatibilityShim = @"
-(async function() {
-    if (window.chrome && window.chrome.webview && window.chrome.webview.hostObjects) {
-        const config = await window.chrome.webview.hostObjects.config;
-        window.external = {
-            jsFileBrowserDialog: function(filename, filter) { return config.jsFileBrowserDialog(filename, filter); },
-            jsFolderBrowserDialog: function(path) { return config.jsFolderBrowserDialog(path); },
-            jsRawConverterAvailable: function(path) { return config.jsRawConverterAvailable(path); },
-            jsGetUFRawLocation: function() { return config.jsGetUFRawLocation(); },
-            jsInputChanged: function(id, value) { config.jsInputChanged(id, value); },
-            jsSetSelectedEffects: function(jsonEffects) { config.jsSetSelectedEffects(jsonEffects); },
-            jsOpenExternalLink: function(href) { config.jsOpenExternalLink(href); },
-            jsGetSelectedEffects: function() { return config.jsGetSelectedEffects(); },
-            jsGetFilters: function() { return config.jsGetFilters(); },
-            jsGetFilterColumns: function() { return config.jsGetFilterColumns(); },
-            jsOpenProgramAppDataFolder: function() { config.jsOpenProgramAppDataFolder(); },
-            jsonAllPersistant: function() { return config.jsonAllPersistant(); },
-            jsApplyFilter: function(filter) { config.jsApplyFilter(filter); },
-            jsClearFilter: function(jsDummy) { config.jsClearFilter(jsDummy); },
-            jsSetGPURendering: function() { return config.jsSetGPURendering(); },
-            getInitialFoldersJSON: function(dumdum) { return config.getInitialFoldersJSON(dumdum); },
-            getFolderJSON: function(folder) { return config.getFolderJSON(folder); },
-            InvokeScriptOnMonitor: function(monitor, func, params) { config.InvokeScriptOnMonitor(monitor, func, params); },
-            resetWallpaper: function() { config.resetWallpaper(); },
-            savePersistantConfig: function() { return config.savePersistantConfig(); }
-        };
-        console.log('[Config] window.external compatibility shim installed');
-    } else {
-        console.error('[Config] WebView2 host objects not available');
-    }
-})();
-";
-            try {
-                browser.ExecuteScript(compatibilityShim);
-                Debug.WriteLine($"[Config] Compatibility shim injected");
-            } catch (Exception ex) {
-                Debug.WriteLine($"[Config] Failed to inject compatibility shim: {ex.Message}");
-            }
+            // window.external is installed before the page's scripts run (see Config_Load)
 
             if (this.screensaver.action == Screensaver.Actions.Wallpaper) {
                 Debug.WriteLine($"[Config] Wallpaper action - calling initForScreensaverAndWallpaper");

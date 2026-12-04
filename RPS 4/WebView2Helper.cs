@@ -78,6 +78,48 @@ namespace RPS
         }
 
         /// <summary>
+        /// Adds a script that runs in every page before the page's own scripts (and before window.onload).
+        /// </summary>
+        public async Task AddScriptOnDocumentCreatedAsync(string script)
+        {
+            if (!_isInitialized)
+                throw new InvalidOperationException("WebView2 must be initialized before adding scripts");
+            await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        }
+
+        /// <summary>
+        /// Builds a script that recreates the legacy IE <c>window.external</c> object on top of a WebView2 host object.
+        /// Uses the SYNCHRONOUS host object proxy, because the existing page scripts use return values directly
+        /// (e.g. <c>JSON.parse(window.external.getInitialFoldersJSON(0))</c>); the async proxy returns Promises.
+        /// While a synchronous call runs, the page's script is blocked, so a host method must not make
+        /// synchronous WebView2 calls back into the same page (defer those with BeginInvoke).
+        /// </summary>
+        /// <param name="hostObjectName">Name passed to AddHostObjectToScript.</param>
+        /// <param name="hostObjectType">Host object type; all its public instance methods are exposed.</param>
+        /// <param name="overridesJs">Optional JS statements run with <c>ext</c> (the shim) and <c>host</c> in scope.</param>
+        public static string BuildExternalShimScript(string hostObjectName, Type hostObjectType, string overridesJs = null)
+        {
+            var methods = new System.Collections.Generic.SortedSet<string>(StringComparer.Ordinal);
+            foreach (var m in hostObjectType.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (!m.IsSpecialName) methods.Add(m.Name);
+            }
+            return $@"
+(function() {{
+    var webview = window.chrome && window.chrome.webview;
+    if (!webview || !webview.hostObjects) return;
+    var host = webview.hostObjects.sync[{JsonConvert.SerializeObject(hostObjectName)}];
+    var ext = {{}};
+    {JsonConvert.SerializeObject(methods)}.forEach(function(name) {{
+        ext[name] = function() {{ return host[name].apply(host, arguments); }};
+    }});
+    {overridesJs ?? ""}
+    Object.defineProperty(window, 'external', {{ value: ext, configurable: true, writable: true }});
+}})();
+";
+        }
+
+        /// <summary>
         /// Wait for initialization to complete
         /// </summary>
         public Task WaitForInitializationAsync(int timeoutMs = 10000)

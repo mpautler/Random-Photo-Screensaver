@@ -12,6 +12,7 @@ namespace RPS {
         public const string DataFolder = "data";
         public const string RawCacheFolder = "rawCache." + AppSettings.Abbr;
         public const string devDataFolder = "../../data";
+        public const string devDataFolderSdk = "../../../data";
         public const string ConfigHtmlFile = "config.html";
         public const string MonitorHtmlFile = "monitor.html";
         public const string EffectsJsonFile = "js/effects.json";
@@ -283,7 +284,12 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
             string fullPath;
 
             /* 1 */
-            fullPath = Path.Combine(Application.StartupPath, Constants.devDataFolder, filename);
+            fullPath = Path.GetFullPath(Path.Combine(Application.StartupPath, Constants.devDataFolder, filename));
+            if (!File.Exists(fullPath)) {
+                // SDK-style output adds a target framework folder (bin\Debug\net10.0-windows)
+                notFound += fullPath + "\r\n";
+                fullPath = Path.GetFullPath(Path.Combine(Application.StartupPath, Constants.devDataFolderSdk, filename));
+            }
 
             /* 2 */
             if (!File.Exists(fullPath)) {

@@ -28,14 +28,22 @@ namespace RPS
             if (SynchronizationContext.Current is WindowsFormsSynchronizationContext)
             {
                 var handle = ((IAsyncResult)task).AsyncWaitHandle;
+                var started = System.Diagnostics.Stopwatch.StartNew();
                 while (!task.IsCompleted)
                 {
                     Application.DoEvents();
                     if (!task.IsCompleted) handle.WaitOne(1);
+                    // Safety net: a call made from inside a WebView2 event handler or a synchronous host object call
+                    // into the same page can never complete. Fail instead of freezing the app forever.
+                    if (!task.IsCompleted && started.Elapsed > SyncCallTimeout)
+                        throw new TimeoutException($"WebView2 call did not complete within {SyncCallTimeout.TotalSeconds}s. " +
+                            "Synchronous WebView2 calls must not be made from inside WebView2 event handlers or host object calls; use BeginInvoke.");
                 }
             }
             task.GetAwaiter().GetResult(); // completed (or not on a UI thread): rethrow exceptions unwrapped
         }
+
+        internal static TimeSpan SyncCallTimeout = TimeSpan.FromSeconds(10);
 
         internal static T WaitPumpingMessages<T>(Task<T> task)
         {
@@ -92,6 +100,11 @@ namespace RPS
         public bool IsInitialized => _isInitialized;
 
         /// <summary>
+        /// Adds a script that runs in every page before the page's own scripts. Call before navigating.
+        /// </summary>
+        public Task AddScriptOnDocumentCreatedAsync(string script) => _helper.AddScriptOnDocumentCreatedAsync(script);
+
+        /// <summary>
         /// Navigate to URL synchronously
         /// </summary>
         public void Navigate(string url)
@@ -123,9 +136,10 @@ namespace RPS
             try
             {
                 var result = WaitPumpingMessages(_helper.InvokeScriptAsync(functionName, args));
-                // Try to parse the result
-                if (result == "null" || result == "undefined") return null;
-                // Return as-is if it's a JSON string or simple value
+                // ExecuteScriptAsync returns the result JSON-encoded. The legacy WebBrowser.InvokeScript returned the
+                // JavaScript value itself, so decode strings (otherwise "abc" comes back as "\"abc\"").
+                if (result == null || result == "null" || result == "undefined") return null;
+                if (result.StartsWith("\"")) return JsonConvert.DeserializeObject<string>(result);
                 return result;
             }
             catch (Exception ex)

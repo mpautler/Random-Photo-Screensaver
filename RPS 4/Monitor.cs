@@ -206,6 +206,16 @@ namespace RPS {
                     }
                 }
 
+                // Recreate IE's window.external before monitor.js runs
+                await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("monitor", typeof(MonitorHostObject)));
+
+                // Keyboard and mouse input goes to WebView2's own window (in the browser process), so the form's
+                // PreviewKeyDown and the application's mouse message filter never see it. Forward it from the page.
+                await browser.AddScriptOnDocumentCreatedAsync(InputForwardingScript);
+                this.webView.CoreWebView2.WebMessageReceived += WebView_WebMessageReceived;
+                // Stop the browser acting on its own shortcuts (F5 reload, Ctrl+P print, ...) in the slideshow
+                this.webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+
                 // Use the WinForms control's NavigationCompleted event (like Config does)
                 this.webView.NavigationCompleted += WebView_NavigationCompleted;
                 Debug.WriteLine($"[Monitor {this.id}] NavigationCompleted handler attached");
@@ -267,6 +277,54 @@ namespace RPS {
             this.InvokeScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + (this.id + 1)) });
         }
 
+        /// <summary>
+        /// Posts keyboard and mouse input from the page to WebView_WebMessageReceived.
+        /// </summary>
+        internal const string InputForwardingScript = @"
+(function() {
+    var webview = window.chrome && window.chrome.webview;
+    if (!webview) return;
+    function post(message) { try { webview.postMessage(message); } catch (e) { } }
+    window.addEventListener('keydown', function(e) {
+        post({ type: 'keydown', keyCode: e.keyCode, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
+    }, true);
+    window.addEventListener('mousemove', function() { post({ type: 'mousemove' }); }, true);
+    window.addEventListener('mouseup', function(e) { post({ type: 'mouseup', button: e.button }); }, true);
+})();
+";
+
+        private void WebView_WebMessageReceived(object sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e) {
+            string json = e.WebMessageAsJson;
+            // Handlers may call back into the pages synchronously, so run them after this WebView2 event returns
+            this.BeginInvoke(new Action(() => this.onPageInput(json)));
+        }
+
+        private void onPageInput(string json) {
+            Newtonsoft.Json.Linq.JObject message;
+            try {
+                message = Newtonsoft.Json.Linq.JObject.Parse(json);
+            } catch (Newtonsoft.Json.JsonException) {
+                return;
+            }
+            switch ((string)message["type"]) {
+                case "keydown":
+                    Keys key = (Keys)(int)message["keyCode"];
+                    if ((bool)message["ctrl"]) key |= Keys.Control;
+                    if ((bool)message["shift"]) key |= Keys.Shift;
+                    if ((bool)message["alt"]) key |= Keys.Alt;
+                    this.screensaver.KeyDownFromPage(key);
+                    break;
+                case "mousemove":
+                    // Same as the application's mouse message filter: compare real screen positions
+                    this.screensaver.MouseMove(this, new MouseEventArgs(MouseButtons.None, 0, Control.MousePosition.X, Control.MousePosition.Y, 0));
+                    break;
+                case "mouseup":
+                    MouseButtons button = (int)message["button"] == 2 ? MouseButtons.Right : MouseButtons.Left;
+                    this.screensaver.MouseClickFromPage(new MouseEventArgs(button, 1, Control.MousePosition.X, Control.MousePosition.Y, 0));
+                    break;
+            }
+        }
+
         private void WebView_NavigationCompleted(object sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e) {
             // WebView2 holds back its callbacks while one of its event handlers is running, so the synchronous
             // browser calls in onPageLoaded would deadlock here. Run them right after this handler returns.
@@ -286,32 +344,7 @@ namespace RPS {
 
             Debug.WriteLine($"[Monitor {this.id}] Navigation succeeded, Source: {this.webView.Source}");
 
-            // Inject window.external compatibility shim for WebView2
-            // The old IE WebBrowser used window.external, but WebView2 uses chrome.webview.hostObjects
-            string compatibilityShim = @"
-(async function() {
-    if (window.chrome && window.chrome.webview && window.chrome.webview.hostObjects) {
-        const monitor = await window.chrome.webview.hostObjects.monitor;
-        window.external = {
-            RunningFromRPS: function() { return monitor.RunningFromRPS(); },
-            rotateImage: function(degrees) { return monitor.rotateImage(degrees); },
-            saveDebug: function() { return monitor.saveDebug(); },
-            jsOverrideTimerInterval: function(duration) { 
-                console.log('[Monitor] jsOverrideTimerInterval called with:', duration);
-            }
-        };
-        console.log('[Monitor] window.external compatibility shim installed');
-    } else {
-        console.error('[Monitor] WebView2 host objects not available');
-    }
-})();
-";
-            try {
-                browser.ExecuteScript(compatibilityShim);
-                Debug.WriteLine($"[Monitor {this.id}] Compatibility shim injected");
-            } catch (Exception ex) {
-                Debug.WriteLine($"[Monitor {this.id}] Failed to inject compatibility shim: {ex.Message}");
-            }
+            // window.external is installed before the page's scripts run (see PerformWebView2Initialization)
 
             // Check if correct document loaded (not about:blank)
             if (this.webView.Source != null && this.webView.Source.Segments.Last().Equals(Constants.MonitorHtmlFile)) {
