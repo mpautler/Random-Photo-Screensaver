@@ -1022,6 +1022,7 @@ namespace RPS {
 
             // window.external is installed before the page's scripts run (see Config_Load)
 
+            // /w no longer loads this page (see Screensaver.Main); kept in case the page is loaded in that mode
             if (this.screensaver.action == Screensaver.Actions.Wallpaper) {
                 Debug.WriteLine($"[Config] Wallpaper action - calling initForScreensaverAndWallpaper");
                 this.screensaver.initForScreensaverAndWallpaper();
@@ -1126,7 +1127,7 @@ namespace RPS {
                         this.screensaver.showInfoOnMonitors(AppSettings.Abbr + " update cancelled" + Environment.NewLine + we.Message, true, true);
 
                         string clickOrKey = "Press 'U' key to update";
-                        if (this.getPersistant("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) clickOrKey = "Click to install now";
+                        if (this.getPersistantString("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) clickOrKey = "Click to install now";
                         this.screensaver.showUpdateInfo(AppSettings.Abbr + " " + he.GetAttribute("data-version") + " downloaded<br/><a class='exit external' target='_blank' href='file://" + Path.Combine(Constants.getUpdateFolder(), Path.GetFileName(he.GetAttribute("href"))) + "'>" + clickOrKey + "</a>.");
 
                         this.screensaver.resetMouseMove();
@@ -1161,7 +1162,7 @@ namespace RPS {
             if (this.getPersistantString("checkUpdates") == "yes") this.installUpdate();
             else {
                 string message = AppSettings.Abbr + " " + he.GetAttribute("data-version") + " downloaded<br/><a class='exit external' target='_blank' href='file://" + updatePath + "'>";
-                if (this.getPersistant("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) {
+                if (this.getPersistantString("mouseSensitivity") == "none" || this.screensaver.action == Screensaver.Actions.Config) {
                     message += "Click to install now</a>";
                 } else {
                     message += "Press 'U' key to update</a><div class='small'>(Ctrl + U to ignores this update)</div>";

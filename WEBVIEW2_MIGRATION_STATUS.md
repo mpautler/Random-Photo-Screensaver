@@ -216,8 +216,19 @@ Search for and remove:
   - Delete: after "Confirm File Delete" → Yes, the file goes to the Recycle Bin.
   - No migration bugs found. Two behaviours are the same in the original: rotating or rating resumes a paused
     slideshow (`Monitor.startTimer` clears `paused`), and `DoWorkDeleteFile` uses its retry counter as a monitor index.
-- **Still to check:** wallpaper (`/w`, and the W key), C (clipboard), E (Explorer), U (update), and `/c` with two
-  monitors after the settings-page fix (the second pass ran on one display).
+- **Verified 2026-12-04, remaining shortcuts and wallpaper** (the desktop wallpaper was saved and restored):
+  - C / Ctrl+C: photo path / path and metadata copied to the clipboard.
+  - E: Explorer opens with the photo selected (the temporary scheduled task is removed).
+  - `/w` and W: wallpaper generated (photo over a faded copy, file name in the corner) and set.
+  - Fixed: `/w` never did anything and never exited. The legacy app generated the wallpaper when the hidden settings
+    page loaded, and that page is no longer loaded outside Config mode; `Main` now does it directly.
+  - Fixed: two `getPersistant("mouseSensitivity") == "none"` checks compared object references (always false; same
+    in the original), so the update message never said "Click to install now".
+  - **Not fixed:** U in `/s` shows "Checking for updates." and never answers: the update check needs the settings
+    window's WebView. See `docs/DEPENDENCY_REVIEW.md` (update check) for the options.
+- Dependency review and updates: `docs/DEPENDENCY_REVIEW.md`.
+- **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
+  preview inside the real Screen Saver Settings dialog.
 
 **What Works**:
 - ✅ Build compiles; tests pass (4/4 smoke tests)

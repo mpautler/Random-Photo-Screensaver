@@ -1146,6 +1146,12 @@ namespace RPS {
                 case Actions.Config:
                     Application.Run(screensaver);
                 break;
+                case Actions.Wallpaper:
+                    // Legacy: the hidden settings page's DocumentCompleted generated the wallpaper and exited.
+                    // The settings page is no longer loaded outside Config mode, so do it here.
+                    screensaver.initForScreensaverAndWallpaper();
+                    new Wallpaper(screensaver).generateWallpaper();
+                break;
                 case Actions.Preview:
                     //MessageBox.Show(hwnds[0].ToString());
                     screensaver.monitors = new Monitor[hwnds.Length];
