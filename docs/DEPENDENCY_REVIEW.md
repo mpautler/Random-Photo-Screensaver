@@ -11,7 +11,7 @@ Snapshot of what the .NET 10 / WebView2 build depends on, what was updated, and 
 | System.Management 10.0.8 → 10.0.15 | Latest .NET 10 servicing patch |
 | Removed System.Drawing.Common and System.Configuration.ConfigurationManager package references | Both ship with the Windows Desktop runtime (`UseWindowsForms`); the build's NU1510 warning said so |
 | Update check: this fork's GitHub Releases over HTTPS with `HttpClient` (`UpdateChecker.cs`) | Replaced the check of the original project's page over HTTP (which offered the original's installer, checked by MD5 from the same page). Installers run only if their SHA-256 matches; `WebClient` and the hidden update-check WebView are gone, so U answers in `/s` again |
-| Kept `UseWPF` (with a comment) | No WPF is used, but the WebView2 package always references its WPF control; without `UseWPF` the build reports a WindowsBase conflict (MSB3277) |
+| Removed WPF (`UseWPF=false`) and non-English satellite resources | No WPF is used; the WebView2 package's WPF control reference is dropped by a build target, which also ends the WindowsBase conflict (MSB3277). Takes about 60 MB out of the self-contained install |
 
 Stay on .NET 10: it is the LTS release (supported until November 2028); .NET 11 is a shorter-term release.
 
@@ -88,9 +88,9 @@ Verified: the characterization tests (settings written by the original app read 
 metadata database) and saving settings on exit; the settings page against the baseline.
 
 ### 6. Project file and build
-- Leftover ClickOnce/bootstrapper settings (`BootstrapperPackage` for the **x64** .NET runtime although the app is x86,
-  Windows Installer 4.5, `PublishUrl`, `Install*`, `Update*`), `CodeAnalysisRuleSet`, and the T4 templates
-  (`AssemblyInfo.tt`, `AppSettings.tt`). Decide how the `.scr` is packaged and installed, then remove the rest.
+- Packaging is decided (MSI, see `installer/README.md`), so the leftover ClickOnce/bootstrapper settings
+  (`BootstrapperPackage` for the **x64** .NET runtime although the app is x86, Windows Installer 4.5, `PublishUrl`,
+  `Install*`, `Update*`), `CodeAnalysisRuleSet` and the T4 templates (`AssemblyInfo.tt`, `AppSettings.tt`) can go.
 - Add `global.json`: this machine builds `net10.0` with SDK 11.0.100 (no .NET 10 SDK installed). It works, but pinning
   the SDK makes builds reproducible.
 - No CI: a GitHub Actions workflow on `windows-latest` could build and run the tests (the runtime tests need the
