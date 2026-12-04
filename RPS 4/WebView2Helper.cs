@@ -120,6 +120,44 @@ namespace RPS
         }
 
         /// <summary>
+        /// Page script that posts every keydown to the host (WebMessageReceived), because key presses go to
+        /// WebView2's own window and the form's PreviewKeyDown never sees them. Parse with <see cref="TryParseKeyDown"/>.
+        /// </summary>
+        public const string KeyForwardingScript = @"
+(function() {
+    var webview = window.chrome && window.chrome.webview;
+    if (!webview) return;
+    window.addEventListener('keydown', function(e) {
+        try { webview.postMessage({ type: 'keydown', keyCode: e.keyCode, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }); } catch (ex) { }
+    }, true);
+})();
+";
+
+        /// <summary>
+        /// Converts a 'keydown' message from <see cref="KeyForwardingScript"/> to WinForms key data (key code plus modifiers).
+        /// Returns false for any other message.
+        /// </summary>
+        public static bool TryParseKeyDown(string json, out Keys keyData)
+        {
+            keyData = Keys.None;
+            Newtonsoft.Json.Linq.JObject message;
+            try
+            {
+                message = Newtonsoft.Json.Linq.JObject.Parse(json);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+            if ((string)message["type"] != "keydown" || message["keyCode"] == null) return false;
+            keyData = (Keys)(int)message["keyCode"];
+            if ((bool?)message["ctrl"] == true) keyData |= Keys.Control;
+            if ((bool?)message["shift"] == true) keyData |= Keys.Shift;
+            if ((bool?)message["alt"] == true) keyData |= Keys.Alt;
+            return true;
+        }
+
+        /// <summary>
         /// Wait for initialization to complete
         /// </summary>
         public Task WaitForInitializationAsync(int timeoutMs = 10000)
@@ -239,6 +277,31 @@ namespace RPS
         /// <summary>
         /// Get attribute of an element
         /// </summary>
+        /// <summary>
+        /// Gets a DOM property (e.g. tagName, outerHTML, innerText) as a string; null if the element or property is missing.
+        /// </summary>
+        public async Task<string> GetElementPropertyAsync(string elementId, string propertyName)
+        {
+            var script = $"(function(e, p) {{ return e && e[p] != null ? String(e[p]) : null; }})(document.getElementById({JsonConvert.SerializeObject(elementId)}), {JsonConvert.SerializeObject(propertyName)});";
+            var result = await ExecuteScriptAsync(script);
+            return result != "null" ? JsonConvert.DeserializeObject<string>(result) : null;
+        }
+
+        /// <summary>
+        /// Sets a DOM property (e.g. checked, value) to a JSON-serialisable value.
+        /// </summary>
+        public async Task SetElementPropertyAsync(string elementId, string propertyName, object value)
+        {
+            var script = $"(function(e) {{ if (e) e[{JsonConvert.SerializeObject(propertyName)}] = {JsonConvert.SerializeObject(value)}; }})(document.getElementById({JsonConvert.SerializeObject(elementId)}));";
+            await ExecuteScriptAsync(script);
+        }
+
+        public async Task<bool> ElementExistsAsync(string elementId)
+        {
+            var result = await ExecuteScriptAsync($"document.getElementById({JsonConvert.SerializeObject(elementId)}) !== null;");
+            return result == "true";
+        }
+
         public async Task<string> GetElementAttributeAsync(string elementId, string attributeName)
         {
             var script = $"document.getElementById({JsonConvert.SerializeObject(elementId)}).getAttribute({JsonConvert.SerializeObject(attributeName)});";

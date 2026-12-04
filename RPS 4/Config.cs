@@ -130,6 +130,10 @@ namespace RPS {
                 await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("config", typeof(ConfigHostObject),
                     "ext.savePersistantConfig = function() { return host.savePersistantConfigWithFilters(typeof getJsonFilters === 'function' ? getJsonFilters() : null); };"));
 
+                // Shortcut keys (Escape hides/closes this window): like the legacy browser's PreviewKeyDown
+                await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.KeyForwardingScript);
+                this.webView.CoreWebView2.WebMessageReceived += WebView_WebMessageReceived;
+
                 // Set up navigation completed handler
                 this.webView.NavigationCompleted += WebView_NavigationCompleted;
 
@@ -142,6 +146,13 @@ namespace RPS {
                 MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
                     "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 this.Close();
+            }
+        }
+
+        private void WebView_WebMessageReceived(object sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e) {
+            if (WebView2Helper.TryParseKeyDown(e.WebMessageAsJson, out Keys key)) {
+                // The key handler may call back into the page synchronously, so run it after this event returns
+                this.BeginInvoke(new Action(() => this.screensaver.KeyDownFromPage(key)));
             }
         }
 
@@ -264,6 +275,101 @@ namespace RPS {
         }
 
         /// <summary>
+        /// Called with the settings (JSON object). Shows each saved setting in its control on the settings page, and
+        /// returns [key, value, kind] for each control that has no saved setting, so its page default can be used.
+        /// Same rules as the legacy loadPersistantConfig, which did this element by element through the IE DOM:
+        /// checkboxes by id, radio groups by name, other inputs, selects and textareas by id.
+        /// </summary>
+        internal const string ApplySettingsToPageScript = @"(function(settings, decoded) {
+    function has(key) { return key && Object.prototype.hasOwnProperty.call(settings, key) && settings[key] !== null; }
+    function isTrue(v) { return v === true || /^(true|1)$/i.test(String(v)); }
+    var defaults = [];
+    document.querySelectorAll('input').forEach(function(e) {
+        var type = (e.getAttribute('type') || '').toLowerCase();
+        if (type === 'radio') {
+            if (has(e.name)) { if (String(settings[e.name]) === e.value) e.checked = true; }
+            else if (e.name && e.checked) defaults.push([e.name, e.value, 'radio']);
+        } else if (type === 'checkbox') {
+            if (has(e.id)) e.checked = isTrue(settings[e.id]);
+            else if (e.id) defaults.push([e.id, e.checked, 'checkbox']);
+        } else {
+            if (has(e.id)) e.value = String(settings[e.id]);
+            else if (e.id) defaults.push([e.id, e.value, 'input']);
+        }
+    });
+    document.querySelectorAll('textarea').forEach(function(e) {
+        if (has(e.id)) e.value = Object.prototype.hasOwnProperty.call(decoded, e.id) ? decoded[e.id] : String(settings[e.id]);
+        else if (e.id) defaults.push([e.id, e.value, 'textarea']);
+    });
+    document.querySelectorAll('select').forEach(function(e) {
+        if (has(e.id)) e.value = String(settings[e.id]);
+        else if (e.id) defaults.push([e.id, e.value, 'select']);
+    });
+    return defaults;
+})";
+
+        /// <summary>
+        /// Shows the loaded settings on the settings page and adds the page's defaults for settings never saved
+        /// (legacy loadPersistantConfig did this whenever the page was loaded), then lets config.js finish
+        /// (persistantConfigLoaded) and sets the body classes (config, multi, ...).
+        /// </summary>
+        private void applyPersistantToPage(int nrMonitors) {
+            if (this.persistant == null || this.browser == null || !this.browser.IsInitialized) return;
+
+            // Per-monitor controls (#M2...) are added by initMonitors, which loadPersistantConfig only calls if the
+            // page was already loaded (not when the settings were loaded first, e.g. pressing S in the screensaver)
+            if (Screen.AllScreens.Length > 1 && this.browser.ExecuteScript("document.getElementById('M2') === null") == "true") {
+                this.browser.InvokeScript("initMonitors", Convert.ToString(Screen.AllScreens.Length));
+            }
+
+            string pageDefaults = this.browser.ExecuteScript(ApplySettingsToPageScript + "(" +
+                JsonConvert.SerializeObject(this.persistant) + ", " + JsonConvert.SerializeObject(htmlDecodedStrings(this.persistant)) + ")");
+            mergePageDefaults(this.persistant, pageDefaults);
+
+            string classes = null;
+            if (nrMonitors > 1) classes += "multi ";
+            if (this.screensaver.readOnly) classes += "readonly ";
+            this.SetWebViewBodyClasses(this.browser, this.screensaver.action, classes);
+
+            this.browser.InvokeScript("persistantConfigLoaded", Convert.ToString(Screen.AllScreens.Length));
+        }
+
+        /// <summary>Textareas show HTML-decoded text (legacy: Utils.HtmlDecode before setting a textarea's value).</summary>
+        private static Dictionary<string, string> htmlDecodedStrings(Dictionary<string, object> settings) {
+            var decoded = new Dictionary<string, string>();
+            foreach (var setting in settings) {
+                if (setting.Value is string s) decoded[setting.Key] = Utils.HtmlDecode(s);
+            }
+            return decoded;
+        }
+
+        /// <summary>
+        /// Adds the defaults returned by ApplySettingsToPageScript (JSON [[key, value, kind], ...]) for settings that
+        /// were never saved. Checkboxes become booleans; textarea text is HTML-decoded like the legacy code did.
+        /// </summary>
+        internal static void mergePageDefaults(IDictionary<string, object> settings, string pageDefaultsJson) {
+            if (string.IsNullOrEmpty(pageDefaultsJson) || pageDefaultsJson == "null") return;
+            var defaults = JsonConvert.DeserializeObject<List<List<object>>>(pageDefaultsJson);
+            if (defaults == null) return;
+            foreach (var d in defaults) {
+                if (d == null || d.Count < 3 || d[0] == null) continue;
+                string key = Convert.ToString(d[0]);
+                if (settings.ContainsKey(key) && settings[key] != null) continue;
+                switch (Convert.ToString(d[2])) {
+                    case "checkbox":
+                        settings[key] = Convert.ToBoolean(d[1]);
+                        break;
+                    case "textarea":
+                        settings[key] = Utils.HtmlDecode(Convert.ToString(d[1]));
+                        break;
+                    default:
+                        settings[key] = Convert.ToString(d[1]);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
         /// Reads all rows of the Setting table into a dictionary. Separate from loadPersistantConfig
         /// so it can be tested without touching the user's real settings database.
         /// </summary>
@@ -299,6 +405,31 @@ namespace RPS {
             return settings;
         }
 
+        /// <summary>
+        /// Defaults of the per-monitor settings in config.html (#M1, cloned for each monitor by config.js).
+        /// </summary>
+        internal static readonly IReadOnlyDictionary<string, string> MonitorSettingDefaults = new Dictionary<string, string> {
+            { "showFilename", "true" },
+            { "showQuickMetadata", "true" },
+            { "showIndexProgress", "true" },
+            { "clock", "none" },
+            { "clockFormat", "HH:mm:ss" },
+        };
+
+        /// <summary>
+        /// Adds config.html's defaults for per-monitor settings that were never saved (e.g. a monitor added since the
+        /// settings were last saved). The legacy app got these from the settings page, which it loaded hidden in every
+        /// mode; outside Config mode the page is no longer loaded, so without them those monitors failed to read their settings.
+        /// </summary>
+        internal static void addMonitorDefaults(IDictionary<string, object> settings, int nrMonitors) {
+            for (int m = 1; m <= nrMonitors; m++) {
+                foreach (var setting in MonitorSettingDefaults) {
+                    string key = setting.Key + "M" + m;
+                    if (!settings.ContainsKey(key) || settings[key] == null) settings[key] = setting.Value;
+                }
+            }
+        }
+
         public void loadPersistantConfig() {
             if (this.screensaver.monitors != null) this.loadPersistantConfig(this.screensaver.monitors.Length);
             else this.loadPersistantConfig(Screen.AllScreens.Length);
@@ -323,6 +454,7 @@ namespace RPS {
                 Debug.WriteLine($"[Config] Loaded {this.persistant.Count} settings from database");
 
                 if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
+                addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
 
                 object regvalue = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\" + Constants.regkeyGPURendering, Constants.regkeyExecutable, 0);
                 bool gpuRendering = (regvalue != null && (int)regvalue == 1);
@@ -905,6 +1037,10 @@ namespace RPS {
                     this.loadPersistantConfig();
                 } else {
                     Debug.WriteLine($"[Config] Config already loaded");
+                }
+
+                if (!this.configInitialised) {
+                    this.applyPersistantToPage(this.screensaver.monitors != null ? this.screensaver.monitors.Length : Screen.AllScreens.Length);
                 }
 
                 this.screensaver.initializeMonitors();

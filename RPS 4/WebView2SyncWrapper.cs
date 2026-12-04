@@ -213,11 +213,31 @@ namespace RPS
         }
 
         /// <summary>
-        /// Get element by ID synchronously
+        /// Get a DOM property of an element synchronously (null if the element or property is missing)
+        /// </summary>
+        public string GetElementProperty(string elementId, string propertyName)
+        {
+            if (!_isInitialized) return null;
+            return WaitPumpingMessages(_helper.GetElementPropertyAsync(elementId, propertyName));
+        }
+
+        /// <summary>
+        /// Set a DOM property of an element synchronously
+        /// </summary>
+        public void SetElementProperty(string elementId, string propertyName, object value)
+        {
+            if (!_isInitialized) return;
+            WaitPumpingMessages(_helper.SetElementPropertyAsync(elementId, propertyName, value));
+        }
+
+        /// <summary>
+        /// Get element by ID synchronously. Like the legacy Document.GetElementById, returns null if there is no
+        /// such element (callers rely on that, e.g. setDomValue for settings that are not on the page).
         /// </summary>
         public WebView2Element GetElementById(string elementId)
         {
             if (!_isInitialized) return null;
+            if (!WaitPumpingMessages(_helper.ElementExistsAsync(elementId))) return null;
             return new WebView2Element(this, elementId);
         }
 
@@ -302,19 +322,36 @@ namespace RPS
 
         public string Id => _elementId;
 
+        /// <summary>Like the legacy HtmlElement.GetAttribute: an empty string (not null) if the attribute is missing.</summary>
         public string GetAttribute(string attributeName)
         {
-            return _wrapper.GetElementAttribute(_elementId, attributeName);
+            return _wrapper.GetElementAttribute(_elementId, attributeName) ?? "";
         }
 
+        /// <summary>
+        /// Like the legacy (IE) HtmlElement.SetAttribute, "checked" and "value" change the live state of the control,
+        /// not only its initial HTML attribute (which Chromium ignores once the user has changed the control).
+        /// For "checked", an empty string or "false" unchecks.
+        /// </summary>
         public void SetAttribute(string attributeName, string value)
         {
-            _wrapper.SetElementAttribute(_elementId, attributeName, value);
+            switch (attributeName)
+            {
+                case "checked":
+                    _wrapper.SetElementProperty(_elementId, "checked", !string.IsNullOrEmpty(value) && value != "false");
+                    break;
+                case "value":
+                    _wrapper.SetElementProperty(_elementId, "value", value ?? "");
+                    break;
+                default:
+                    _wrapper.SetElementAttribute(_elementId, attributeName, value);
+                    break;
+            }
         }
 
         public string InnerText
         {
-            get => _wrapper.GetElementAttribute(_elementId, "innerText");
+            get => _wrapper.GetElementProperty(_elementId, "innerText");
             set => _wrapper.SetInnerText(_elementId, value);
         }
 
@@ -324,9 +361,10 @@ namespace RPS
             set => _wrapper.SetInnerHTML(_elementId, value);
         }
 
-        public string OuterHtml => GetAttribute("outerHTML");
+        // DOM properties, not attributes (getAttribute("tagName") is always null)
+        public string OuterHtml => _wrapper.GetElementProperty(_elementId, "outerHTML");
 
-        public string TagName => GetAttribute("tagName");
+        public string TagName => _wrapper.GetElementProperty(_elementId, "tagName");
     }
 
     /// <summary>

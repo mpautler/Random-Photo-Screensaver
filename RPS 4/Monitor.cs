@@ -280,14 +280,11 @@ namespace RPS {
         /// <summary>
         /// Posts keyboard and mouse input from the page to WebView_WebMessageReceived.
         /// </summary>
-        internal const string InputForwardingScript = @"
+        internal const string InputForwardingScript = WebView2Helper.KeyForwardingScript + @"
 (function() {
     var webview = window.chrome && window.chrome.webview;
     if (!webview) return;
     function post(message) { try { webview.postMessage(message); } catch (e) { } }
-    window.addEventListener('keydown', function(e) {
-        post({ type: 'keydown', keyCode: e.keyCode, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
-    }, true);
     window.addEventListener('mousemove', function() { post({ type: 'mousemove' }); }, true);
     window.addEventListener('mouseup', function(e) { post({ type: 'mouseup', button: e.button }); }, true);
 })();
@@ -300,6 +297,10 @@ namespace RPS {
         }
 
         private void onPageInput(string json) {
+            if (WebView2Helper.TryParseKeyDown(json, out Keys key)) {
+                this.screensaver.KeyDownFromPage(key);
+                return;
+            }
             Newtonsoft.Json.Linq.JObject message;
             try {
                 message = Newtonsoft.Json.Linq.JObject.Parse(json);
@@ -307,13 +308,6 @@ namespace RPS {
                 return;
             }
             switch ((string)message["type"]) {
-                case "keydown":
-                    Keys key = (Keys)(int)message["keyCode"];
-                    if ((bool)message["ctrl"]) key |= Keys.Control;
-                    if ((bool)message["shift"]) key |= Keys.Shift;
-                    if ((bool)message["alt"]) key |= Keys.Alt;
-                    this.screensaver.KeyDownFromPage(key);
-                    break;
                 case "mousemove":
                     // Same as the application's mouse message filter: compare real screen positions
                     this.screensaver.MouseMove(this, new MouseEventArgs(MouseButtons.None, 0, Control.MousePosition.X, Control.MousePosition.Y, 0));

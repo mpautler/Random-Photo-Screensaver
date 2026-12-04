@@ -188,8 +188,27 @@ Search for and remove:
     mouseup to C# (`WebMessageReceived` → `Screensaver.KeyDownFromPage/MouseMove/MouseClickFromPage`).
   - `InvokeScript` returned JSON-encoded strings (now decoded, like the legacy control).
   - Exiting the screensaver saved `filters` as empty (settings page not loaded in `/s`); now kept.
-- **Still to check:** preview mode (`/p`), wallpaper (`/w`), keyboard shortcuts (next/previous, rotate, `S` for
-  setup), the Config `Save!!` button, and the `config` body class (missing in `/c`; the original added it).
+- **Verified 2026-12-04, second pass:**
+  - `/p` (in a stand-in for the Screen Saver Settings preview box): a photo is shown at the box size with the
+    `preview` body class; RPS exits when the box's window closes.
+  - Shortcut keys in `/s`: Right/Left (next/previous), Up/Down (offset), P (pause), F (filename), M (metadata),
+    I (identify), 0/2 (select monitor), T (clock none → current → elapsed → none), S (settings), Escape.
+  - `/c`: `Save!!` saves an edited setting (timeout 10 → 11 → 10), and reports "Settings saved".
+- Fixed during that pass:
+  - Settings never reached the settings page: `/c` showed config.html's defaults, not the saved settings (e.g. an
+    empty folder list). The legacy `loadPersistantConfig` copied each setting into its control, took the page's
+    default for settings never saved, set the body classes (`config`, `multi`, ...) and called
+    `persistantConfigLoaded`; that is now `Config.applyPersistantToPage` (one script, `ApplySettingsToPageScript`).
+  - Element wrapper vs. legacy `HtmlElement`: `GetElementById` returned an object for missing elements (so
+    `setDomValue` crashed on exit after pressing S in `/s`, and RPS kept running); `TagName`/`OuterHtml`/`InnerText`
+    read attributes instead of properties (always null); `GetAttribute` returned null instead of `""`; setting
+    `checked`/`value` only changed the initial HTML attribute.
+  - Escape did nothing in the settings window: its keys are now forwarded too (`WebView2Helper.KeyForwardingScript`).
+  - Monitors whose settings were never saved (e.g. a second monitor added later) failed to read their settings in
+    `/s` (clock stayed on, T did nothing); `Config.addMonitorDefaults` adds config.html's per-monitor defaults.
+- **Still to check:** wallpaper (`/w`, and the W key), rotate (`[` `]` `+`, writes to photos), rating (Ctrl+0..5),
+  H (hides files), Delete, F2, C (clipboard), E (Explorer), U (update), and `/c` with two monitors after the
+  settings-page fix (the second pass ran on one display).
 
 **What Works**:
 - ✅ Build compiles; tests pass (4/4 smoke tests)
@@ -198,9 +217,7 @@ Search for and remove:
 - ✅ Monitor windows open and WebView2 initializes (MonitorHostObject fixes the COM error)
 
 **Known gaps**:
-- ⚠️ Keyboard / mouse handling: browser `PreviewKeyDown` handlers are commented out, so
-  exit-on-input and shortcuts need verifying (likely must move to JavaScript → host object)
-- ⚠️ Preview mode (`/p`) inside the Windows Screen Saver Settings dialog is untested
+- ⚠️ Preview mode (`/p`) tested with a stand-in window, not inside the real Screen Saver Settings dialog
 - ⚠️ Sync-over-async wrappers (`.GetAwaiter().GetResult()`) block the UI thread
 - ⚠️ WebView2 Runtime missing → error message untested
 - ⚠️ IE-specific CSS still present; jQuery 1.11.1; `polyfill.js` can be deleted
