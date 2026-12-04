@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Records baseline behaviour of the ORIGINAL .NET Framework build (commit ed592b2).
+    See tools/CharacterizationRecorder/README.md.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Folder containing the original RPS4.exe and its dependencies -->
+    <OriginalBin Condition="'$(OriginalBin)' == ''">$(MSBuildThisFileDirectory)..\..\..\RPS-original\RPS 4\bin\x86\Debug\</OriginalBin>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\RPS.Tests\Characterization\Scenarios.cs" Link="Scenarios.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="RPS4">
+      <HintPath>$(OriginalBin)RPS4.exe</HintPath>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(OriginalBin)Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <Target Name="CheckOriginalBin" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(OriginalBin)RPS4.exe')"
+           Text="Original RPS4.exe not found in '$(OriginalBin)'. Build commit ed592b2 first (see README.md) or pass -p:OriginalBin=..." />
+  </Target>
+
+</Project>
