@@ -496,6 +496,7 @@ namespace RPS {
                 } else {
                     this.effects = new jsonFolder();
                 }
+                this.mergeDefaultEffects();
             }
             catch (Exception ex) {
                 Debug.WriteLine($"[Config] loadPersistantConfig ERROR: {ex.GetType().Name}: {ex.Message}");
@@ -769,6 +770,43 @@ namespace RPS {
 
         }
 
+        /// <summary>
+        /// Adds transitions from data\js\effects.json that the saved list doesn't have yet (unticked unless
+        /// effects.json ticks them), so a fresh install gets the default list and an upgrade sees new transitions
+        /// while keeping the user's choices. The original app did this on every load.
+        /// </summary>
+        private void mergeDefaultEffects() {
+            try {
+                string jsonPath = Constants.getDataFolder(Constants.EffectsJsonFile);
+                if (!File.Exists(jsonPath)) return;
+                var serializerSettings = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
+                jsonFolder defaults = JsonConvert.DeserializeObject<jsonFolder>(File.ReadAllText(jsonPath), serializerSettings);
+                if (defaults == null || defaults.children == null) return;
+                if (this.effects == null) this.effects = new jsonFolder();
+                if (this.effects.children == null) this.effects.children = new List<jsonFolder>();
+                this.effects.mergeChildren(defaults);
+            } catch (Exception ex) {
+                Debug.WriteLine($"[Config] mergeDefaultEffects: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        /// <summary>jQuery UI easing names offered on the settings page ("random" picks one of them per photo).</summary>
+        internal static readonly string[] TransitionEasings = {
+            "swing", "linear", "easeOutQuad", "easeOutCubic", "easeOutExpo", "easeInOutSine", "easeOutBack", "easeOutElastic", "easeOutBounce"
+        };
+
+        private static readonly Random easingRandom = new Random();
+
+        internal static string resolveEasing(string setting) {
+            if (string.Equals(setting, "random", StringComparison.OrdinalIgnoreCase)) {
+                lock (easingRandom) return TransitionEasings[easingRandom.Next(TransitionEasings.Length)];
+            }
+            foreach (string easing in TransitionEasings) {
+                if (string.Equals(easing, setting, StringComparison.Ordinal)) return easing;
+            }
+            return "swing";
+        }
+
         public string getRandomEffect() {
             string json = null;
             if (this.getPersistantBool("useTransitions") && this.effects != null) {
@@ -776,12 +814,15 @@ namespace RPS {
                 jsonFolder direction = null;
                 if (effect == null) {
                     json = "{\"effect\":\"fade\", \"duration\":100}";
-                } else { 
+                } else {
                     json += "{\"effect\":\"" + effect.key + "\"";
                     if (effect.children.Count > 0) {
                         direction = jsonFolder.getRandomSelected(effect.children);
                         if (direction != null) json += ", \"direction\":\"" + direction.title.ToLower() + "\"";
                     }
+                    if (effect.key == "explode") json += ", \"pieces\":16";
+                    string easing = this.hasPersistantKey("transitionEasing") ? this.getPersistantString("transitionEasing") : null;
+                    json += ", \"easing\":\"" + resolveEasing(easing) + "\"";
                     json += ", \"duration\":1000}";
                 }
             }
