@@ -114,7 +114,7 @@ namespace ExifTool
             this.proc.StandardInput.WriteLine("-ver\n-execute0000");
             waitHandle.WaitOne();
 
-            // exiftool.exe unpacks itself and runs the real exiftool as a child process, which is running by now.
+            // exiftool.exe is a launcher that runs Perl (exiftool_files) as a child process, which is running by now.
             // Put both in a job that Windows closes when RPS exits, so they cannot outlive RPS even if it is killed.
             try {
                 if (this.proc != null) KillOnExitJob.AddProcessTree(this.proc.Id);
@@ -163,7 +163,7 @@ namespace ExifTool
         }
 
         /// <summary>
-        /// Stops exiftool and the process it unpacks itself into. Safe to call in any state and more than once.
+        /// Stops exiftool and its child process. Safe to call in any state and more than once.
         /// Must be called explicitly: .NET (unlike .NET Framework) does not run finalizers when the app exits.
         /// </summary>
         public void Stop()

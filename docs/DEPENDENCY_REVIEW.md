@@ -27,13 +27,17 @@ candidate" setting.
 The digest guards against a corrupted or tampered download, not against someone with write access to the repository.
 Signing the installer (Authenticode) and checking the signature before running it would cover that; it needs a
 code-signing certificate.
-### 2. ExifTool 9.72 (2014) → current 13.x
-Used to read metadata and to write rotation and ratings into photos. 9.72 is about 12 years old (camera models and
-file formats since then, e.g. HEIC, are poorly supported). Current Windows releases ship as `exiftool(-k).exe` plus an
-`exiftool_files` folder rather than one self-extracting exe (which unpacks itself to `%TEMP%\par-<user>`), so the
-copy step in the project and `ExifToolWrapper` need adjusting. Re-test rotate and rating (now documented in
-`WEBVIEW2_MIGRATION_STATUS.md`).
+### 2. ExifTool 9.72 (2014) → 13.65 (done)
+The build downloads the Windows 32-bit release from exiftool.org's SourceForge mirror on first build, checks it
+against the SHA-256 published at https://exiftool.org/checksums.txt, and caches it in `RPS 4\vendor\exiftool-<version>`
+(git-ignored); it is copied to `vendor\` in the build and publish output. The app still runs `.\vendor\exiftool.exe`,
+so the stored "Location of ExifTool" setting keeps working. To update, change `ExifToolVersion` and `ExifToolSha256`
+in `RPS 4.csproj`. The release is a launcher plus a portable Perl (`exiftool_files`, 510 files, 34 MB) instead of
+one self-extracting exe.
 
+Output with the app's arguments was compared on a camera JPEG: same tag names and date format, 40 more tags, one tag
+gone (`FlashActivity`, not used by the app). Verified in `/s`: camera metadata shown, rotate writes the orientation
+(with a `.bak` copy), Ctrl+3 / Ctrl+0 write and clear the rating, no exiftool process left after exit.
 Related (fixed): exiftool processes kept running after RPS4 exited. The legacy code relied on the wrappers'
 finalizers, which .NET Framework runs at exit and .NET does not. RPS4 now stops both wrappers on exit, and puts the
 exiftool processes in a Windows Job Object so they also end when RPS4 is killed.

@@ -103,12 +103,48 @@
     <PackageReference Include="System.Management" Version="10.0.15" />
     <PackageReference Include="TaskScheduler" Version="2.12.2" />
   </ItemGroup>
-  <ItemGroup>
-    <None Include="vendor\exiftool.exe">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>vendor\exiftool.exe</Link>
-    </None>
-  </ItemGroup>
+  <!-- ExifTool (Windows 32-bit build: a launcher plus a portable Perl in exiftool_files). Downloaded on first build
+       from exiftool.org's SourceForge mirror, checked against the SHA-256 published at https://exiftool.org/checksums.txt,
+       and cached in vendor\exiftool-<version> (not in git). The app runs it as .\vendor\exiftool.exe (the "exifTool"
+       setting's default). To update: change the version and hash. -->
+  <PropertyGroup>
+    <ExifToolVersion>13.65</ExifToolVersion>
+    <ExifToolSha256>c4277ce3de1b26524bde7c8387138435a6d11f96cbfd397951e3a7a925016ce7</ExifToolSha256>
+    <ExifToolZip>exiftool-$(ExifToolVersion)_32.zip</ExifToolZip>
+    <ExifToolCache>$(MSBuildProjectDirectory)\vendor\exiftool-$(ExifToolVersion)\</ExifToolCache>
+  </PropertyGroup>
+
+  <Target Name="FetchExifTool" BeforeTargets="BeforeBuild" Condition="!Exists('$(ExifToolCache)exiftool.exe')">
+    <PropertyGroup>
+      <ExifToolDownload>$(MSBuildProjectDirectory)\obj\exiftool-download\</ExifToolDownload>
+    </PropertyGroup>
+    <RemoveDir Directories="$(ExifToolDownload)" />
+    <DownloadFile SourceUrl="https://downloads.sourceforge.net/project/exiftool/$(ExifToolZip)" DestinationFolder="$(ExifToolDownload)" DestinationFileName="$(ExifToolZip)" Retries="2" />
+    <VerifyFileHash File="$(ExifToolDownload)$(ExifToolZip)" Hash="$(ExifToolSha256)" Algorithm="SHA256" />
+    <Unzip SourceFiles="$(ExifToolDownload)$(ExifToolZip)" DestinationFolder="$(ExifToolDownload)x" />
+    <ItemGroup>
+      <_ExifToolFiles Include="$(ExifToolDownload)x\exiftool-$(ExifToolVersion)_32\exiftool_files\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ExifToolFiles)" DestinationFolder="$(ExifToolCache)exiftool_files\%(RecursiveDir)" />
+    <Copy SourceFiles="$(ExifToolDownload)x\exiftool-$(ExifToolVersion)_32\exiftool(-k).exe" DestinationFiles="$(ExifToolCache)exiftool.exe" />
+    <Copy SourceFiles="$(ExifToolDownload)x\exiftool-$(ExifToolVersion)_32\README.txt" DestinationFiles="$(ExifToolCache)README.txt" />
+    <RemoveDir Directories="$(ExifToolDownload)" />
+    <Message Text="ExifTool $(ExifToolVersion) downloaded and verified" Importance="high" />
+  </Target>
+
+  <Target Name="CopyExifTool" AfterTargets="Build">
+    <ItemGroup>
+      <_ExifToolCached Include="$(ExifToolCache)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ExifToolCached)" DestinationFolder="$(OutDir)vendor\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishExifTool" AfterTargets="Publish">
+    <ItemGroup>
+      <_ExifToolCached Include="$(ExifToolCache)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ExifToolCached)" DestinationFolder="$(PublishDir)vendor\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
   <ItemGroup>
     <!-- Copy entire data folder structure to output -->
     <None Update="data\**\*.*">
