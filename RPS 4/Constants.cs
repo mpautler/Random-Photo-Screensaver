@@ -11,8 +11,8 @@ namespace RPS {
         public const int DebugFileLogSize = 10;
         public const string DataFolder = "data";
         public const string RawCacheFolder = "rawCache." + AppSettings.Abbr;
-        public const string devDataFolder = "../../data";
-        public const string devDataFolderSdk = "../../../data";
+        // From bin\Debug, bin\Debug\net10.0-windows and bin\x86\Debug\net10.0-windows to the project's data folder
+        public static readonly string[] devDataFolders = { "../../data", "../../../data", "../../../../data" };
         public const string ConfigHtmlFile = "config.html";
         public const string MonitorHtmlFile = "monitor.html";
         public const string EffectsJsonFile = "js/effects.json";
@@ -273,44 +273,29 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
         }
 
         public static string getDataFolder(string filename) {
-            /** 
-             * 1. development folder 
-             * 2. user folder (C:\Users\[user name]\AppData\Local\[Random Photo Screensaver])
-             * 3. program data folder (C:\ProgramData\[Random Photo Screensaver])
-             * 4. executable folder
+            /**
+             * 1. development folder (the project's data folder, for builds run from bin\...)
+             * 2. executable folder: the pages that ship with this version
+             * 3. user folder (C:\Users\[user name]\AppData\Local\[Random Photo Screensaver])
+             * 4. program data folder (C:\ProgramData\[Random Photo Screensaver])
+             * The original version looked in 3 and 4 before 2, and its installer put the pages in 4. After an upgrade
+             * that folder still holds the old version's pages, so the executable folder must come first.
              **/
-            //Console.WriteLine("getDataFolder: " + filename);
-            string notFound = "";
-            string fullPath;
-
-            /* 1 */
-            fullPath = Path.GetFullPath(Path.Combine(Application.StartupPath, Constants.devDataFolder, filename));
-            if (!File.Exists(fullPath)) {
-                // SDK-style output adds a target framework folder (bin\Debug\net10.0-windows)
-                notFound += fullPath + "\r\n";
-                fullPath = Path.GetFullPath(Path.Combine(Application.StartupPath, Constants.devDataFolderSdk, filename));
+            List<string> candidates = new List<string>();
+            foreach (string dev in Constants.devDataFolders) {
+                string devFolder = Path.GetFullPath(Path.Combine(Application.StartupPath, dev));
+                // Only the project's own data folder; an installed copy must not pick up an unrelated folder
+                if (File.Exists(Path.Combine(devFolder, "..", "RPS 4.csproj"))) candidates.Add(Path.Combine(devFolder, filename));
             }
-
-            /* 2 */
-            if (!File.Exists(fullPath)) {
-                notFound += fullPath + "\r\n";
-                fullPath = Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder, filename);
-
-                /* 3 */
-                if (!File.Exists(fullPath)) {
-                    notFound += fullPath + "\r\n";
-                    fullPath = Path.Combine(Constants.getProgramDataFolder(), Constants.DataFolder, filename);
-
-                    /* 4 */
-                    if (!File.Exists(fullPath)) {
-                        notFound += fullPath + "\r\n";
-                        fullPath = Path.Combine(Application.StartupPath, Constants.DataFolder, filename);
-                        requireFile(fullPath);
-                    }
-                }
+            candidates.Add(Path.Combine(Application.StartupPath, Constants.DataFolder, filename));
+            candidates.Add(Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder, filename));
+            candidates.Add(Path.Combine(Constants.getProgramDataFolder(), Constants.DataFolder, filename));
+            foreach (string candidate in candidates) {
+                if (File.Exists(candidate)) return candidate;
             }
-
-            return fullPath;
+            string fallback = Path.Combine(Application.StartupPath, Constants.DataFolder, filename);
+            requireFile(fallback);
+            return fallback;
         }
 
         public static string getNiceVersion() {

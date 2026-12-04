@@ -612,7 +612,7 @@ function getFancytreeNodeFromFullPath(path, addNode) {
 	}
 	pathElements = path.replace(/\\\\/g, "\\").trim().split("\\");
 	while(pathElements[pathElements.length-1] == "") pathElements.pop();
-	return getChildFromPathElements(pathElements, $("#foldersFancyTree").fancytree("getTree").rootNode, addNode);
+	return getChildFromPathElements(pathElements, $.ui.fancytree.getTree("#foldersFancyTree").rootNode, addNode);
 }
 
 function getFullPathFromFancytreeNode(node) {
@@ -638,7 +638,7 @@ function getFullPathFromFancytreeNode(node) {
 }
 
 function removeExclusion(folder) {
-	$.each($("#foldersFancyTree").fancytree("getTree").rootNode.findByKey(folder), function() {
+	$.each($.ui.fancytree.getTree("#foldersFancyTree").rootNode.findByKey(folder), function() {
 		if (this.extraClasses != null) this.extraClasses = this.extraClasses.replace(/excluded/g, "");
 		this.renderTitle();
 	});
@@ -648,12 +648,12 @@ function updateExcludedFolders() {
 	excludedFolders = $("#excludedSubfolders").val().trim().split("\n");
 
 	// Clear old selection
-	$.each($("#foldersFancyTree").fancytree("getTree").rootNode.findAll(""), function() {
+	$.each($.ui.fancytree.getTree("#foldersFancyTree").rootNode.findAll(""), function() {
 		if (this.extraClasses != undefined && this.extraClasses != null) this.extraClasses = this.extraClasses.replace(/excluded/g, "");
 	});
 
 	$.each(excludedFolders, function() {
-		$.each($("#foldersFancyTree").fancytree("getTree").rootNode.findByKey(this), function() {
+		$.each($.ui.fancytree.getTree("#foldersFancyTree").rootNode.findByKey(this), function() {
 			if (this.extraClasses == undefined) this.extraClasses = "excluded";
 			else {
 				if (this.extraClasses.indexOf("excluded") == -1) this.extraClasses += " excluded";
@@ -700,12 +700,13 @@ function checkRawConverter() {
 		}
 	}
 	if (found) {
-		$("#rawUseConverter").attr("disabled", false);
+		$("#rawUseConverter").prop("disabled", false);
 		$(".noRaw").hide();
 		//settingChanged($("#rawConverter")[0]);
 	} else {
-		$("#rawUseConverter").attr("disabled", true);
-		$("#rawUseConverter").attr("checked", false);
+		// prop, not attr: jQuery 3's attr(..., false) no longer changes the live state
+		$("#rawUseConverter").prop("disabled", true);
+		$("#rawUseConverter").prop("checked", false);
 		$(".noRaw").show();
 	}
 }
@@ -813,6 +814,10 @@ $(function(){
 	/** End Advanced **/
 
 	$("#backgroundColour, #wallpaperBackgroundColour").spectrum({
+			// spectrum-colorpicker2: "color" keeps the legacy look (swatch only); no alpha or empty value
+			type: "color",
+			showAlpha: false,
+			allowEmpty: false,
 			showInput: true,
 			className: "full-spectrum",
 			showInitial: true,
@@ -870,7 +875,7 @@ $(function(){
 		$("input[type=radio]", this).each(function() {
 			var disabled = false;
 			if ($("input:radio[name=" + $(this).attr("name") + "]:checked").attr("id") != undefined) disabled = (this.id != $("input:radio[name=" + $(this).attr("name") + "]:checked").attr("id").toString());
-			$("." + this.id + " input, ." + this.id + " select, ." + this.id + " textarea").each(function() { $(this).attr("disabled", disabled); });
+			$("." + this.id + " input, ." + this.id + " select, ." + this.id + " textarea").each(function() { $(this).prop("disabled", disabled); });
 			$("." + this.id).each(function() {
 				$(this).toggleClass("disabled", disabled);
 		});
@@ -979,7 +984,7 @@ $(function(){
 		if (!$("#tree").is(":visible")) {
 			$(".toggleTreeTextareas").click();
 		}
-		$.each($("#foldersFancyTree").fancytree("getTree").getSelectedNodes(true), function(node){
+		$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 			this.makeVisible(true);
 		});
 	});
@@ -988,7 +993,7 @@ $(function(){
 		$("#textareas textarea").height($("#foldersFancyTree").height());
 		if ($("#tree").is(":visible")) {
 			var folders = "";
-			$.each($("#foldersFancyTree").fancytree("getTree").getSelectedNodes(true), function(node){
+			$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 				folders += getFullPathFromFancytreeNode(this) + "\n";
 			});
 			$('#folders').val(folders.trim());
@@ -996,7 +1001,7 @@ $(function(){
 			// Call $('#folders') before $.each as IE looses value after call!?!
 			folders = $('#folders').val().trim().split("\n");
 
-			$.each($("#foldersFancyTree").fancytree("getTree").getSelectedNodes(true), function(node){
+			$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 				this.setSelected(false);
 			});
 
@@ -1064,7 +1069,7 @@ function searchSettings(event) {
 	var sets = document.querySelectorAll(".set");
 	if (sets != undefined) {
 		for(var i = 0; i < sets.length; i++) {
-			if (sets[i].textContent.toLowerCase().contains(this.value.toLowerCase())) {
+			if (sets[i].textContent.toLowerCase().includes(this.value.toLowerCase())) {
 				sets[i].style.display = 'block';
 			} else {
 				sets[i].style.display = 'none';

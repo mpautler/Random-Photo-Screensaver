@@ -216,7 +216,7 @@ label {
 
 /** FancyTree Folder Selection **/
 .not-root-node .fancytree-checkbox, .dim .fancytree-checkbox, .dim .fancytree-icon {
-	background-image: url("../vendor/fancytree/dist/skin-win7/icons-bw.gif") !important;
+	background-image: url("../images/fancytree-icons-bw.gif") !important;
 }
 
 .hidden {
@@ -526,3 +526,12 @@ label {
 }
 
 /*** End filters ***/
+
+/** Keep the look of the libraries this page was designed with (jQuery UI 1.11, Spectrum 1.5) **/
+.ui-button, a.ui-button:link, a.ui-button:visited { color: #333; }
+.ui-button:hover, .ui-button:focus, a.ui-button:hover { color: #c77405; }
+.sp-palette { max-width: 220px; }
+.sp-replacer { width: auto; height: auto; padding: 4px; border: solid 1px #91765d; border-radius: 0; background: #eee; color: #333; vertical-align: middle; }
+.sp-replacer:hover, .sp-replacer.sp-active { border-color: #F0C49B; color: #111; }
+.sp-replacer .sp-preview { width: 25px; height: 20px; border: solid 1px #222; margin-right: 5px; float: left; }
+.sp-replacer .sp-dd { position: static; float: left; background: transparent; padding: 2px 0; height: 16px; line-height: 16px; font-size: 10px; }

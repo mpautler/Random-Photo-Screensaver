@@ -38,23 +38,28 @@ Related (fixed): exiftool processes kept running after RPS4 exited. The legacy c
 finalizers, which .NET Framework runs at exit and .NET does not. RPS4 now stops both wrappers on exit, and puts the
 exiftool processes in a Windows Job Object so they also end when RPS4 is killed.
 
-### 3. JavaScript libraries in `data/vendor` (all from 2014)
+### 3. JavaScript libraries in `data/vendor` (done)
 
-| Library | Bundled | Current | Notes |
+| Library | Was | Now | Notes |
 |---|---|---|---|
-| jQuery | 1.11.1 | 3.7.x | Known XSS issues fixed in 3.x (CVE-2015-9251, CVE-2019-11358, CVE-2020-11022/11023) |
-| jQuery UI | 1.11.1 | 1.14.x | XSS fixes in 1.13 (CVE-2021-41182/41183/41184) |
-| Fancytree (folder tree) | 2.7.0 | 2.38.x | Needs jQuery UI widget factory or the standalone build |
-| moment.js | 2.8.3 | 2.30.x | ReDoS fix (CVE-2022-31129); moment is in maintenance mode, `Intl.DateTimeFormat` could replace it for the clock |
-| Spectrum colour picker | 1.5.1 | unmaintained | Chromium supports `<input type="color">` |
+| jQuery | 1.11.1 | 3.7.1 | Fixes CVE-2015-9251, CVE-2019-11358, CVE-2020-11022/11023. jQuery 4 drops APIs Fancytree 2.38 still uses; 3.7 still gets security fixes |
+| jQuery UI | 1.11.1 | 1.14.2 | Same ui-lightness theme; fixes CVE-2021-41182/41183/41184 |
+| Fancytree | 2.7.0 | 2.38.5 | Only the core, filter and menu modules and the win7 skin are kept (demos and sources removed) |
+| moment.js | 2.8.3 | 2.31.0 | Fixes CVE-2022-31129 |
+| Spectrum colour picker | 1.5.1 | spectrum-colorpicker2 2.0.10 | Maintained fork, same API; options set to keep the old look |
 
-Exposure is low (pages are local, served from `https://rps.local/`), but photo file names and metadata are inserted
-into the pages as HTML, so the XSS fixes are not purely theoretical. Upgrade jQuery with `jquery-migrate` first to
-find breaking changes; the runtime test harness (`RPS.Tests/Runtime`) can load the real pages.
+Taken from the npm registry (`npm pack`, no install scripts). Changes needed in the app's own scripts:
+`.attr("checked"/"disabled", …)` → `.prop` (jQuery 3's `attr(…, false)` no longer changes a control the user
+has touched), `$.isFunction` and `fancytree("getTree")` replaced, and `config.css` overrides to keep the old
+button colour and colour-swatch size. Verified on the settings page (all 11 tabs against screenshots of the old
+version, folder and transitions trees, colour picker, spinners) and in `/s` (photos, clock, update message
+effects); with jquery-migrate loaded the only notices are deprecated event shorthands (`.click(fn)`, `.bind`),
+which still work in jQuery 3 and 4.
 
-Also removable: unused files in `vendor/fancytree` (sources, demos, 3rd-party samples; only `dist/jquery.fancytree.js`,
-`src/…menu.js`, `src/…filter.js` and the win7 skin are used), `js/polyfill.js` (no longer referenced), and IE-only CSS.
+Also fixed: "Search settings" threw an error, because it called `String.prototype.contains`, which came from the
+IE polyfill that is no longer loaded.
 
+Still bundled from 2014: `jquery.highlight-4.js` (loaded but unused) and `jquery.waitforimages.min.js` (works).
 ### 4. Test packages
 `xunit` 2.9.3 is deprecated in favour of `xunit.v3`. Upgrade together: `xunit.v3`, `xunit.runner.visualstudio` 3.x,
 `Microsoft.NET.Test.Sdk` 18.x, `coverlet.collector`.
