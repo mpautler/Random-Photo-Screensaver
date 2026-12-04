@@ -16,7 +16,11 @@ public class CharacterizationTests
         return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path))!;
     });
 
-    private static readonly Lazy<SortedDictionary<string, string>> Current = new(Scenarios.Run);
+    private static readonly Lazy<SortedDictionary<string, string>> Current = new(() =>
+    {
+        SettingsScenarios.FixtureFile = Path.Combine(AppContext.BaseDirectory, "Characterization", SettingsScenarios.FixtureFileName);
+        return Scenarios.Run();
+    });
 
     public static TheoryData<string> ScenarioNames()
     {

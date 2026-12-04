@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <None Include="Characterization/baseline.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Characterization/settings-original.sqlite" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

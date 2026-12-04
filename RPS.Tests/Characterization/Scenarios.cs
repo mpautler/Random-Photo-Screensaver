@@ -113,6 +113,9 @@ namespace RPS.Characterization {
                 return f.title + "|" + f.key + "|" + f.selected + "|" + f.children.Count + "|" + f.children[0].title;
             });
 
+            // ---- Settings persisted in SQLite (see SettingsScenarios.cs) ----
+            SettingsScenarios.Register(Add);
+
             return results;
         }
 

@@ -5,7 +5,13 @@ These tests check that the .NET 10 / WebView2 version behaves the same as the or
 
 - `RPS.Tests/Characterization/Scenarios.cs` — the scenarios. Compiled into **both** this recorder
   (against the original `RPS4.exe`) and `RPS.Tests` (against the current `RPS 4` project).
+- `RPS.Tests/Characterization/SettingsScenarios.cs` — settings stored in SQLite: how values are
+  stored, read back and interpreted by `getPersistantBool`/`getPersistantString`/`getOrder`. Uses temp
+  files only — never the real `settings.sqlite` in AppData/ProgramData.
 - `RPS.Tests/Characterization/baseline.json` — results recorded from the original build (committed).
+- `RPS.Tests/Characterization/settings-original.sqlite` — a settings file written by the original app
+  (created by the recorder, committed). The `Settings.fromOriginalFile.*` scenarios read it with the
+  current code, which is what an upgrading user's settings go through.
 - `RPS.Tests/Characterization/CharacterizationTests.cs` — one test per scenario, comparing current
   results with the baseline.
 

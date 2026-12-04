@@ -258,6 +258,42 @@ namespace RPS {
             }
         }
 
+        /// <summary>
+        /// Reads all rows of the Setting table into a dictionary. Separate from loadPersistantConfig
+        /// so it can be tested without touching the user's real settings database.
+        /// </summary>
+        internal static Dictionary<string, object> readSettings(SQLiteConnection connection) {
+            var settings = new Dictionary<string, object>();
+            using (var command = new SQLiteCommand("SELECT key, value FROM Setting", connection)) {
+                using (var reader = command.ExecuteReader()) {
+                    while (reader.Read()) {
+                        string key = reader.IsDBNull(0) ? null : reader.GetString(0);
+                        if (string.IsNullOrEmpty(key)) {
+                            Debug.WriteLine($"[Config] WARNING: Skipping row with null/empty key");
+                            continue;
+                        }
+
+                        // Handle various value types
+                        object value;
+                        if (reader.IsDBNull(1)) {
+                            value = null;
+                        } else {
+                            // Try to get as string first, fall back to object
+                            try {
+                                value = reader.GetString(1);
+                            } catch (InvalidCastException) {
+                                value = reader.GetValue(1);
+                                Debug.WriteLine($"[Config] Key '{key}' has non-string value type: {value?.GetType().Name ?? "null"}");
+                            }
+                        }
+
+                        settings.Add(key, value);
+                    }
+                }
+            }
+            return settings;
+        }
+
         public void loadPersistantConfig() {
             if (this.screensaver.monitors != null) this.loadPersistantConfig(this.screensaver.monitors.Length);
             else this.loadPersistantConfig(Screen.AllScreens.Length);
@@ -276,41 +312,10 @@ namespace RPS {
                 this.connectToDB();
                 Debug.WriteLine($"[Config] Database connected: {this.dbConnector?.connection?.State}");
 
-                this.persistant = new Dictionary<string, object>();
-                Debug.WriteLine($"[Config] persistant dictionary created");
-
                 // Load settings from SQLite database using raw SQL
                 Debug.WriteLine($"[Config] Loading settings from database...");
-                int settingCount = 0;
-                using (var command = new SQLiteCommand("SELECT key, value FROM Setting", this.dbConnector.connection)) {
-                    using (var reader = command.ExecuteReader()) {
-                        while (reader.Read()) {
-                            string key = reader.IsDBNull(0) ? null : reader.GetString(0);
-                            if (string.IsNullOrEmpty(key)) {
-                                Debug.WriteLine($"[Config] WARNING: Skipping row with null/empty key");
-                                continue;
-                            }
-
-                            // Handle various value types
-                            object value;
-                            if (reader.IsDBNull(1)) {
-                                value = null;
-                            } else {
-                                // Try to get as string first, fall back to object
-                                try {
-                                    value = reader.GetString(1);
-                                } catch (InvalidCastException) {
-                                    value = reader.GetValue(1);
-                                    Debug.WriteLine($"[Config] Key '{key}' has non-string value type: {value?.GetType().Name ?? "null"}");
-                                }
-                            }
-
-                            this.persistant.Add(key, value);
-                            settingCount++;
-                        }
-                    }
-                }
-                Debug.WriteLine($"[Config] Loaded {settingCount} settings from database");
+                this.persistant = readSettings(this.dbConnector.connection);
+                Debug.WriteLine($"[Config] Loaded {this.persistant.Count} settings from database");
 
                 if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
 

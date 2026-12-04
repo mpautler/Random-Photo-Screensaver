@@ -17,6 +17,13 @@
 
   <ItemGroup>
     <Compile Include="..\..\RPS.Tests\Characterization\Scenarios.cs" Link="Scenarios.cs" />
+    <Compile Include="..\..\RPS.Tests\Characterization\SettingsScenarios.cs" Link="SettingsScenarios.cs" />
+  </ItemGroup>
+
+  <!-- Original SQLite native interop (x86\SQLite.Interop.dll, x64\...) next to the recorder -->
+  <ItemGroup>
+    <None Include="$(OriginalBin)x86\**" Link="x86\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(OriginalBin)x64\**" Link="x64\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +33,10 @@
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(OriginalBin)Newtonsoft.Json.dll</HintPath>
     </Reference>
+    <Reference Include="System.Data.SQLite">
+      <HintPath>$(OriginalBin)System.Data.SQLite.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Data.Linq" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
