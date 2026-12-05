@@ -208,11 +208,28 @@ namespace RPS {
             }
         }
 
-        private void CleanUpOnException(object sender, UnhandledExceptionEventArgs args) {
-            Exception ex = (Exception)args.ExceptionObject;
+        /// <summary>The screensaver of this process, for the crash log.</summary>
+        internal static Screensaver running;
+
+        /// <summary>The file each monitor shows, so a crash log entry says which photo or video was on screen.</summary>
+        internal string ShowingForLog() {
+            try {
+                if (this.monitors == null) return "";
+                var sb = new StringBuilder();
+                for (int i = 0; i < this.monitors.Length; i++) {
+                    System.Data.DataRow row = this.monitors[i]?.currentImage;
+                    if (row != null && row.Table.Columns.Contains("path")) sb.Append($"\nMonitor {i + 1} showing: {row["path"]}");
+                }
+                return sb.Length == 0 ? "" : "\n" + sb.ToString();
+            } catch {
+                return "";
+            }
+        }
+
+        private void CleanUpOnException(object sender, UnhandledExceptionEventArgs args) {            Exception ex = (Exception)args.ExceptionObject;
 
             // Log detailed exception information
-            string errorMessage = $"[UnhandledException] {ex.GetType().Name}: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}";
+            string errorMessage = $"[UnhandledException] {ex.GetType().Name}: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}" + this.ShowingForLog();
 
             if (ex.InnerException != null) {
                 errorMessage += $"\n\nInner Exception: {ex.InnerException.GetType().Name}: {ex.InnerException.Message}\n{ex.InnerException.StackTrace}";
@@ -1038,7 +1055,7 @@ namespace RPS {
             Exception ex = e.Exception;
 
             // Log detailed exception information
-            string errorMessage = $"[ThreadException] {ex.GetType().Name}: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}";
+            string errorMessage = $"[ThreadException] {ex.GetType().Name}: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}" + Screensaver.running?.ShowingForLog();
 
             if (ex.InnerException != null) {
                 errorMessage += $"\n\nInner Exception: {ex.InnerException.GetType().Name}: {ex.InnerException.Message}\n{ex.InnerException.StackTrace}";
@@ -1144,6 +1161,7 @@ namespace RPS {
             // Removed IE version check - WebView2 handles browser compatibility
 
             Screensaver screensaver = new Screensaver(action, readOnly, hwnds);
+            Screensaver.running = screensaver;
             AppDomain.CurrentDomain.UnhandledException += new UnhandledExceptionEventHandler(screensaver.CleanUpOnException);
             switch (action) {
                 case Actions.Config:

@@ -42,6 +42,16 @@ namespace RPS.Tests.Runtime {
             Assert.Equal(end, e);
         }
 
+        /// <summary>Open-ended ranges of large videos are answered in pieces, so RPS doesn't run out of memory.</summary>
+        [Theory]
+        [InlineData(0, 2_500_000_000L - 1, 4 * 1024 * 1024 - 1)]
+        [InlineData(1_000_000_000L, 2_500_000_000L - 1, 1_000_000_000L + 4 * 1024 * 1024 - 1)]
+        [InlineData(0, 99, 99)]
+        [InlineData(2_499_999_000L, 2_500_000_000L - 1, 2_500_000_000L - 1)]
+        public void Large_ranges_are_answered_in_pieces(long start, long end, long expectedEnd) {
+            Assert.Equal(expectedEnd, PhotoServer.LimitRangeEnd(start, end));
+        }
+
         [Theory]
         [InlineData(@"C:\a.JPG", "image/jpeg")]
         [InlineData(@"C:\a.mp4", "video/mp4")]

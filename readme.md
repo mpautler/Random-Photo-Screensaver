@@ -96,6 +96,7 @@ History
         - Preview in Screen Saver Settings exits quietly when you click to another screensaver while it starts
         - ExifTool processes are stopped when RPS exits, even if RPS is ended forcibly
         - Files that can't be shown are skipped with a message, at most 10 in a row, instead of leaving a blank slide
+        - Large videos (hundreds of MB and up) no longer crash the screensaver: they are streamed in 4 MB pieces instead of the whole file at once
         - Large libraries: with a filter on, each slide took about 1.2 s for 130,000 files (the filtered list copied every photo's metadata text and had no index); it now takes about 1 ms. Random picks no longer scan the whole library
         - Previous/Next skip photos that were deleted or re-indexed instead of showing the library's first photo, and the remembered history keeps the newest entries
         - New database columns (such as date taken) are added without deleting the metadata already read; the original rebuilt the table, which would mean hours of re-reading for a large library
@@ -108,7 +109,7 @@ History
         - System.Data.SQLite to Microsoft.Data.Sqlite 10, reading and writing existing databases unchanged; Newtonsoft.Json 13 (CVE-2024-30105 fixed)
         - New WiX installer that upgrades 4.x in place and includes the .NET runtime; the launcher moved to .NET Framework 4.8 (part of Windows)
         - Update check moved to GitHub Releases over HTTPS with SHA-256 verification
-        - 591 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
+        - 595 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
     - **New features for users**
         - Photos and videos from network shares, mapped drives and USB drives
         - New formats: `.webp` and `.avif` photos and `.webm` videos; the settings page lists supported formats and warns about extensions that can't be shown

@@ -286,6 +286,13 @@ NAS drive.
     values and gets the index; the drop-down lists 2021 (2), 2020 (1), 2019 (2), 2018 (1); selections save and come
     back on reopening; `/s` with years 2019 shows only the 2019 photos (date taken 2019, or no date taken and
     modified 2019, not a photo taken 2020 but modified 2019), and with June only the June photos.
+- **Crash on large videos (2026-12-05):** `PhotoServer` answered a video's `Range: bytes=0-` with the whole rest of
+  the file; WebView2 keeps the response in RPS's 32-bit process, so a large video ran it out of memory (reproduced: a
+  1.2 GB video, 17 MB -> 407 MB in 6 s, then exit 0xE0000008, Chromium's out-of-memory code; on the test PC this
+  showed as a black screen and `SEHException` with no stack trace in crash.log). Range responses are now at most 4 MB
+  (`MaxRangeBytes`); the player asks for the rest. Verified: 2.5 GB video, RPS stays at 23 MB; a 70 MB 12 s video
+  plays to the end (about 17 pieces) and loops. crash.log entries now name the file each monitor was showing.
+  The `NullReferenceException` entries in `onPageLoaded` (12/4, 6:24-6:46 PM) predate the early-preview-close fix.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 
