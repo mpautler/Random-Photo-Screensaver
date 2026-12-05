@@ -112,25 +112,31 @@ namespace RPS {
     /// <summary>Navigation in a monitor's slideshow history.</summary>
     public static class SlideHistory {
         /// <summary>
-        /// Removes entries at <paramref name="pointer"/> whose photo is gone (deleted, re-indexed or outside the
-        /// filter), so Previous/Next skip them. Moving back (<paramref name="direction"/> &lt; 0) continues with the
-        /// entry before; moving forward with the entry after, which moves into the same index.
-        /// <paramref name="current"/> is the monitor's own position, kept on the same entry when entries before it go.
-        /// Returns false when no valid entry is left in that direction (pointer is then outside the list when
-        /// moving forward, or the list is empty).
+        /// Moves <paramref name="pointer"/> past entries whose photo can't be shown now (deleted, re-indexed or outside
+        /// the filter), so Previous/Next skip them. The entries stay in the history: a photo outside the filter can be
+        /// gone back to again once the filter is off.
+        /// Moving back (<paramref name="direction"/> &lt; 0) goes to the nearest showable entry before; if there is
+        /// none, to the oldest showable one. Moving forward goes to the nearest showable entry after.
+        /// Returns false when there is no showable entry (when moving forward, pointer is then history.Count).
         /// </summary>
-        public static bool SkipMissing(List<long> history, ref int pointer, int direction, Func<long, bool> exists, ref int current) {
-            while (pointer >= 0 && pointer < history.Count) {
-                if (exists(history[pointer])) return true;
-                history.RemoveAt(pointer);
-                if (pointer < current) current--;
-                if (direction < 0) {
-                    if (pointer > 0) pointer--;
-                    else if (history.Count == 0) return false;
-                    // At the start: the next entry moved into index 0
+        public static bool SkipMissing(List<long> history, ref int pointer, int direction, Func<long, bool> exists) {
+            if (history.Count == 0) return false;
+            if (direction < 0) {
+                int p = Math.Min(pointer, history.Count - 1);
+                while (p >= 0 && !exists(history[p])) p--;
+                if (p < 0) {
+                    // Nothing showable before: the oldest showable entry (at or after the start)
+                    p = 0;
+                    while (p < history.Count && !exists(history[p])) p++;
+                    if (p >= history.Count) return false;
                 }
+                pointer = p;
+                return true;
             }
-            return false;
+            int q = Math.Max(pointer, 0);
+            while (q < history.Count && !exists(history[q])) q++;
+            pointer = q;
+            return q < history.Count;
         }
 
         public const string DefaultRememberLast = "1000";

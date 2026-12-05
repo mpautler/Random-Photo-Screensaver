@@ -253,11 +253,16 @@ NAS drive.
   - Random picks avoid photos in the recent history of any monitor, including remembered history (window: all
     remembered showings, at most half the photos). "Show every photo once before repeating" (`randomEveryPhotoOnce`)
     deals a shuffled deck; shown ids are kept in `store.sqlite` table `Shown`, so a round continues after a restart.
-  - Previous/Next skip history entries no longer in the index/filter (they showed the first photo before); the
-    remembered history is the newest entries, not those up to the current position. "Remember last" default 10 -> 1,000
+  - Previous/Next skip history entries that can't be shown now (deleted, re-indexed, outside the filter; they showed
+    the first photo before). Entries are skipped, not removed, so they come back when the filter is off; with nothing
+    showable before, Previous stays on the current photo. The remembered history is the newest entries, not those up
+    to the current position. "Remember last" default 10 -> 1,000
     (saved settings still at 10 are raised).
   - Verified in `/s` on 20 test photos: all 20 once across a restart then "All 20 ... starting over"; with the option
-    off, 11 slides without a repeat; Previous steps back correctly.
+    off, 11 slides without a repeat; Previous steps back correctly. Keyboard check: Left back through remembered
+    history skips a re-indexed entry and stops at the oldest with "You've reached the first image"; Right retraces
+    it, then deals only photos not yet shown this round; Up/Down offset returns to the same photo; with a filter,
+    every slide stays inside it and out-of-filter history is skipped but kept.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 

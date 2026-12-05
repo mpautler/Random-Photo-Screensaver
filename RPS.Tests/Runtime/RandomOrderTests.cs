@@ -84,38 +84,42 @@ namespace RPS.Tests.Runtime {
         }
 
         [Fact]
-        public void SkipMissing_back_goes_to_the_previous_existing_entry() {
+        public void SkipMissing_back_goes_to_the_previous_showable_entry_and_keeps_the_others() {
             var history = new List<long> { 10, 20, 30, 40, 50 };
             var gone = new HashSet<long> { 30, 40 };
-            int pointer = 3, current = 4; // on 50, Previous lands on 40
-            Assert.True(SlideHistory.SkipMissing(history, ref pointer, -1, id => !gone.Contains(id), ref current));
-            Assert.Equal(20, history[pointer]);
-            Assert.Equal(new List<long> { 10, 20, 50 }, history);
-            Assert.Equal(50, history[current]);
+            int pointer = 3; // on 50, Previous asks for 40
+            Assert.True(SlideHistory.SkipMissing(history, ref pointer, -1, id => !gone.Contains(id)));
+            Assert.Equal(1, pointer);
+            Assert.Equal(new List<long> { 10, 20, 30, 40, 50 }, history);
+            // Filter off again: the skipped photos can be gone back to
+            pointer = 3;
+            Assert.True(SlideHistory.SkipMissing(history, ref pointer, -1, id => true));
+            Assert.Equal(3, pointer);
         }
 
         [Fact]
-        public void SkipMissing_forward_goes_to_the_next_existing_entry_or_reports_none() {
+        public void SkipMissing_forward_goes_to_the_next_showable_entry_or_reports_none() {
             var history = new List<long> { 10, 20, 30, 40 };
-            int pointer = 1, current = 0;
-            Assert.True(SlideHistory.SkipMissing(history, ref pointer, 1, id => id != 20 && id != 30, ref current));
-            Assert.Equal(40, history[pointer]);
+            int pointer = 1;
+            Assert.True(SlideHistory.SkipMissing(history, ref pointer, 1, id => id != 20 && id != 30));
+            Assert.Equal(3, pointer);
 
-            history = new List<long> { 10, 20 };
-            pointer = 1; current = 0;
-            Assert.False(SlideHistory.SkipMissing(history, ref pointer, 1, id => id == 10, ref current));
-            Assert.Equal(new List<long> { 10 }, history);
+            pointer = 1;
+            Assert.False(SlideHistory.SkipMissing(history, ref pointer, 1, id => id == 10));
+            Assert.Equal(4, pointer);
+            Assert.Equal(4, history.Count);
         }
 
         [Fact]
-        public void SkipMissing_at_the_start_moves_to_the_oldest_existing_entry() {
+        public void SkipMissing_back_with_nothing_before_goes_to_the_oldest_showable_entry() {
             var history = new List<long> { 10, 20, 30 };
-            int pointer = 0, current = 2;
-            Assert.True(SlideHistory.SkipMissing(history, ref pointer, -1, id => id != 10, ref current));
-            Assert.Equal(20, history[pointer]);
-            Assert.Equal(30, history[current]);
+            int pointer = 0;
+            Assert.True(SlideHistory.SkipMissing(history, ref pointer, -1, id => id != 10));
+            Assert.Equal(1, pointer);
+            pointer = 1;
+            Assert.False(SlideHistory.SkipMissing(history, ref pointer, -1, id => false));
+            Assert.False(SlideHistory.SkipMissing(new List<long>(), ref pointer, -1, id => true));
         }
-
         [Fact]
         public void LastEntries_keeps_the_newest_entries_whatever_the_position() {
             var history = Enumerable.Range(1, 10).Select(i => (long)i).ToList();

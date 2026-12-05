@@ -1073,16 +1073,19 @@ namespace RPS {
                         historyPointer = this.history.Count-1;
                         this.showInfoOnMonitor("You've reached the last image");
                     }
-                    // Skip photos no longer in the index (deleted, re-indexed or outside the filter); before, they
+                    // Skip photos that can't be shown now (deleted, re-indexed or outside the filter); before, they
                     // showed the first photo of the library instead
-                    if (historyPointer < this.history.Count) {
-                        SlideHistory.SkipMissing(this.history, ref historyPointer, -1, this.screensaver.fileNodes.imageExists, ref this.historyPointer);
+                    int requested = historyPointer;
+                    if (SlideHistory.SkipMissing(this.history, ref historyPointer, -1, this.screensaver.fileNodes.imageExists)) {
+                        if (historyPointer > requested) this.showInfoOnMonitor("You've reached the first image");
+                        long imageId = this.history[historyPointer];
+                        currentImage = this.screensaver.fileNodes.getImageById(imageId, this.offset);
+                        seedImageId = imageId;
+                    } else {
+                        // Nothing in the history can be shown: stay on the current photo
+                        historyPointer = this.historyPointer;
+                        this.showInfoOnMonitor("You've reached the first image");
                     }
-                    long imageId = -1;
-                    if (this.history.Count > 0 && historyPointer < this.history.Count)
-                        imageId = this.history[historyPointer];
-                    currentImage = this.screensaver.fileNodes.getImageById(imageId, this.offset);
-                    seedImageId = imageId;
                 }
                 isMonitor0PanoramaImage(true);
             } else {
@@ -1139,9 +1142,8 @@ namespace RPS {
                 if (this.screensaver.fileNodes == null) return null;
                 if (this.screensaver.config.getOrder() == Config.Order.Random) {
                     this.historyPointer += step;
-                    int ownPointer = this.historyPointer;
                     if (this.historyPointer < this.history.Count() &&
-                        SlideHistory.SkipMissing(this.history, ref this.historyPointer, 1, this.screensaver.fileNodes.imageExists, ref ownPointer)) {
+                        SlideHistory.SkipMissing(this.history, ref this.historyPointer, 1, this.screensaver.fileNodes.imageExists)) {
                         this.currentImage = this.screensaver.fileNodes.getImageById(this.history[this.historyPointer], this.offset);
                         if (this.currentImage != null) this.seedImageId = Convert.ToInt32(this.currentImage["id"]);
                     } else {
