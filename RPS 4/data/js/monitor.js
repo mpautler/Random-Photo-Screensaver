@@ -45,34 +45,6 @@ if (typeof(window.chrome) === "undefined" || typeof(window.chrome.webview) === "
 			}
 		},
 		{
-			"source": "file://F:\\tests\\video\\5049 Gas cylinder going down the weir.avi",
-			"settings":{
-				"stretchSmallImages":true,
-				"mediatype":"object",
-				"imageShadow":true,
-				"animated":"true",
-				"effect":'{"effect":"slide", "direction":"down", "duration":1000}',
-				"play.interval":10000,
-				"metadata":"Vid",
-				"backgroundImage":true,"fitTo":"contain",
-				"play.interval":"10000",
-			}
-		},
-		{
-			"source": "F:\\tests\\video\\MVI_9642.AVI",
-			"settings":{
-				"stretchSmallImages":true,
-				"mediatype":"object",
-				"imageShadow":true,
-				"animated":"true",
-				"effect":'{"effect":"slide", "direction":"down", "duration":1000}',
-				"ignoreFit":false,
-				"metadata":"MVI_9642.AVI",
-				"backgroundImage":true,"fitTo":"contain",
-				"play.interval":"10000",
-			}
-		},
-		{
 			"source": "F:\\tests\\video\\FZ006251 Duck diving Tufted duckling (Aythya fuligula) diving.mp4",
 			"settings":{
 				"stretchSmallImages":true,
@@ -259,18 +231,19 @@ function setImageRotation(deg, scale) {
 	$(".card .image").last().attr("style", "transform:rotate(" + deg + "deg) scale(" + scale + ");");
 }
 
-var g_source, g_displayPath, g_settings;
-
-function useBackupVideoSolution(me) {
-	g_settings.mediatype = "object";
-	showImage(g_source, g_displayPath, g_settings);
+// Media the browser can't decode (e.g. .avi/.wmv/.mpg, which IE played through the Windows Media Player
+// ActiveX control, or JPEG XR images): let the host skip to the next item instead of showing a blank slide.
+function mediaFailed(element) {
+	if (typeof(window.external.jsMediaFailed) !== "undefined") {
+		window.external.jsMediaFailed(element.getAttribute("src"));
+	}
 }
 
 if(typeof getVideoHTML5 != 'function'){
 	function getVideoHTML5(source, settings) {
 		var stretch = "";
 		if (settings.stretchSmallVideos) stretch = " stretch";
-		html = '<video class="video media' + stretch + '" src="' + source + '" onerror="useBackupVideoSolution()" autoplay';
+		html = '<video class="video media' + stretch + '" src="' + source + '" onerror="mediaFailed(this)" autoplay';
 		if (settings.loop) html += ' loop';
 		if (settings.mute) html += ' muted';
 		if (settings.showcontrols) html += ' controls';
@@ -303,80 +276,6 @@ if(typeof getVideoHTML5OnLoaded != 'function'){
 	}
 }
 
-var videoObjectLoading = false;
-
-if(typeof getVideoObject != 'function'){
-	function getVideoObject(source, settings) {
-		var playCount = 1;
-		var stretch = "";
-		if (settings.stretchSmallVideos) stretch = " stretch";
-		if (settings.loop) playCount = 9999;
-		html = '<object class="object media' + stretch + '" id="mediaPlayer" classid="CLSID:22D6F312-B0F6-11D0-94AB-0080C74C7E95"'
-				+ 'codebase="http://activex.microsoft.com/activex/controls/mplayer/en/nsmp2inf.cab#Version=5,1,52,701"'
-				+ 'standby="Loading Microsoft Windows Media Player components..." type="application/x-oleobject">'
-				+ '<param name="FileName" value="' + source + '" />'
-				+ '<param name="Mute" value="' + settings.mute + '"/>'
-				+ '<param name="playCount" value="' + playCount + '"/>'
-				+ '<param name="AutoStart" value="True" />'
-				+ '<param name="AutoSize" value="True" />'
-				+ '<param name="DefaultFrame" value="mainFrame" />'
-				+ '<param name="ShowStatusBar" value="0" />'
-				+ '<param name="AllowScan" value="true" />'
-				+ '<param name="CanSeek" value="true" />'
-				+ '<param name="windowlessVideo" value="true" />'
-				+ '<param name="ShowPositionControls" value="' + settings.showcontrols + '" />'
-				+ '<param name="SendPlayStateChangeEvents" value="true">'
-				+ '<param name="showcontrols" value="' + settings.showcontrols + '" />'
-				+ '<param name="ShowAudioControls" value="' + settings.showcontrols + '" />'
-				+ '<param name="ShowTracker" value="0" />'
-				+ '<param name="EnablePositionControls" value="0" />'
-				+ '<embed type="application/x-mplayer2"'
-				+ 'name="mediaplayer"'
-				+ 'pluginspage="http://www.microsoft.com/Windows/MediaPlayer"'
-				+ 'src="' + source + '"'
-				+ '</embed>'
-				+ '</object>';
-		window.settings = settings;
-		window.mediaPlayerFileName = source;
-		window.timeOut = 1;
-
-		oldPlayer = document.getElementById('mediaPlayer');
-		if (oldPlayer != null) {
-			try {
-				oldPlayer.PlayState = 0;
-				oldPlayer.pause();
-			} catch(e) {
-			}
-		}
-		$("#mediaPlayer").remove();
-		return html;
-	}
-}
-
-if(typeof getVideoObjectOnLoaded != 'function'){
-	function getVideoObjectOnLoaded() {
-		if (document.getElementById('mediaPlayer') != null) {
-			duration = document.getElementById('mediaPlayer').Duration;
-			var interval = window.settings["play.interval"] / 1000;
-			var start = getStartPosition(duration, interval, window.settings);
-			if (start != false) document.getElementById('mediaPlayer').currentPosition = start;
-		}
-	}
-}
-
-// PlayStateChange(newstate) is unreliable. Use good old fashioned polling instead
-function mediaPlayerVideoObjectLoaded() {
-	window.setTimeout(function() {
-		if (window.timeOut < window.settings["play.interval"] && (document.getElementById('mediaPlayer') == null || document.getElementById('mediaPlayer').Duration == 0 || document.getElementById('mediaPlayer').FileName != window.mediaPlayerFileName)) {
-			window.timeOut *= 2;
-			mediaPlayerVideoObjectLoaded();
-		} else {
-			getVideoObjectOnLoaded();
-			window.videoObjectLoading = false;
-		}
-	}, window.timeOut);
-}
-
 // Fix video pausing after show animation completes
 // https://forum.jquery.com/topic/video-stops-when-using-effect-on-show
 var videoFixEvents = ["abort", "canplay", "canplaythrough", "durationchange", "emptied", "ended",
@@ -391,10 +290,6 @@ function showImage(source, displayPath, settings) {
 	var html = '';
 	//var stretch = false;
 	if (settings.mediatype == undefined) settings.mediatype = "image";
-
-	g_source = source;
-	g_displayPath = displayPath;
-	g_settings = settings;
 
 	switch(settings.mediatype) {
 		case "image":
@@ -452,26 +347,15 @@ function showImage(source, displayPath, settings) {
 			html += '<img ';
 			if (mainStyle != '') html += 'style="' + mainStyle + '"';
 			// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
-			html += 'class="image front ' + mainClasses +'media" crossorigin="anonymous" src="' + source + '"/>';
+			html += 'class="image front ' + mainClasses +'media" crossorigin="anonymous" onerror="mediaFailed(this)" src="' + source + '"/>';
 		break;
 		case "video":
 			html = getVideoHTML5(source, settings);
 		break;
-		case "object":
-			html = getVideoObject(source, settings);
-		break;
 	}
 	card = $("<div class='card stretch'>" + html + "</div>").hide();
-	window.videoObjectLoading = true;
 	$("#rolodex").append(card);
-		switch(settings.mediatype) {
-			case "video":
-				getVideoHTML5OnLoaded(source, settings);
-			break;
-			case "object":
-				mediaPlayerVideoObjectLoaded(source, settings);
-			break;
-		}
+	if (settings.mediatype == "video") getVideoHTML5OnLoaded(source, settings);
 
 	// Fix video pausing after show animation completes
 	if (settings.mediatype == "video") $("video",card).on(videoFixEvents.join(" "), function (e) { }).one("suspend pause",function(){this.play()})
@@ -515,21 +399,6 @@ function showImage(source, displayPath, settings) {
 					first.get(0).childNodes[0].pause();
 					first.remove();
 				}
-			}
-			if ($(first.get(0).childNodes[0]).hasClass("object")) {
-				var player = document.getElementById("mediaPlayer");
-				// Attempt stop
-				try {
-					player.PlayState = 0;
-					player.controls.stop();
-				} catch(e) {
-				}
-				// Attempt pause even if stop fails
-				try {
-					first.get(0).childNodes[0].pause();
-				} catch(e) {
-				}
-				$(first.get(0)).hide()
 			}
 		}
 

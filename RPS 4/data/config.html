@@ -151,8 +151,7 @@
 						<h2>Background</h2>
 						<label for="backgroundImage"><input type="checkbox" id="backgroundImage" checked/> Use image as background</label>
 						<label for="imageShadow"><input type="checkbox" id="imageShadow" checked/> Add drop shadow to image</label>
-						<div class="onlyIE8 note">Background colour not supported in IE8</div>
-						<label for="backgroundColour"><input class="notIE8" type="text" id="backgroundColour" value="#c9daf8" /> Background colour</label>
+						<label for="backgroundColour"><input type="text" id="backgroundColour" value="#c9daf8" /> Background colour</label>
 					</div>
 					<div class="set">
 						<h2>Effects</h2>
@@ -188,11 +187,6 @@
 							<label for="maxHistory" class="tooltip" data-title="Unlimited max history size will eventually result in out of memory error.">Maximum random history size (?)</label><br/>
 							<input type="number" id="maxHistory" value="10000"/><br/>
 							<div class="keywords">previous old</div>
-						</div>
-						<div class="set">
-							<h3>GPU</h3>
-							<input type="checkbox" class="noAutoUpdate" id="gpuRendering"/> <label for="gpuRendering" class="tooltip" data-title="Requires restart of RPS">Use GPU rendering for IE (<a class="external" target="_top" href="https://msdn.microsoft.com/en-us/library/ee330731(v=vs.85).aspx#gpu_rendering">more info</a>)</label>
-							<div class="keywords">slow improve speed performance</div>
 						</div>
 						<div class="set">
 							<h3>Debug</h3>
@@ -296,7 +290,6 @@
 					</div>
 					<div class="set">
 						<h2>Videos</h2>
-						<div class="onlyIE8 note">Not all video types will play in IE8.</div>
 						<label for="stretchSmallVideos"><input type="checkbox" id="stretchSmallVideos" /> Stretch small videos</label>
 						<label for="showControls"><input type="checkbox" id="showControls" checked /> Show controls</label>
 						<div class="note">Enable '<a class="goToTab" data-highlight="#ignoreMouseLine, #mouseSensitivity" href="#input">Ignore mouse clicks</a>' in 'Keyboard and mouse' tab to allow control of videos<!--/a--></div>
@@ -304,9 +297,8 @@
 						<label for="videosMute"><input type="checkbox" id="videosMute" checked /> Mute videos</label>
 						<div id="videosPlay" class="inline">
 							<label>Play:</label>
-							<label class="notIE8" for="videosPlayWhole"><input type="radio" id="videosPlayEntire" name="videosPlay" value="entire"/> entire video</label>
-							<label class="notIE8" for="videosPlayClip"><input type="radio" id="videosPlayClip" name="videosPlay" value="clip" checked/> random section of video</label>
-							<div class="onlyIE8 note">option not supported in IE8</div>
+							<label for="videosPlayWhole"><input type="radio" id="videosPlayEntire" name="videosPlay" value="entire"/> entire video</label>
+							<label for="videosPlayClip"><input type="radio" id="videosPlayClip" name="videosPlay" value="clip" checked/> random section of video</label>
 						</div>
 						<div class="multiOnly note">When entire video is selected other screens wait for video to end when '<a class="goToTab" data-highlight="#syncScreens" href="#slideshow">Synchronise monitors</a>' is enabled</a>.</div>
 						<div class="keywords">videos movies films</div>
@@ -329,10 +321,10 @@
 							<h2>Advanced settings</h2>
 							<div class="set">
 								<h3>Image extensions</h3>
-								<input type="text" id="imageExtensions" value=".gif .png .jpeg .jpg .bmp .wmp .svg" />
+								<input type="text" id="imageExtensions" value=".gif .png .jpeg .jpg .bmp .svg" />
 
 								<h3>Video extensions</h3>
-								<input type="text" id="videoExtensions" value=".avi .wmv .mov .mp4 .mpeg .mpg" />
+								<input type="text" id="videoExtensions" value=".mp4 .m4v .mov .webm .ogv" />
 								<div class="keywords">filenames extensions types</div>
 							</div>
 

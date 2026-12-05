@@ -299,26 +299,6 @@ label {
 	display: table-row;
 }
 
-
-.lowIEWarning {
-	display: none;
-}
-
-.IE8 .notIE8 {
-	display: none;
-}
-
-.onlyIE8 {
-	display: none;
-}
-
-.IE8 .onlyIE8 {
-	display: block;
-}
-
-.lowIE .lowIEWarning {
-	display: block;
-}
 /*
 .config #clearFilter, .config #applyFilter {
 	display: none;
@@ -400,10 +380,6 @@ label {
 #ignoreVersion {
 	width: 5em;
 	border:none;
-}
-
-#versionIE {
-	font-size: 50%;
 }
 
 /*** Start shortcut Keys ***/

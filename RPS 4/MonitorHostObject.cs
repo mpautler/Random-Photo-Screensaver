@@ -45,5 +45,12 @@ namespace RPS {
         public void jsOverrideTimerInterval(double duration) {
             _monitor.BeginInvoke(new Action(() => _monitor.jsOverrideTimerInterval((float)duration)));
         }
+
+        /// <summary>
+        /// The page couldn't decode the shown media; the monitor skips to the next item (updates the page, so deferred).
+        /// </summary>
+        public void jsMediaFailed(string source) {
+            _monitor.BeginInvoke(new Action(() => _monitor.jsMediaFailed(source)));
+        }
     }
 }

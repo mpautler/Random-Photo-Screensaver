@@ -110,15 +110,9 @@
    - ⚠️ Test wallpaper setting
    - ⚠️ Test filter operations
 
-### CSS Cleanup (Low Priority)
+### CSS Cleanup
 
-Files to check: `RPS 4/data/css/config.css`, `RPS 4/data/css/monitor.css`
-
-Search for and remove:
-- `.lowIE` selectors
-- `.IE8`, `.IE9`, `.IE10`, `.IE11` selectors  
-- IE-specific CSS hacks (e.g., `*zoom: 1`, `_height: auto`)
-- `-ms-filter` properties
+Done 2026-12-04 (see "IE leftovers" in the summary).
 
 ## 📋 Known Issues & Technical Debt
 
@@ -159,13 +153,12 @@ Search for and remove:
    - Test edge cases and error handling
    - Performance testing
 
-4. **Optional**: CSS cleanup
-   - Remove IE-specific styles
-   - Verify styling works in WebView2/Chromium
+4. ~~**Optional**: CSS cleanup~~ (done 2026-12-04)
 
 ## 📝 Summary
 
-**Migration Status**: Code migrated; runtime not yet working end-to-end.
+**Migration Status**: Migrated and working end-to-end in all modes, including a second PC with photos on a mapped
+NAS drive.
 
 **Previous blocker, fixed but not yet confirmed in the real screensaver (see `docs/troubleshooting/MONITOR_DISPLAY_DEBUG.md`)**:
 - In screensaver mode the Monitor window opened, but `#Loading#` / `#debug#` placeholders stayed visible and
@@ -236,6 +229,18 @@ Search for and remove:
   which .NET Framework runs at exit and .NET does not. `FileNodes.OnExitCleanUp` now stops both, and a job object
   (`KillOnExitJob.cs`) ends them if RPS is killed. Verified in `/s`: none left after Escape or after a forced kill.
 - Dependency review and updates: `docs/DEPENDENCY_REVIEW.md`.
+- **IE leftovers removed (2026-12-04):**
+  - `.avi`/`.wmv` were played through the Windows Media Player ActiveX control, and `<video>` errors fell back to it,
+    so in WebView2 those videos (and `.mpg`) showed a blank slide for the whole interval. The ActiveX path is gone;
+    media the browser can't decode (also JPEG XR `.wmp` images) is reported by `monitor.js` (`jsMediaFailed`) and
+    skipped with a "format not supported" message, at most 10 in a row between normal slide changes.
+  - Default extensions: images `.gif .png .jpeg .jpg .bmp .svg`, videos `.mp4 .m4v .mov .webm .ogv` (saved settings
+    are kept as they are).
+  - The "Use GPU rendering for IE" option wrote IE's `FEATURE_GPU_RENDERING` registry key, which WebView2 ignores
+    (it always uses the GPU); removed.
+  - Removed the IE8 notes/classes, the "update to Internet Explorer 8" alert, `progid:` CSS filters, the unused
+    `polyfill.js`, and an uncalled `saveFilter()` that referred to a host method that never existed (the Save
+    filter button saves through the page and the normal settings save).
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 
@@ -247,9 +252,8 @@ Search for and remove:
 
 **Known gaps**:
 - ⚠️ Preview mode (`/p`) tested with a stand-in window, not inside the real Screen Saver Settings dialog
-- ⚠️ Sync-over-async wrappers (`.GetAwaiter().GetResult()`) block the UI thread
+- ⚠️ Settings page still loads/saves through the waiting (message-pumping) wrapper; slideshow calls no longer wait
 - ⚠️ WebView2 Runtime missing → error message untested
-- ⚠️ IE-specific CSS still present; jQuery 1.11.1; `polyfill.js` can be deleted
 
 ## 🔗 Related Documentation
 

@@ -31,10 +31,6 @@ namespace RPS {
         public const string CloseOtherVersions = "<div class='small'>(" + AppSettings.Abbr + " is read only - close all instances of " + AppSettings.Abbr + " including settings windows and restart " + AppSettings.Abbr + ")</div>";
         public const string PressSForSetup = "<p>Press 'S' key to enter setup</p>";
 
-        public const string regkeyGPURendering = "SOFTWARE\\Microsoft\\Internet Explorer\\MAIN\\FeatureControl\\FEATURE_GPU_RENDERING";
-        public const string regkeyExecutable = AppSettings.Abbr + "4.exe";
-        public const string regkeyLauncher = AppSettings.Name + ".scr";
-        
         public enum Orientation {
             Horizontal = 1,
             Mirror_Horizontal = 2,
@@ -47,8 +43,6 @@ namespace RPS {
         }
 
         public const string rawFileConvertedExt = ".jpg";
-        //        public readonly string[] imageExtensions = { ".gif", ".png", ".jpeg", ".jpg", ".pcx", ".bmp" };
-  //      public readonly string[] movieExtensions = { ".avi", ".wmv", "mp4" };
 
         public static DBTableDefinition FileNodesDefinition = new DBTableDefinition(
             "FileNodes",

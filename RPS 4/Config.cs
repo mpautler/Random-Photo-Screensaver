@@ -446,11 +446,6 @@ namespace RPS {
                 if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
 
-                object regvalue = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\" + Constants.regkeyGPURendering, Constants.regkeyExecutable, 0);
-                bool gpuRendering = (regvalue != null && (int)regvalue == 1);
-                if (this.persistant.ContainsKey("gpuRendering")) this.persistant["gpuRendering"] = gpuRendering;
-                else this.persistant.Add("gpuRendering", gpuRendering);
-
                 // Only call browser methods if browser is initialized (Config mode)
                 if (this.browser != null && this.browser.IsInitialized) {
                     Debug.WriteLine($"[Config] Calling initMonitors script...");
@@ -597,21 +592,6 @@ namespace RPS {
             Wallpaper wallpaper = new Wallpaper(this.screensaver);
             wallpaper.resetDefaultWallpaper();
             return true;
-        }
-
-        public bool jsSetGPURendering() {
-            if (this.getPersistantBool("gpuRendering")) {
-                Registry.SetValue("HKEY_CURRENT_USER\\" + Constants.regkeyGPURendering, Constants.regkeyExecutable, 1, RegistryValueKind.DWord);
-                Registry.SetValue("HKEY_CURRENT_USER\\" + Constants.regkeyGPURendering, Constants.regkeyLauncher, 1, RegistryValueKind.DWord);
-            } else {
-                RegistryKey regKey = Registry.CurrentUser.OpenSubKey(Constants.regkeyGPURendering, true);
-                if (regKey != null) {
-                    regKey.DeleteValue(Constants.regkeyExecutable, false);
-                    regKey.DeleteValue(Constants.regkeyLauncher, false);
-
-                }
-            }
-            return false;
         }
 
         /****

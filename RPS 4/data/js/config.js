@@ -32,7 +32,6 @@ var NaturalText = {
 	"currentFilter": "~currentFilter~"
 }
 
-// Removed IE-specific fix
 NaturalText[null] = "...";
 
 var Filters = function() {
@@ -675,14 +674,6 @@ function applyFilter() {
 	}
 }
 
-function saveFilter() {
-	if (typeof(window.external.jsSaveFilter) !== "undefined") {
-		return window.external.jsSaveFilter($("#filter").val());
-	} else {
-		return alert("Can't save filter in preview browser mode");
-	}
-}
-
 function clearFilter() {
 //	$("#useFilter").attr("checked", false);
 	if (typeof(window.external.jsClearFilter) !== "undefined") {
@@ -755,11 +746,6 @@ jQuery.fn.highlightSlow = function () {
 }
 
 $(function(){
-	if ($('html').is('.lowIE')) {
-		alert('Please update to Internet Explorer 8 or newer');
-			oldIE = true;
-	}
-
 	// Rerun on refresh
 	persistantConfigLoaded();
 
@@ -953,13 +939,6 @@ $(function(){
 			clearFilter();
 		} else {
 			applyFilter();
-		}
-	});
-
-	$("#gpuRendering").click(function() {
-		if (typeof(window.external.jsSetGPURendering) !== "undefined") {
-			settingChanged($("#gpuRendering")[0]);
-			window.external.jsSetGPURendering();
 		}
 	});
 

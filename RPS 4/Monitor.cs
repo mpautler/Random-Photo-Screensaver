@@ -606,7 +606,7 @@ namespace RPS {
                 Rectangle oldR;
                 Rectangle coverR;
                 if (rotate == 90 || rotate == 270) {
-                    // Internet Explorer fits image into boundaries before rotating
+                    // The page fits the image into the boundaries before the CSS rotate transform is applied
                     // Swap width, height values
                     // Determine size ratio between un-rotated and rotated image
                     this.imageSettings["resizeRatioCover"] = null;
@@ -635,7 +635,7 @@ namespace RPS {
                 } else {
                 }
                 if (this.screensaver.config.getPersistantBool("stretchSmallImages") && width < this.Bounds.Width && height < this.Bounds.Height) {
-                    // Check if IE will resize the image before rotation
+                    // Check if the page will resize the image before rotation
                     float ratio = 1;
                     if ((rotate == 90 || rotate == 270) && (height < this.Bounds.Width || width < this.Bounds.Height)) {
                         newR = Constants.FitIntoBounds(new Rectangle(this.Bounds.Location, new Size(height, width)), this.Bounds, false, false);
@@ -704,11 +704,8 @@ namespace RPS {
                 if (Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")).IndexOf(Path.GetExtension(Convert.ToString(this.currentImage["path"]).ToLower())) > -1) {
                     this.imageSettings["mediatype"] = "video";
                 }
-                switch(Path.GetExtension(Convert.ToString(this.currentImage["path"]).ToLower())) {
-                    case ".wmv": case ".avi":
-                        this.imageSettings["mediatype"] = "object";
-                    break;
-                }
+                // IE played .wmv/.avi through the Windows Media Player ActiveX control ("object"); WebView2 plays
+                // what Chromium can decode and the page reports anything else through jsMediaFailed.
                 switch (Convert.ToString(this.imageSettings["mediatype"])) {
                     case "image":
                         this.imageSettings["stretchSmallImages"] = this.screensaver.config.getPersistantBool("stretchSmallImages");
@@ -797,7 +794,6 @@ namespace RPS {
                             }
                         }
                     break;
-                    case "object": 
                     case "video":
                         this.imageSettings["stretchSmallVideos"] = this.screensaver.config.getPersistantBool("stretchSmallVideos");
                         this.imageSettings["showcontrols"] = this.screensaver.config.getPersistantBool("showControls");
@@ -1194,6 +1190,36 @@ namespace RPS {
             }
         }
 
+        /// <summary>Unsupported media skipped in a row; reset by a normal slide change so a library of only
+        /// unsupported files can't make the monitor skip endlessly.</summary>
+        private int skippedMedia = 0;
+        internal const int MaxSkippedMedia = 10;
+
+        /// <summary>
+        /// Called by monitor.js when the browser can't decode the shown media (e.g. .avi/.wmv/.mpg videos, which IE
+        /// played through the Windows Media Player ActiveX control, or JPEG XR images): skip to the next item
+        /// instead of leaving a blank slide up for the whole interval.
+        /// </summary>
+        public void jsMediaFailed(string source) {
+            if (this.IsDisposed || this.currentImage == null) return;
+            string path = Convert.ToString(this.currentImage["path"]);
+            // Ignore late errors for media that is no longer the current item
+            if (!string.Equals(PhotoServer.PathFromUrl(source), path, StringComparison.OrdinalIgnoreCase)) return;
+            if (++this.skippedMedia > MaxSkippedMedia) {
+                this.showInfoOnMonitor("Can't display '" + Path.GetFileName(path) + "' (format not supported)");
+                return;
+            }
+            this.showInfoOnMonitor("Skipped '" + Path.GetFileName(path) + "' (format not supported)");
+            bool timerRunning = this.timer.Enabled;
+            this.timer.Stop();
+            this.nextImage(1, false);
+            this.showImage(true);
+            if (timerRunning) {
+                this.setTimerInterval();
+                this.timer.Start();
+            }
+        }
+
         public void setTimerInterval() {
             if (this.id == 0 || !this.screensaver.config.syncMonitors()) {
                 int timeout;
@@ -1234,6 +1260,7 @@ namespace RPS {
 
         public void timer_Tick(object sender, EventArgs e) {
             Debug.WriteLine($"[Monitor {this.id}] timer_Tick START");
+            this.skippedMedia = 0;
             bool panoramaShownPreviously = this.isMonitor0PanoramaImage(true);
             this.nextImage(1, panoramaShownPreviously);
             Debug.WriteLine($"[Monitor {this.id}] nextImage called, currentImage: {(this.currentImage != null ? "not null" : "null")}");

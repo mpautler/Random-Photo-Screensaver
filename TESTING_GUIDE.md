@@ -97,10 +97,10 @@ if (Test-Path $webview2Path) {
 - [ ] Save settings (tests data persistence)
 - [ ] Check if settings load on restart
 
-### Known Limitations (Phase 3 not complete)
-- ⚠️ Monitor/Preview mode not yet migrated (still uses WebBrowser)
-- ⚠️ Screensaver mode may have issues (Monitor.cs not migrated)
-- ✅ Config mode should work fully
+### Known Limitations
+- All modes (`/c`, `/s`, `/p`, `/w`) use WebView2; nothing uses the IE `WebBrowser` control any more.
+- Videos play only in formats Chromium can decode (e.g. H.264 `.mp4`/`.mov`, `.webm`, `.ogv`). Others (`.avi`,
+  `.wmv`, `.mpg`, HEVC) and JPEG XR (`.wmp`) images are skipped with a "format not supported" message.
 
 ## Troubleshooting
 

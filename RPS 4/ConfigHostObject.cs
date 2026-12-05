@@ -101,11 +101,6 @@ namespace RPS
             _config.BeginInvoke(new Action(() => _config.jsClearFilter(jsDummy)));
         }
 
-        public bool jsSetGPURendering()
-        {
-            return _config.jsSetGPURendering();
-        }
-
         public string getInitialFoldersJSON(bool dumdum)
         {
             return _config.getInitialFoldersJSON(dumdum);
