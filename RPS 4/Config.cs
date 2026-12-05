@@ -445,6 +445,7 @@ namespace RPS {
 
                 if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
                 MediaFormats.UpgradeExtensionSettings(this.persistant);
+                SlideHistory.UpgradeHistorySettings(this.persistant);
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
 
                 // Only call browser methods if browser is initialized (Config mode)

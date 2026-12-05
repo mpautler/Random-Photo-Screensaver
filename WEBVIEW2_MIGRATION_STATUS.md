@@ -246,6 +246,18 @@ NAS drive.
   - Removed the IE8 notes/classes, the "update to Internet Explorer 8" alert, `progid:` CSS filters, the unused
     `polyfill.js`, and an uncalled `saveFilter()` that referred to a host method that never existed (the Save
     filter button saves through the page and the normal settings save).
+- **Random order and history (2026-12-05):** `RandomOrder.cs`.
+  - Filtered list (`Filter` temp table) keeps the index columns and width/height/area, not the metadata text, and is
+    indexed (id and sort columns). 130k files: per slide ~1 ms (was ~1.2 s: 723 ms random pick + 467 ms row lookup);
+    rebuilding 1.4 s (was 2.6 s). Random picks by position with a cached count (~1 ms; `ORDER BY RANDOM()` was 16 ms).
+  - Random picks avoid photos in the recent history of any monitor, including remembered history (window: all
+    remembered showings, at most half the photos). "Show every photo once before repeating" (`randomEveryPhotoOnce`)
+    deals a shuffled deck; shown ids are kept in `store.sqlite` table `Shown`, so a round continues after a restart.
+  - Previous/Next skip history entries no longer in the index/filter (they showed the first photo before); the
+    remembered history is the newest entries, not those up to the current position. "Remember last" default 10 -> 1,000
+    (saved settings still at 10 are raised).
+  - Verified in `/s` on 20 test photos: all 20 once across a restart then "All 20 ... starting over"; with the option
+    off, 11 slides without a repeat; Previous steps back correctly.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 

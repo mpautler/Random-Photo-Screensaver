@@ -558,6 +558,25 @@ namespace RPS {
             return fileDatabase.getRandomImage(offset);
         }
 
+        /// <summary>
+        /// The next slide in random order: avoids recently shown photos, and with "Show every photo once before
+        /// repeating" deals every photo once per round.
+        /// </summary>
+        public DataRow getNextRandomImage() {
+            bool everyPhotoOnce = this.config.hasPersistantKey("randomEveryPhotoOnce") && this.config.getPersistantBool("randomEveryPhotoOnce");
+            long? id = this.fileDatabase.nextRandomId(everyPhotoOnce, this.screensaver.recentlyShown, out bool newRound);
+            if (id == null) return null;
+            if (newRound) {
+                this.screensaver.showInfoOnMonitors(String.Format("All {0:##,#} photos and videos shown, starting over", this.fileDatabase.nrImagesFilter()));
+            }
+            return this.fileDatabase.getImageById(id.Value, 0);
+        }
+
+        /// <summary>Whether the photo is still in the index (and in the filter, if one is on).</summary>
+        public bool imageExists(long id) {
+            return this.fileDatabase.imageExists(id);
+        }
+
         public string getMetadataById(long id) {
             return this.fileDatabase.getMetadataById(id);
         }

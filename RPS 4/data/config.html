@@ -183,10 +183,11 @@
 					<div class="set advanced">
 						<div class="set">
 							<h3>History</h3>
-							<label for="rememberLast">Remember <input type="number" id="rememberLast" value="10"/> last images for next session</label><br/>
-							<label for="maxHistory" class="tooltip" data-title="Unlimited max history size will eventually result in out of memory error.">Maximum random history size (?)</label><br/>
+							<label for="randomEveryPhotoOnce" class="tooltip" data-title="Random order shows each photo and video once, in a new random order every round. Progress is kept when the screensaver closes. With a filter on, a round covers the filtered photos."><input type="checkbox" id="randomEveryPhotoOnce"/> Show every photo once before repeating (?)</label><br/>
+							<label for="rememberLast" class="tooltip" data-title="Previous works across sessions for these images, and random order avoids showing them again soon. 10,000 adds about 70 KB per monitor to the settings.">Remember <input type="number" id="rememberLast" value="1000"/> last images for next session (?)</label><br/>
+							<label for="maxHistory" class="tooltip" data-title="Images per monitor that Previous can go back to; random order also avoids repeating them (at most half the library). 100,000 uses under 1 MB per monitor. 0 is unlimited.">Maximum random history size (?)</label><br/>
 							<input type="number" id="maxHistory" value="10000"/><br/>
-							<div class="keywords">previous old</div>
+							<div class="keywords">previous old repeat repeats shuffle once random history</div>
 						</div>
 						<div class="set">
 							<h3>Debug</h3>

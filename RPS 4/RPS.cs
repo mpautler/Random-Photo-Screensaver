@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -45,6 +45,8 @@ namespace RPS {
         public Rectangle Desktop;
         public float desktopRatio;
         public FileNodes fileNodes;
+        /// <summary>Photos shown recently on any monitor, including history remembered from earlier sessions.</summary>
+        public RecentlyShown recentlyShown = new RecentlyShown(10000);
         public bool readOnly;
 
         public Version version;
@@ -238,17 +240,28 @@ namespace RPS {
         }
 
         private void MonitorsAndConfigReady() {
+            this.recentlyShown.Capacity = RecentCapacity(this.config.hasPersistantKey("maxHistory") ? Convert.ToString(this.config.getPersistant("maxHistory")) : null, this.monitors.Length);
             if (this.action != Actions.Preview) {
                 for (int i = 0; i < this.monitors.Length; i++) {
                     if (this.config.hasPersistantKey("historyM" + Convert.ToString(i)) && this.config.hasPersistantKey("historyOffsetM" + Convert.ToString(i))) {
                         try {
-                            this.monitors[i].setHistory(JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + Convert.ToString(i))), Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + Convert.ToString(i))));
+                            List<long> history = JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + Convert.ToString(i))) ?? new List<long>();
+                            this.monitors[i].setHistory(history, Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + Convert.ToString(i))));
+                            // Remembered history keeps those photos from coming up again soon in this session
+                            this.recentlyShown.AddRange(history);
                         } catch (Newtonsoft.Json.JsonSerializationException) {
                             // Ignore old format
                         }
                     }
                 }
             }
+        }
+
+        /// <summary>Showings remembered to avoid repeats: the history size of every monitor ("0" is unlimited: 1,000,000).</summary>
+        internal static int RecentCapacity(string maxHistory, int nrMonitors) {
+            if (!int.TryParse(maxHistory, out int max) || max < 0) max = 10000;
+            if (max == 0) max = 1000000;
+            return (int)Math.Min(1000000L, (long)max * Math.Max(1, nrMonitors));
         }
 
         /***

@@ -96,6 +96,8 @@ History
         - Preview in Screen Saver Settings exits quietly when you click to another screensaver while it starts
         - ExifTool processes are stopped when RPS exits, even if RPS is ended forcibly
         - Files that can't be shown are skipped with a message, at most 10 in a row, instead of leaving a blank slide
+        - Large libraries: with a filter on, each slide took about 1.2 s for 130,000 files (the filtered list copied every photo's metadata text and had no index); it now takes about 1 ms. Random picks no longer scan the whole library
+        - Previous/Next skip photos that were deleted or re-indexed instead of showing the library's first photo, and the remembered history keeps the newest entries
         - Bugs in the original also fixed: wallpaper mode (`/w`) crashed with an empty photo index, and update messages never offered "Click to install now"
     - **Modernization and upgraded components**
         - .NET Framework 4.7.2 to .NET 10 (LTS), SDK-style project; obsolete Code Access Security, ClickOnce and WPF removed; builds without warnings (was 80)
@@ -109,6 +111,8 @@ History
     - **New features for users**
         - Photos and videos from network shares, mapped drives and USB drives
         - New formats: `.webp` and `.avif` photos and `.webm` videos; the settings page lists supported formats and warns about extensions that can't be shown
+        - Fewer repeats in random order: photos still in the history, including history remembered from earlier sessions, are not picked again soon
+        - "Show every photo once before repeating" (Slideshow > History): every photo and video once per round, in a new random order each round; progress is kept when the screensaver closes
         - New transitions Explode and Grow, and a Motion setting (slow-down, overshoot, elastic, bounce) for every transition
         - One installer: no separate .NET install, upgrades 4.x in place and keeps settings and photo index
         - The update check works from the slideshow too (U key), and "install now" runs the new MSI installer
