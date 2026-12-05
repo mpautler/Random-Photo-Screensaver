@@ -298,6 +298,26 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
             return fallback;
         }
 
+        public const string CustomMonitorCssFile = "custom.monitor.css";
+
+        /// <summary>
+        /// The user's own monitor stylesheet (css\custom.monitor.css), or null if there is none. The original version
+        /// loaded it from its data folder, which its installer put in C:\ProgramData; the user folder and the install
+        /// folder are checked as well. (_custom.monitor.css is only the sample to copy from and is not loaded.)
+        /// </summary>
+        public static string findCustomMonitorCss() {
+            string[] dataFolders = {
+                Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder),
+                Path.Combine(Constants.getProgramDataFolder(), Constants.DataFolder),
+                Path.Combine(Application.StartupPath, Constants.DataFolder),
+            };
+            foreach (string folder in dataFolders) {
+                string path = Path.Combine(folder, "css", CustomMonitorCssFile);
+                if (File.Exists(path)) return path;
+            }
+            return null;
+        }
+
         public static string getNiceVersion() {
             Version version = new Version(Application.ProductVersion);
             if (version.Revision == 0) {

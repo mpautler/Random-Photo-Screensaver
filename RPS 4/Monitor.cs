@@ -171,6 +171,14 @@ namespace RPS {
                 // Photos and videos are served by PhotoServer (WebView2 blocks file:// URLs)
                 PhotoServer.Register(this.webView.CoreWebView2);
 
+                // The user's custom.monitor.css, after monitor.css so it overrides it
+                string customCss = Constants.findCustomMonitorCss();
+                if (customCss != null) {
+                    this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "rps-custom.local", Path.GetDirectoryName(customCss), Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                    await browser.AddScriptOnDocumentCreatedAsync(CustomCssScript("https://rps-custom.local/" + Uri.EscapeDataString(Constants.CustomMonitorCssFile)));
+                }
+
                 // Recreate IE's window.external before monitor.js runs
                 await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("monitor", typeof(MonitorHostObject)));
 
@@ -284,6 +292,12 @@ namespace RPS {
     window.addEventListener('mouseup', function(e) { post({ type: 'mouseup', button: e.button }); }, true);
 })();
 ";
+
+        /// <summary>Adds a stylesheet at the end of the page head (after the page's own stylesheets).</summary>
+        internal static string CustomCssScript(string href) {
+            return "document.addEventListener('DOMContentLoaded', function() { var l = document.createElement('link'); " +
+                "l.rel = 'stylesheet'; l.href = " + JsonConvert.SerializeObject(href) + "; document.head.appendChild(l); });";
+        }
 
         private void WebView_WebMessageReceived(object sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e) {
             string json = e.WebMessageAsJson;
