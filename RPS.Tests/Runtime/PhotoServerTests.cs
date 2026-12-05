@@ -22,7 +22,7 @@ namespace RPS.Tests.Runtime {
         [InlineData("https://rps-file.local/other?path=C%3A%5Cx.jpg")]
         [InlineData("https://rps-file.local/media?path=relative%5Cx.jpg")]
         [InlineData(null)]
-        public void Other_urls_are_not_served(string url) {
+        public void Other_urls_are_not_served(string? url) {
             Assert.Null(PhotoServer.PathFromUrl(url));
         }
 
@@ -36,7 +36,7 @@ namespace RPS.Tests.Runtime {
         [InlineData("bytes=0-1,5-6", 100, false, 0, 99)]
         [InlineData("items=0-9", 100, false, 0, 99)]
         [InlineData(null, 100, false, 0, 99)]
-        public void Ranges(string header, long length, bool partial, long start, long end) {
+        public void Ranges(string? header, long length, bool partial, long start, long end) {
             Assert.Equal(partial, PhotoServer.TryParseRange(header, length, out long s, out long e));
             Assert.Equal(start, s);
             Assert.Equal(end, e);

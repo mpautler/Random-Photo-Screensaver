@@ -64,9 +64,11 @@ Also fixed: "Search settings" threw an error, because it called `String.prototyp
 IE polyfill that is no longer loaded.
 
 Still bundled from 2014: `jquery.highlight-4.js` (loaded but unused) and `jquery.waitforimages.min.js` (works).
-### 4. Test packages
-`xunit` 2.9.3 is deprecated in favour of `xunit.v3`. Upgrade together: `xunit.v3`, `xunit.runner.visualstudio` 3.x,
-`Microsoft.NET.Test.Sdk` 18.x, `coverlet.collector`.
+### 4. Test packages (done)
+`xunit` 2.9.3 → `xunit.v3` 4.0.4, with `xunit.runner.visualstudio` 4.0.2, `Microsoft.NET.Test.Sdk` 18.12.0 and
+`coverlet.collector` 10.1.1. xunit v3 runs on Microsoft.Testing.Platform: `global.json` opts `dotnet test` into it
+(required by the .NET 10 SDK), so tests run with `dotnet test --project RPS.Tests\RPS.Tests.csproj`. The upgrade showed the app read its version from `Application.ProductVersion` (the running executable's, e.g. a test host's);
+`Constants.AppVersion` now reads RPS4's own file version.
 
 ### 5. SQLite access: System.Data.SQLite → Microsoft.Data.Sqlite 10.0.15 (done)
 Replaced `System.Data.SQLite.Core` 1.0.119, `Stub.System.Data.SQLite.Core.NetStandard` and the custom target that

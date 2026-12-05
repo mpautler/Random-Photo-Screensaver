@@ -14,12 +14,12 @@ namespace RPS.Tests.Runtime {
         const string Repo = "mpautler/Random-Photo-Screensaver";
         const string Hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-        static string Release(string tag, bool prerelease = false, bool draft = false, string assets = null) {
+        static string Release(string tag, bool prerelease = false, bool draft = false, string? assets = null) {
             return "{\"tag_name\":\"" + tag + "\",\"draft\":" + (draft ? "true" : "false") + ",\"prerelease\":" + (prerelease ? "true" : "false")
                 + ",\"html_url\":\"https://github.com/" + Repo + "/releases/tag/" + tag + "\",\"assets\":[" + (assets ?? "") + "]}";
         }
 
-        static string Asset(string tag, string name, string digest = null, string url = null) {
+        static string Asset(string tag, string name, string? digest = null, string? url = null) {
             url = url ?? "https://github.com/" + Repo + "/releases/download/" + tag + "/" + name;
             return "{\"name\":\"" + name + "\",\"size\":1234,\"browser_download_url\":\"" + url + "\""
                 + (digest != null ? ",\"digest\":\"" + digest + "\"" : ",\"digest\":null") + "}";
@@ -39,7 +39,7 @@ namespace RPS.Tests.Runtime {
         [InlineData(null)]
         [InlineData("")]
         [InlineData("latest")]
-        public void ParseVersion_NullWithoutVersion(string tag) {
+        public void ParseVersion_NullWithoutVersion(string? tag) {
             Assert.Null(UpdateChecker.ParseVersion(tag));
         }
 
@@ -133,8 +133,8 @@ namespace RPS.Tests.Runtime {
         [InlineData("5.0.0.0", "5.1.0", "5.1.0", false, false)] // ignored version
         [InlineData("5.0.0.0", "5.2.0", "5.1.0", false, true)]
         [InlineData("5.1.0.0", "5.0.0", null, false, false)]
-        public void IsNewer_FollowsLegacyRules(string current, string update, string ignored, bool includeRevisions, bool expected) {
-            Version ignoredVersion = ignored == null ? null : UpdateChecker.ParseVersion(ignored);
+        public void IsNewer_FollowsLegacyRules(string current, string update, string? ignored, bool includeRevisions, bool expected) {
+            Version? ignoredVersion = ignored == null ? null : UpdateChecker.ParseVersion(ignored);
             Assert.Equal(expected, UpdateChecker.IsNewer(new Version(current), UpdateChecker.ParseVersion(update), ignoredVersion, includeRevisions));
         }
 
@@ -156,20 +156,20 @@ namespace RPS.Tests.Runtime {
                         await ctx.Response.OutputStream.WriteAsync(content, 0, content.Length);
                         ctx.Response.Close();
                     }
-                });
+                }, TestContext.Current.CancellationToken);
                 string dir = Path.Combine(Path.GetTempPath(), "rps-download-" + Guid.NewGuid().ToString("N"));
                 try {
                     string dest = Path.Combine(dir, "RPS4-setup.exe");
                     var release = new UpdateRelease { Version = new Version(5, 1, 0, 0), AssetName = "RPS4-setup.exe", AssetUrl = prefix + "RPS4-setup.exe",
                         Sha256 = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant() };
                     int lastProgress = -1;
-                    await UpdateChecker.DownloadAsync(release, dest, new SyncProgress(p => lastProgress = p));
+                    await UpdateChecker.DownloadAsync(release, dest, new SyncProgress(p => lastProgress = p), TestContext.Current.CancellationToken);
                     Assert.True(UpdateChecker.VerifySha256(dest, release.Sha256));
                     Assert.Equal(100, lastProgress);
                     File.Delete(dest);
 
                     release.Sha256 = Hash; // wrong checksum
-                    await Assert.ThrowsAsync<InvalidDataException>(() => UpdateChecker.DownloadAsync(release, dest, null));
+                    await Assert.ThrowsAsync<InvalidDataException>(() => UpdateChecker.DownloadAsync(release, dest, null, TestContext.Current.CancellationToken));
                     Assert.False(File.Exists(dest));
                     Assert.False(File.Exists(dest + ".download"));
                 } finally {

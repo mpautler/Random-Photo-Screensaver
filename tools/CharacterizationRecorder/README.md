@@ -31,7 +31,7 @@ dotnet build tools\CharacterizationRecorder
 .\tools\CharacterizationRecorder\bin\Debug\net472\CharacterizationRecorder.exe RPS.Tests\Characterization\baseline.json
 
 # 3. Verify the current code
-dotnet test RPS.Tests
+dotnet test --project RPS.Tests\RPS.Tests.csproj
 ```
 
 Use `-p:OriginalBin=<folder>` on step 2 if the original build lives elsewhere.

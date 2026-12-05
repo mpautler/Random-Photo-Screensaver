@@ -62,7 +62,7 @@ namespace RPS {
                 this.debugLog = new List<string>();
             #endif
 
-            this.version = new Version(Application.ProductVersion);
+            this.version = Constants.AppVersion;
             this.readOnly = readOnly;
             this.action = action;
             this.hwnds = hwnds;

@@ -34,7 +34,7 @@ namespace RPS.Tests.Runtime {
 
             DataRow row = Query("SELECT * FROM FileNodes").Rows[0];
 
-            Assert.Equal(typeof(long), row.Table.Columns["id"].DataType);
+            Assert.Equal(typeof(long), row.Table.Columns["id"]!.DataType);
             Assert.Equal(new DateTime(2021, 12, 24, 21, 48, 48, DateTimeKind.Unspecified).AddTicks(9481223), (DateTime)row["created"]);
             Assert.Equal(123456L, (long)row["size"]);
             Assert.Equal(1.5, (double)row["ratio"]);

@@ -317,12 +317,24 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
             return null;
         }
 
+        /// <summary>
+        /// This version of RPS: RPS4's file version (AssemblyFileVersion). Read from the assembly itself, not
+        /// Application.ProductVersion, which belongs to whichever executable is running (e.g. a test host).
+        /// </summary>
+        public static readonly Version AppVersion = ReadAppVersion();
+
+        private static Version ReadAppVersion() {
+            var attribute = (System.Reflection.AssemblyFileVersionAttribute)Attribute.GetCustomAttribute(
+                typeof(Constants).Assembly, typeof(System.Reflection.AssemblyFileVersionAttribute));
+            return attribute != null && Version.TryParse(attribute.Version, out Version version) ? version : new Version(0, 0, 0, 0);
+        }
+
         public static string getNiceVersion() {
-            Version version = new Version(Application.ProductVersion);
+            Version version = AppVersion;
             if (version.Revision == 0) {
                 if (version.Build == 0) return new Version(version.Major, version.Minor).ToString();
                 else return new Version(version.Major, version.Minor, version.Build).ToString();
-            } else return Application.ProductVersion;
+            } else return version.ToString();
         }
 
 /*         	
