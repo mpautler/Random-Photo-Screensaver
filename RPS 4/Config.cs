@@ -451,6 +451,21 @@ namespace RPS {
             }
         }
 
+        static string pageDefaultsJson;
+
+        /// <summary>Adds config.html's default for every setting never saved (see <see cref="PageDefaults"/>).</summary>
+        internal static void addPageDefaults(IDictionary<string, object> settings) {
+            try {
+                if (pageDefaultsJson == null) {
+                    string html = File.ReadAllText(Constants.getDataFolder(Constants.ConfigHtmlFile), System.Text.Encoding.Latin1); // the page is Windows-1252; ids and defaults are ASCII
+                    pageDefaultsJson = JsonConvert.SerializeObject(PageDefaults.FromHtml(html));
+                }
+                mergePageDefaults(settings, pageDefaultsJson);
+            } catch (Exception ex) {
+                Debug.WriteLine($"[Config] addPageDefaults: {ex.Message}");
+            }
+        }
+
         public void loadPersistantConfig() {
             if (this.screensaver.monitors != null) this.loadPersistantConfig(this.screensaver.monitors.Length);
             else this.loadPersistantConfig(Screen.AllScreens.Length);
@@ -478,6 +493,7 @@ namespace RPS {
                 MediaFormats.UpgradeExtensionSettings(this.persistant);
                 SlideHistory.UpgradeHistorySettings(this.persistant);
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
+                addPageDefaults(this.persistant);
 
                 // Only call browser methods if browser is initialized (Config mode)
                 if (this.browser != null && this.browser.IsInitialized) {

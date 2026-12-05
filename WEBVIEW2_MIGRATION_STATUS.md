@@ -293,6 +293,12 @@ NAS drive.
   (`MaxRangeBytes`); the player asks for the rest. Verified: 2.5 GB video, RPS stays at 23 MB; a 70 MB 12 s video
   plays to the end (about 17 pieces) and loops. crash.log entries now name the file each monitor was showing.
   The `NullReferenceException` entries in `onPageLoaded` (12/4, 6:24-6:46 PM) predate the early-preview-close fix.
+- **Settings never saved, outside `/c` (2026-12-05):** `PageDefaults.cs`. The legacy app loaded config.html hidden in
+  every mode, so a setting never saved got its page default in `/s` too. Without the page, reading such a setting threw
+  `KeyNotFoundException` (caught and logged), so the action silently did nothing; reported: Delete did nothing on a
+  PC whose settings had no `deleteKey`. `loadPersistantConfig` now adds config.html's defaults (read from the file,
+  same rules as `ApplySettingsToPageScript`) in every mode. Checked against the defaults the browser computes from the
+  same page: all 94 match (two radio groups mark several options checked; the last wins, as in the browser).
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 
