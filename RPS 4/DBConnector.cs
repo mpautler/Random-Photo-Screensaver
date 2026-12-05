@@ -157,7 +157,6 @@ namespace RPS {
         private string filename;
         private DBTableDefinition tableDefinition;
         public SqliteConnection connection;
-        private SqliteCommand command;
         private bool keepInMemory;
 
 

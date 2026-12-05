@@ -27,7 +27,6 @@ namespace RPS {
 
         // WebView2 wrapper for browser operations
         internal WebView2SyncWrapper browser;
-        private bool _isWebViewInitialized = false;
         private bool _isInitializing = false; // Guard against double Load event
 
         public string info = "";
@@ -193,7 +192,6 @@ namespace RPS {
                 this.webView.NavigationCompleted += WebView_NavigationCompleted;
                 Debug.WriteLine($"[Monitor {this.id}] NavigationCompleted handler attached");
 
-                _isWebViewInitialized = true;
 
                 Debug.WriteLine($"[Monitor {this.id}] About to navigate...");
 
@@ -517,7 +515,7 @@ namespace RPS {
                     // Try reading orientation from file to ensure it's up to date
                     try {
                         orientation = Convert.ToByte(this.screensaver.fileNodes.exifToolCommand(Convert.ToString(this.currentImage["path"]) + "\n-Orientation#").Replace("Orientation\t", ""));
-                    } catch (Exception e) {
+                    } catch (Exception) {
                         orientation = 1;
                         if (this.quickMetadata.metadata.ContainsKey("orientation#")) {
                             orientation = Convert.ToByte(this.quickMetadata.metadata["orientation#"]);
@@ -691,7 +689,7 @@ namespace RPS {
                     if (rawMetadata == null) {
                         try {
                             rawMetadata = this.screensaver.fileNodes.exifToolGetMetadata(Convert.ToString(this.currentImage["path"]) + Constants.ExifToolMetadataOptions, Convert.ToInt32(this.currentImage["id"]));
-                        } catch (System.IO.FileNotFoundException fnfe) {
+                        } catch (System.IO.FileNotFoundException) {
                             this.imageSettings["metadata"] = "ExifTool not found: '" + this.screensaver.config.getPersistant("exifTool") + "'";
                         } catch (Exception e) {
                             this.imageSettings["metadata"] = e.Message;
@@ -881,7 +879,7 @@ namespace RPS {
                                     "scale from: " + this.imageSettings["panzoom.scale.from"] + "<br/>" +
                                     "scale to: " + this.imageSettings["panzoom.scale.to"] + "<br/>" +
                                     this.imageSettings["metadata"];*/
-                            } catch (Exception ex) {
+                            } catch (Exception) {
                                 this.imageSettings["effect"] = null;
                             }
                         }
@@ -1201,7 +1199,7 @@ namespace RPS {
                 int timeout;
                 try {
                     timeout = Convert.ToInt32(this.screensaver.config.getPersistant("timeout")) * 1000;
-                } catch (Exception e) {
+                } catch (Exception) {
                     timeout = 10;
                 }
                 if (timeout < 1) timeout = 1000;
@@ -1211,12 +1209,12 @@ namespace RPS {
                     rnd.Next();
                     try {
                         min = Math.Min(timeout, Convert.ToInt32(this.screensaver.config.getPersistant("timeoutMax")) * 1000);
-                    } catch (Exception e) {
+                    } catch (Exception) {
                         min = 10;
                     }
                     try {
                         max = Math.Max(timeout, Convert.ToInt32(this.screensaver.config.getPersistant("timeoutMax")) * 1000);
-                    } catch (Exception e) {
+                    } catch (Exception) {
                         max = 20;
                     }
                     if (min < 1000) min = 1000;

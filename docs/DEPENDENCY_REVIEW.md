@@ -88,16 +88,17 @@ Verified: the characterization tests (settings written by the original app read 
 metadata database) and saving settings on exit; the settings page against the baseline.
 
 ### 6. Project file and build
-- Packaging is decided (MSI, see `installer/README.md`), so the leftover ClickOnce/bootstrapper settings
-  (`BootstrapperPackage` for the **x64** .NET runtime although the app is x86, Windows Installer 4.5, `PublishUrl`,
-  `Install*`, `Update*`), `CodeAnalysisRuleSet` and the T4 templates (`AssemblyInfo.tt`, `AppSettings.tt`) can go.
-- Add `global.json`: this machine builds `net10.0` with SDK 11.0.100 (no .NET 10 SDK installed). It works, but pinning
-  the SDK makes builds reproducible.
-- No CI: a GitHub Actions workflow on `windows-latest` could build and run the tests (the runtime tests need the
-  WebView2 Runtime, which those images include).
-
+- Done: the ClickOnce/bootstrapper settings, `CodeAnalysisRuleSet`, the empty `Settings.settings`, the T4 templates
+  (`AppSettings.tt`, `AssemblyInfo.tt`; `AppSettings.cs` and `AssemblyInfo.cs` are now plain source) and
+  `App.config` (Entity Framework and System.Data.SQLite provider settings) are removed.
+- Done: **high DPI.** The original set `DpiAwareness=PerMonitorV2` in `App.config`, which .NET does not read, so the
+  app ran DPI-unaware and Windows stretched the slideshow (and generated wallpapers) on scaled displays. `Main` now
+  calls `Application.SetHighDpiMode(PerMonitorV2)`.
+- Add `global.json` to pin the SDK (this machine builds `net10.0` with SDK 11.0.100), and a GitHub Actions
+  workflow on `windows-latest` to build and run the tests (the runtime tests need the WebView2 Runtime, which those
+  images include). Planned with the release work.
 ### 7. Code
-- 54 unused-variable (CS0168) and 26 unreachable-code (CS0162) warnings.
+- Done: the build has no compiler warnings (unused catch variables, unreachable `break`/`return` after `return`/`throw`, unused fields).
 - `Newtonsoft.Json` works fine; moving to `System.Text.Json` is optional.
 - Synchronous WebView2 calls (`WebView2SyncWrapper`) wait for the page while processing other UI messages. The
   slideshow no longer uses them: monitor pages are updated with `PostScript`, which sends the call without waiting

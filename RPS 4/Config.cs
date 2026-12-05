@@ -221,7 +221,7 @@ namespace RPS {
         public string jsGetFilters() {
             try {
                 return this.getPersistantString("filters");
-            } catch(System.Collections.Generic.KeyNotFoundException e) {
+            } catch (System.Collections.Generic.KeyNotFoundException) {
                 return null;
             }
         }
@@ -912,10 +912,8 @@ namespace RPS {
             switch (Convert.ToString(this.persistant[key])) {
                 case "True": case "true": case "1": 
                     return true; 
-                break;
                 case "False": case "false": case "0": 
                     return false;
-                break;
             }
             throw new Exception("Can't cast keys '" + key + "' value " + this.persistant[key] + key + " to boolean");
         }
@@ -947,10 +945,8 @@ namespace RPS {
                 switch (this.getPersistantString("order")) {
                     case "random": case "1":
                         return Config.Order.Random;
-                    break;
                     default:
                         return Config.Order.Sequential;
-                    break;
                 }
             } else {
                 if ((Config.Order)Enum.Parse(typeof(Config.Order), this.getPersistantString("order")) == Config.Order.Random) return Config.Order.Random;
@@ -1006,19 +1002,16 @@ namespace RPS {
                     case "textarea":
                         return Utils.HtmlDecode(he.InnerHtml);
                         //return he.InnerHtml;
-                    break;
                     default:
                         return he.GetAttribute("value");
-                    break;
                 }
-            } catch (System.Runtime.InteropServices.COMException co) {
+            } catch (System.Runtime.InteropServices.COMException) {
                 //this.screensaver.showInfoOnMonitors("Error getPersistant(" + id + ")\n" + Convert.ToString(co.Message));
                 return null;
             }
-            return null;
         }
 
-        
+
         public void Config_FormClosing(object sender, FormClosingEventArgs e) {
             if (screensaver.action == Screensaver.Actions.Config) {
                 this.savePersistantConfig();

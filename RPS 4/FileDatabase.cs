@@ -319,7 +319,7 @@ namespace RPS {
             Debug.WriteLine(command.CommandText);
             try {
                 r += command.ExecuteNonQuery();
-            } catch (Exception e) {
+            } catch (Exception) {
                 return -1;
             }
             return r;
@@ -337,7 +337,7 @@ namespace RPS {
             //Debug.WriteLine(command.CommandText);
             try {
                 r += command.ExecuteNonQuery();
-            } catch (Exception e) {
+            } catch (Exception) {
                 return -1;
             }
 
@@ -473,7 +473,7 @@ namespace RPS {
                     this.readOnly = true;
                     return false;
                 }
-            } catch (System.FormatException fe) {
+            } catch (System.FormatException) {
                 return true;
             }
             return true;

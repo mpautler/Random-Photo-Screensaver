@@ -151,7 +151,7 @@ namespace RPS {
                 BackgroundWorker worker = this.bwSender as BackgroundWorker;
                 try {
                     worker.ReportProgress(10);
-                } catch (System.InvalidOperationException ioe) {
+                } catch (System.InvalidOperationException) {
                     // Thrown when out of sync on application exit
                 }
                 return false;
@@ -305,7 +305,7 @@ namespace RPS {
                         string[] filenames = new string[] { };
                         try {
                             filenames = Directory.GetFiles(folder);
-                        } catch (System.UnauthorizedAccessException uae) {
+                        } catch (System.UnauthorizedAccessException) {
                             // Remove from folders queue
                             this.folders.TryDequeue(out folder);
                         }
@@ -319,7 +319,7 @@ namespace RPS {
                             string[] subfolders = new string[] { };
                             try {
                                 subfolders = Directory.GetDirectories(folder);
-                            } catch (System.UnauthorizedAccessException uae) { }
+                            } catch (System.UnauthorizedAccessException) { }
                             i = 0;
                             foreach (string subfolder in subfolders) {
                                 FileAttributes fa = File.GetAttributes(subfolder);
@@ -401,7 +401,6 @@ namespace RPS {
 
             if (!File.Exists(Convert.ToString(this.config.getPersistant("rawConverter")))) {
                 throw new FileNotFoundException("Raw converter: '" + this.config.getPersistant("rawConverter") + "' not found.");
-                return false;
             }
 
             if (!Directory.Exists(Path.GetDirectoryName(jpgDest))) {

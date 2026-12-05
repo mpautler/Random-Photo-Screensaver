@@ -93,7 +93,7 @@ namespace RPS {
                         ts.RootFolder.DeleteTask(taskName);
                     }
                 }
-            } catch (Exception e) {
+            } catch (Exception) {
                 return false;
             }
             return true;

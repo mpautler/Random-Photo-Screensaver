@@ -9,6 +9,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Data;
 using System.IO;
+using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace RPS {
@@ -26,6 +27,15 @@ namespace RPS {
             this.screensaver = screensaver;
         }
 
+        /// <summary>Message on a monitor; /w has no monitor windows.</summary>
+        private void showInfo(int monitor, string info) {
+            if (this.screensaver.monitors != null && monitor < this.screensaver.monitors.Length && this.screensaver.monitors[monitor] != null) {
+                this.screensaver.monitors[monitor].showInfoOnMonitor(info);
+            } else {
+                Debug.WriteLine("[Wallpaper] " + info);
+            }
+        }
+
         public void resetDefaultWallpaper() {
             SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, "", SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
 //            this.setWallpaper();
@@ -35,7 +45,6 @@ namespace RPS {
             switch(this.screensaver.config.getPersistantString("wallpaperChange")) {
                 case "never": 
                     return false;
-                break;
                 case "daily":
                 if (Convert.ToDateTime(this.screensaver.config.getPersistant("wallpaperLastChange")).Equals(DateTime.Today)) return false;
                 break;
@@ -70,6 +79,7 @@ namespace RPS {
                 DataRow dr;
                 do {
                     dr = this.screensaver.fileNodes.getRandomImage(0);
+                    if (dr == null) break; // nothing indexed (yet)
                     paths[i] = Convert.ToString(dr["path"]);
                     // no videos
                     if (Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")).ToLower().IndexOf(new FileInfo(paths[i]).Extension.ToLower()) > -1) {
@@ -78,6 +88,8 @@ namespace RPS {
                     j++;
                 } while (paths[i] == null && j < 10);
             }
+            // No photo to use: keep the current wallpaper (crashed before when the index was empty)
+            if (Array.TrueForAll(paths, p => p == null)) return;
             this.generateWallpaper(paths);
         }
 
@@ -126,19 +138,18 @@ namespace RPS {
                     try {
                         image = Image.FromFile(paths[i]);
                         readSuccess = true;
-                    } catch (OutOfMemoryException ex) {
-                        this.screensaver.monitors[i].showInfoOnMonitor("Out of memory reading '" + paths[i] + "' for wallpaper");
-                    } catch (FileNotFoundException ex) {
-                        this.screensaver.monitors[i].showInfoOnMonitor("File not found '" + paths[i] + "' for wallpaper");
-                    } catch (System.ArgumentNullException ex) {
-                        this.screensaver.monitors[i].showInfoOnMonitor("No file found for wallpaper");
+                    } catch (OutOfMemoryException) {
+                        this.showInfo(i, "Out of memory reading '" + paths[i] + "' for wallpaper");
+                    } catch (FileNotFoundException) {
+                        this.showInfo(i, "File not found '" + paths[i] + "' for wallpaper");
+                    } catch (System.ArgumentNullException) {
+                        this.showInfo(i, "No file found for wallpaper");
                     }
                     if (readSuccess) {
                         float imgRatio = (float)image.Width / (float)image.Height;
                         string path = paths[i];
                         // Panorama
                         Rectangle bounds;
-                        Rectangle backgroundBounds;
                         if (i == 0 && this.screensaver.config.getPersistantBool("stretchPanoramas") && imgRatio >= (this.screensaver.desktopRatio * (1 - Convert.ToDouble(this.screensaver.config.getPersistant("stretchPanoramaTolerance"))/100))) {
                             // ToDo: Stretch wallpaper parts to fit monitor(s)
                             bounds = this.screensaver.Desktop;

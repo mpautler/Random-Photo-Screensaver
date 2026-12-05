@@ -168,7 +168,6 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
                     }
                 }
             }
-            return 1;
         }
 
         public static Rectangle FitIntoBounds(Rectangle image, Rectangle boundingBox, bool stretchSmall, bool cover) {

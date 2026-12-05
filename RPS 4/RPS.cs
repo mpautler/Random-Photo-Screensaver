@@ -129,7 +129,7 @@ namespace RPS {
             if (this.config.getPersistantBool("useFilter")) {
                 try {
                     this.fileNodes.setFilterSQL(this.config.getPersistantString("filter"));
-                } catch (Exception e) {
+                } catch (Exception) {
                     //this.showInfoOnMonitors(e.Message, true, true);
                     this.config.setPersistant("useFilter", false, true);
                     this.fileNodes.clearFilter();
@@ -196,7 +196,7 @@ namespace RPS {
                             // this.monitors[i].browser.Hide();
                             try {
                                 this.monitors[i].BackColor = backgroundColour;
-                            } catch (System.ArgumentException ae) { }
+                            } catch (System.ArgumentException) { }
                             this.monitors[i].Show();
                             i++;
                         }
@@ -243,7 +243,7 @@ namespace RPS {
                     if (this.config.hasPersistantKey("historyM" + Convert.ToString(i)) && this.config.hasPersistantKey("historyOffsetM" + Convert.ToString(i))) {
                         try {
                             this.monitors[i].setHistory(JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + Convert.ToString(i))), Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + Convert.ToString(i))));
-                        } catch (Newtonsoft.Json.JsonSerializationException e) {
+                        } catch (Newtonsoft.Json.JsonSerializationException) {
                             // Ignore old format
                         }
                     }
@@ -270,7 +270,7 @@ namespace RPS {
                                 Process p = Process.GetProcessById(Convert.ToInt32(retObject["ProcessId"]));
                                 SwitchToThisWindow(p.MainWindowHandle, false);
                                 Environment.Exit(0);
-                            } catch (System.ArgumentException ae) {
+                            } catch (System.ArgumentException) {
 
                             }
                         }
@@ -310,9 +310,9 @@ namespace RPS {
                 try {
                     FileSystem.DeleteFile(filename, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
                     this.fileNodes.deleteFromDB(filename);
-                } catch (ArgumentNullException ane) {
+                } catch (ArgumentNullException) {
                     this.monitors[i].showInfoOnMonitor("Nothing to delete");
-                } catch (Exception ex) {
+                } catch (Exception) {
                     if (this.monitors[i].imagePath() == filename) this.monitors[i].showInfoOnMonitor("Deleting\n"+Path.GetFileName(filename));
 				    Thread.Sleep(1000);
                 }
@@ -1057,6 +1057,10 @@ namespace RPS {
             IntPtr[] hwnds;
             Actions action = Actions.Screensaver;
 
+            // Draw at the screen's real resolution. The original app set PerMonitorV2 in App.config, which .NET (unlike
+            // .NET Framework) does not read; DPI-unaware, Windows stretched the slideshow on scaled displays (soft photos).
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+
             // Set up exception handlers
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -1088,7 +1092,6 @@ namespace RPS {
 //                        MessageBox.Show("IsAdmin: " + Convert.ToString(Screensaver.IsRunAsAdmin()));
                         Application.Exit();
                         return;
-                    break;
                     case 'c':
                         action = Actions.Config;
                     break;
@@ -1113,7 +1116,6 @@ namespace RPS {
                         MessageBox.Show("Your screensaver has been turned " + value + "." + Environment.NewLine + "(It was " + oldValue + ")", AppSettings.Name, MessageBoxButtons.OK, MessageBoxIcon.Information );
                         Application.Exit();
                         return;
-                    break;
                     case 'w':
                         action = Actions.Wallpaper;
                     break;
@@ -1122,7 +1124,6 @@ namespace RPS {
                         Wallpaper.setWallpaper(wallpaperPath);
                         Application.Exit();
                         return;
-                    break;
 
                 }
             }
