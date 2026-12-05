@@ -262,11 +262,8 @@ namespace RPS {
                 }})();
             ";
 
-            try {
-                wrapper.ExecuteScript(script);
-            } catch (Exception ex) {
-                Debug.WriteLine($"SetWebViewBodyClasses error: {ex.Message}");
-            }
+            // Not waited for: later calls still run after it (WebView2 keeps the order)
+            wrapper.PostRaw(script);
         }
 
         /// <summary>

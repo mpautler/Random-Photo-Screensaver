@@ -99,7 +99,10 @@ metadata database) and saving settings on exit; the settings page against the ba
 ### 7. Code
 - 54 unused-variable (CS0168) and 26 unreachable-code (CS0162) warnings.
 - `Newtonsoft.Json` works fine; moving to `System.Text.Json` is optional.
-- The synchronous WebView2 wrappers (`WebView2SyncWrapper`) block the UI thread while pumping messages; moving callers
-  to async would remove the reentrancy that caused the deadlocks fixed in this branch.
+- Synchronous WebView2 calls (`WebView2SyncWrapper`) wait for the page while processing other UI messages. The
+  slideshow no longer uses them: monitor pages are updated with `PostScript`, which sends the call without waiting
+  (WebView2 keeps the order), so keys, timers and the photo display never run inside another call. Next/previous
+  went from 30-65 ms to 11-35 ms until the new photo is on the page. The settings page still reads and writes its
+  controls synchronously when it loads and saves; converting it means making `Config`'s load/save path async.
 - `TaskScheduler` (2.12.2, current) launches Explorer, URLs and the wallpaper setter as scheduled tasks, an old
   workaround for screensaver process restrictions; keep unless replaced and tested in a real screensaver session.

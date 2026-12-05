@@ -208,11 +208,14 @@ namespace RPS
             if (!_isInitialized)
                 throw new InvalidOperationException("WebView2 must be initialized before invoking scripts");
 
-            // Build JavaScript call
-            var jsonArgs = args != null ? string.Join(",", Array.ConvertAll(args, JsonConvert.SerializeObject)) : "";
-            var script = $"{functionName}({jsonArgs})";
+            return await ExecuteScriptAsync(BuildCall(functionName, args));
+        }
 
-            return await ExecuteScriptAsync(script);
+        /// <summary>JavaScript that calls a page function with string arguments.</summary>
+        public static string BuildCall(string functionName, params string[] args)
+        {
+            var jsonArgs = args != null ? string.Join(",", Array.ConvertAll(args, JsonConvert.SerializeObject)) : "";
+            return $"{functionName}({jsonArgs})";
         }
 
         /// <summary>

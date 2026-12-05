@@ -672,13 +672,13 @@ namespace RPS {
                 for (int i = 0; i < this.screensaver.monitors.Length; i++) {
 
                     if (this.screensaver.monitors[i].InvokeRequired) {
-                        MethodInvoker del = delegate { this.screensaver.monitors[i].InvokeScript("showIndexProgress", new String[] { info }); };
+                        MethodInvoker del = delegate { this.screensaver.monitors[i].PostScript("showIndexProgress", new String[] { info }); };
                         this.screensaver.monitors[i].Invoke(del);
 
 //                        this.screensaver.monitors[i].browser.Invoke(new MethodInvoker(() => this.InvokeScript("showIndexProgress", new String[] { info })));
 //                        this.screensaver.monitors[i].InvokeScript("showIndexProgress", new String[] { info });
                     } else {
-                        this.screensaver.monitors[i].InvokeScript("showIndexProgress", new String[] { info });
+                        this.screensaver.monitors[i].PostScript("showIndexProgress", new String[] { info });
                     }
                 }
                 // TODO: Limit exceptions?

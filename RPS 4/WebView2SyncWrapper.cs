@@ -150,6 +150,36 @@ namespace RPS
         }
 
         /// <summary>
+        /// Calls a page function without waiting for it, for calls whose result is not needed. WebView2 runs scripts
+        /// in the order they are sent, so posted calls and later synchronous calls keep their order. Unlike
+        /// InvokeScript, the UI thread does not process other messages (keys, timers) in the middle of the call.
+        /// </summary>
+        public void PostScript(string functionName, params string[] args)
+        {
+            PostRaw(WebView2Helper.BuildCall(functionName, args));
+        }
+
+        /// <summary>Runs a script without waiting for it (see PostScript).</summary>
+        public void PostRaw(string script)
+        {
+            if (!_isInitialized) return;
+            CoreWebView2 core = _webView.IsDisposed ? null : _webView.CoreWebView2;
+            if (core == null) return;
+            Task<string> task;
+            try
+            {
+                task = core.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"PostScript error: {ex.Message}");
+                return;
+            }
+            task.ContinueWith(t => System.Diagnostics.Debug.WriteLine($"PostScript error: {t.Exception?.GetBaseException().Message}"),
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        /// <summary>
         /// Set innerHTML synchronously
         /// </summary>
         public void SetInnerHTML(string elementId, string html)

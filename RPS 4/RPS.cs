@@ -619,7 +619,9 @@ namespace RPS {
                         case Keys.NumPad7:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    this.config.setPersistant("showFilenameM" + (i + 1), Convert.ToString(this.monitors[i].InvokeScript("toggle", new string[] { "#filename" })));
+                                    bool showFilename = !this.config.getPersistantBool("showFilenameM" + (i + 1));
+                                    this.monitors[i].PostScript("toggle", "#filename", Convert.ToString(showFilename));
+                                    this.config.setPersistant("showFilenameM" + (i + 1), Convert.ToString(showFilename).ToLower());
                                 }
                             }
                         break;
@@ -645,7 +647,7 @@ namespace RPS {
                         case Keys.I:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    this.monitors[i].browser.InvokeScript("identify");
+                                    this.monitors[i].PostScript("identify");
                                 }
                             }
                         break;
@@ -653,7 +655,9 @@ namespace RPS {
                         case Keys.N:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    this.config.setPersistant("showQuickMetadataM" + (i + 1), Convert.ToString(this.monitors[i].InvokeScript("toggle", new string[] { "#quickMetadata" })));
+                                    bool showMetadata = !this.config.getPersistantBool("showQuickMetadataM" + (i + 1));
+                                    this.monitors[i].PostScript("toggle", "#quickMetadata", Convert.ToString(showMetadata));
+                                    this.config.setPersistant("showQuickMetadataM" + (i + 1), Convert.ToString(showMetadata).ToLower());
                                 }
                             }
                         break;
@@ -716,9 +720,9 @@ namespace RPS {
                                         break;
                                     }
                                     this.config.setPersistant("clockM" + (i + 1), clockType);
-                                    this.monitors[i].InvokeScript("setClockType", new string[] { clockType  });
-                                    this.monitors[i].InvokeScript("toggle", new string[] { "#clock", display });
-                                    this.monitors[i].InvokeScript("setClockFormat", new string[] { this.config.getPersistantString("clockFormatM" + (i + 1)) });
+                                    this.monitors[i].PostScript("setClockType", new string[] { clockType  });
+                                    this.monitors[i].PostScript("toggle", new string[] { "#clock", display });
+                                    this.monitors[i].PostScript("setClockFormat", new string[] { this.config.getPersistantString("clockFormatM" + (i + 1)) });
                                 }
                             }
                         break;
@@ -760,7 +764,7 @@ namespace RPS {
                         case Keys.D0:
                             this.currentMonitor = CM_ALL;
                             for (int i = 0; i < this.monitors.Length; i++) {
-                                this.monitors[i].browser.InvokeScript("identify");
+                                this.monitors[i].PostScript("identify");
                                 this.monitors[i].showInfoOnMonitor("Offset (" + this.monitors[i].offset + ")");
                             }
                             break;
@@ -770,7 +774,7 @@ namespace RPS {
                             int monitorId = e.KeyValue-49;
                             if (monitorId < this.monitors.Length) {
                                 this.currentMonitor = monitorId;
-                                this.monitors[monitorId].browser.InvokeScript("identify");
+                                this.monitors[monitorId].PostScript("identify");
                                 this.monitors[monitorId].showInfoOnMonitor("Offset (" + this.monitors[monitorId].offset + ")");
                             }
                         break;

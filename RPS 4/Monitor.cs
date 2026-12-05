@@ -264,20 +264,20 @@ namespace RPS {
         static extern bool IsWindow(IntPtr hWnd);
 
         public void defaultShowHide() {
-            this.InvokeScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
-            this.InvokeScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + (this.id + 1))) });
-            this.InvokeScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + (this.id + 1))) });
-            this.InvokeScript("toggle", new string[] { "#filename .root", Convert.ToString(this.screensaver.config.getPersistantBool("showPathRoot")) });
-            this.InvokeScript("toggle", new string[] { "#filename .subfolders", Convert.ToString(this.screensaver.config.getPersistantBool("showPathSubfolders")) });
-            this.InvokeScript("toggle", new string[] { "#filename .filename", Convert.ToString(this.screensaver.config.getPersistantBool("showPathFilename")) });
-            this.InvokeScript("toggle", new string[] { "#filename .extension", Convert.ToString(this.screensaver.config.getPersistantBool("showPathExtension")) });
-            this.InvokeScript("toggle", new string[] { "#indexprogress", Convert.ToString(this.screensaver.config.getPersistantBool("showIndexProgressM" + (this.id + 1))) });
+            this.PostScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
+            this.PostScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + (this.id + 1))) });
+            this.PostScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + (this.id + 1))) });
+            this.PostScript("toggle", new string[] { "#filename .root", Convert.ToString(this.screensaver.config.getPersistantBool("showPathRoot")) });
+            this.PostScript("toggle", new string[] { "#filename .subfolders", Convert.ToString(this.screensaver.config.getPersistantBool("showPathSubfolders")) });
+            this.PostScript("toggle", new string[] { "#filename .filename", Convert.ToString(this.screensaver.config.getPersistantBool("showPathFilename")) });
+            this.PostScript("toggle", new string[] { "#filename .extension", Convert.ToString(this.screensaver.config.getPersistantBool("showPathExtension")) });
+            this.PostScript("toggle", new string[] { "#indexprogress", Convert.ToString(this.screensaver.config.getPersistantBool("showIndexProgressM" + (this.id + 1))) });
 
             string clockType = this.screensaver.config.getPersistantString("clockM" + (this.id + 1));
             if (clockType == null) clockType = "none";
-            this.InvokeScript("toggle", new string[] { "#clock", Convert.ToString(!clockType.Equals("none")) });
-            this.InvokeScript("setClockType", new string[] { clockType });
-            this.InvokeScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + (this.id + 1)) });
+            this.PostScript("toggle", new string[] { "#clock", Convert.ToString(!clockType.Equals("none")) });
+            this.PostScript("setClockType", new string[] { clockType });
+            this.PostScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + (this.id + 1)) });
         }
 
         /// <summary>
@@ -375,11 +375,7 @@ namespace RPS {
                 this.screensaver.config.SetWebViewBodyClasses(this.browser, this.screensaver.action, classes);
 
                 // Set identify element
-                var identifyElement = browser.GetElementById("identify");
-                if (identifyElement != null) {
-                    identifyElement.InnerText = Convert.ToString(this.id+1);
-                    Debug.WriteLine($"[Monitor {this.id}] Set identify element to: {this.id+1}");
-                }
+                browser.PostRaw("var e = document.getElementById(\"identify\"); if (e) e.innerText = " + JsonConvert.SerializeObject(Convert.ToString(this.id + 1)) + ";");
 
                 // Focus webView to ensure key strokes are captured
                 this.webView.Focus();
@@ -426,7 +422,7 @@ namespace RPS {
                 previousInfo = this.priorityInfo;
                 this.priorityInfo = info;
                 try {
-                    this.browser.InvokeScript("showPriorityInfo", info, Convert.ToString(fade));
+                    this.browser.PostScript("showPriorityInfo", info, Convert.ToString(fade));
                 } catch (Exception e) {
                     Debug.WriteLine("showInfoOnMonitor " + e.Message);
                     // TODO: log to debug file?
@@ -435,21 +431,21 @@ namespace RPS {
             } else {
                 previousInfo = this.info;
                 this.info = info;
-                this.browser.InvokeScript("showInfo", info, Convert.ToString(fade));
+                this.browser.PostScript("showInfo", info, Convert.ToString(fade));
             }
             return previousInfo;
         }
 
         public void downloadProgressIndicator(int i) {
-            this.browser.InvokeScript("downloadProgressIndicator", Convert.ToString(i));
+            this.browser.PostScript("downloadProgressIndicator", Convert.ToString(i));
         }
 
         public void hideUpdateInfo() {
-            this.browser.InvokeScript("hideUpdateInfo");
+            this.browser.PostScript("hideUpdateInfo");
         }
 
         public void showUpdateInfo(string info) {
-            this.browser.InvokeScript("showUpdateInfo", info);
+            this.browser.PostScript("showUpdateInfo", info);
         }
 
         public long imageId() {
@@ -483,6 +479,11 @@ namespace RPS {
             return this.browser.InvokeScript(script, parameters);
         }
 
+        /// <summary>Calls a monitor page function without waiting (see WebView2SyncWrapper.PostScript).</summary>
+        public void PostScript(string script, params string[] parameters) {
+            this.browser.PostScript(script, parameters);
+        }
+
         public bool backupImageCheck(bool backItUp) {
             bool backedUp = true; // default to true to enable save without backup option
             if (backItUp) {
@@ -504,7 +505,7 @@ namespace RPS {
             //Console.WriteLine("exifRotate: " + this.imageSettings["exifRotate"]);
             this.imageSettings["exifRotate"] = (deg + Convert.ToInt32(this.imageSettings["exifRotate"])) % 360;
             this.resizeRatio(Convert.ToInt32(this.imageSettings["exifRotate"]));
-            this.browser.InvokeScript("setImageRotation", Convert.ToString(this.imageSettings["exifRotate"]), this.imageSettings["resizeRatio"].ToString());
+            this.browser.PostScript("setImageRotation", Convert.ToString(this.imageSettings["exifRotate"]), this.imageSettings["resizeRatio"].ToString());
 
             if (this.screensaver.config.getPersistantBool("saveExifOnRotation")) {
                 bool backedUp = backupImageCheck(this.screensaver.config.getPersistantBool("backupExifOnRotation"));
@@ -891,7 +892,7 @@ namespace RPS {
                             string displayPath = Convert.ToString(this.currentImage["path"]);
 
                             Debug.WriteLine($"[Monitor {this.id}] Calling showImage with URL: {imageUrl}");
-                            this.browser.InvokeScript("showImage", imageUrl, "<span class='folder'>" + displayPath + "</span>", JsonConvert.SerializeObject(this.imageSettings));
+                            this.browser.PostScript("showImage", imageUrl, "<span class='folder'>" + displayPath + "</span>", JsonConvert.SerializeObject(this.imageSettings));
                         } catch (Exception f) {
                             this.showInfoOnMonitor(f.Message, true);
                         }
