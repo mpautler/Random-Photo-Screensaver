@@ -9,3 +9,13 @@
 /RPS Launcher/RPS Launcher/obj
 /RPS Launcher/RPS Launcher/RPS Launcher.csproj.user
 /RPS 4/data/css/custom.monitor.css
+
+/RPS.Tests/bin/
+/RPS.Tests/obj/
+/tools/CharacterizationRecorder/bin/
+/tools/CharacterizationRecorder/obj/
+/RPS 4/vendor/exiftool-*/
+
+# Installer build output
+/installer/bin/
+/installer/obj/

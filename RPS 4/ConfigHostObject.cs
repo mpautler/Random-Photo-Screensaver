@@ -87,24 +87,51 @@ namespace RPS
             return _config.jsonAllPersistant();
         }
 
+        // Methods below that update a page are deferred with BeginInvoke: JavaScript calls this object
+        // synchronously, so the calling page is blocked until we return and a synchronous WebView2 call
+        // back into it (e.g. setDomValue) would deadlock.
+
         public void jsApplyFilter(string filter)
         {
-            _config.jsApplyFilter(filter);
+            _config.BeginInvoke(new Action(() => _config.jsApplyFilter(filter)));
         }
 
         public void jsClearFilter(string jsDummy)
         {
-            _config.jsClearFilter(jsDummy);
-        }
-
-        public bool jsSetGPURendering()
-        {
-            return _config.jsSetGPURendering();
+            _config.BeginInvoke(new Action(() => _config.jsClearFilter(jsDummy)));
         }
 
         public string getInitialFoldersJSON(bool dumdum)
         {
             return _config.getInitialFoldersJSON(dumdum);
+        }
+
+        public string getFolderJSON(string folder)
+        {
+            return _config.getFolderJSON(folder);
+        }
+
+        public void InvokeScriptOnMonitor(int monitor, string function, string parameters)
+        {
+            _config.BeginInvoke(new Action(() => _config.InvokeScriptOnMonitor(monitor, function, parameters)));
+        }
+
+        public void resetWallpaper()
+        {
+            _config.resetWallpaper();
+        }
+
+        public bool savePersistantConfig()
+        {
+            // Not used by the page (window.external.savePersistantConfig calls savePersistantConfigWithFilters):
+            // asking the blocked page for its filters would deadlock, so keep the current filters.
+            return _config.savePersistantConfig(null);
+        }
+
+        /// <summary>Save settings; the page passes its filters (config.js getJsonFilters()).</summary>
+        public bool savePersistantConfigWithFilters(string filtersJson)
+        {
+            return _config.savePersistantConfig(filtersJson);
         }
     }
 }

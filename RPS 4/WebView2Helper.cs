@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -34,7 +36,22 @@ namespace RPS
 
             try
             {
-                await _webView.EnsureCoreWebView2Async(null);
+                // Create custom environment for WebView2 to avoid permission issues in screensaver mode
+                var userDataFolder = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "RandomPhotoScreensaver", 
+                    "WebView2");
+
+                Debug.WriteLine($"WebView2 UserDataFolder: {userDataFolder}");
+                Directory.CreateDirectory(userDataFolder);
+
+                var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(
+                    null, // browser executable folder (null = auto-detect)
+                    userDataFolder,
+                    new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions());
+
+                await _webView.EnsureCoreWebView2Async(environment);
+                Debug.WriteLine("WebView2 EnsureCoreWebView2Async completed successfully");
 
                 // Add host object for JavaScript to C# communication
                 if (hostObject != null)
@@ -58,6 +75,86 @@ namespace RPS
                 _initializationTcs.TrySetException(ex);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Adds a script that runs in every page before the page's own scripts (and before window.onload).
+        /// </summary>
+        public async Task AddScriptOnDocumentCreatedAsync(string script)
+        {
+            if (!_isInitialized)
+                throw new InvalidOperationException("WebView2 must be initialized before adding scripts");
+            await _webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        }
+
+        /// <summary>
+        /// Builds a script that recreates the legacy IE <c>window.external</c> object on top of a WebView2 host object.
+        /// Uses the SYNCHRONOUS host object proxy, because the existing page scripts use return values directly
+        /// (e.g. <c>JSON.parse(window.external.getInitialFoldersJSON(0))</c>); the async proxy returns Promises.
+        /// While a synchronous call runs, the page's script is blocked, so a host method must not make
+        /// synchronous WebView2 calls back into the same page (defer those with BeginInvoke).
+        /// </summary>
+        /// <param name="hostObjectName">Name passed to AddHostObjectToScript.</param>
+        /// <param name="hostObjectType">Host object type; all its public instance methods are exposed.</param>
+        /// <param name="overridesJs">Optional JS statements run with <c>ext</c> (the shim) and <c>host</c> in scope.</param>
+        public static string BuildExternalShimScript(string hostObjectName, Type hostObjectType, string overridesJs = null)
+        {
+            var methods = new System.Collections.Generic.SortedSet<string>(StringComparer.Ordinal);
+            foreach (var m in hostObjectType.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (!m.IsSpecialName) methods.Add(m.Name);
+            }
+            return $@"
+(function() {{
+    var webview = window.chrome && window.chrome.webview;
+    if (!webview || !webview.hostObjects) return;
+    var host = webview.hostObjects.sync[{JsonConvert.SerializeObject(hostObjectName)}];
+    var ext = {{}};
+    {JsonConvert.SerializeObject(methods)}.forEach(function(name) {{
+        ext[name] = function() {{ return host[name].apply(host, arguments); }};
+    }});
+    {overridesJs ?? ""}
+    Object.defineProperty(window, 'external', {{ value: ext, configurable: true, writable: true }});
+}})();
+";
+        }
+
+        /// <summary>
+        /// Page script that posts every keydown to the host (WebMessageReceived), because key presses go to
+        /// WebView2's own window and the form's PreviewKeyDown never sees them. Parse with <see cref="TryParseKeyDown"/>.
+        /// </summary>
+        public const string KeyForwardingScript = @"
+(function() {
+    var webview = window.chrome && window.chrome.webview;
+    if (!webview) return;
+    window.addEventListener('keydown', function(e) {
+        try { webview.postMessage({ type: 'keydown', keyCode: e.keyCode, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }); } catch (ex) { }
+    }, true);
+})();
+";
+
+        /// <summary>
+        /// Converts a 'keydown' message from <see cref="KeyForwardingScript"/> to WinForms key data (key code plus modifiers).
+        /// Returns false for any other message.
+        /// </summary>
+        public static bool TryParseKeyDown(string json, out Keys keyData)
+        {
+            keyData = Keys.None;
+            Newtonsoft.Json.Linq.JObject message;
+            try
+            {
+                message = Newtonsoft.Json.Linq.JObject.Parse(json);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+            if ((string)message["type"] != "keydown" || message["keyCode"] == null) return false;
+            keyData = (Keys)(int)message["keyCode"];
+            if ((bool?)message["ctrl"] == true) keyData |= Keys.Control;
+            if ((bool?)message["shift"] == true) keyData |= Keys.Shift;
+            if ((bool?)message["alt"] == true) keyData |= Keys.Alt;
+            return true;
         }
 
         /// <summary>
@@ -111,11 +208,14 @@ namespace RPS
             if (!_isInitialized)
                 throw new InvalidOperationException("WebView2 must be initialized before invoking scripts");
 
-            // Build JavaScript call
-            var jsonArgs = args != null ? string.Join(",", Array.ConvertAll(args, JsonConvert.SerializeObject)) : "";
-            var script = $"{functionName}({jsonArgs})";
+            return await ExecuteScriptAsync(BuildCall(functionName, args));
+        }
 
-            return await ExecuteScriptAsync(script);
+        /// <summary>JavaScript that calls a page function with string arguments.</summary>
+        public static string BuildCall(string functionName, params string[] args)
+        {
+            var jsonArgs = args != null ? string.Join(",", Array.ConvertAll(args, JsonConvert.SerializeObject)) : "";
+            return $"{functionName}({jsonArgs})";
         }
 
         /// <summary>
@@ -180,6 +280,31 @@ namespace RPS
         /// <summary>
         /// Get attribute of an element
         /// </summary>
+        /// <summary>
+        /// Gets a DOM property (e.g. tagName, outerHTML, innerText) as a string; null if the element or property is missing.
+        /// </summary>
+        public async Task<string> GetElementPropertyAsync(string elementId, string propertyName)
+        {
+            var script = $"(function(e, p) {{ return e && e[p] != null ? String(e[p]) : null; }})(document.getElementById({JsonConvert.SerializeObject(elementId)}), {JsonConvert.SerializeObject(propertyName)});";
+            var result = await ExecuteScriptAsync(script);
+            return result != "null" ? JsonConvert.DeserializeObject<string>(result) : null;
+        }
+
+        /// <summary>
+        /// Sets a DOM property (e.g. checked, value) to a JSON-serialisable value.
+        /// </summary>
+        public async Task SetElementPropertyAsync(string elementId, string propertyName, object value)
+        {
+            var script = $"(function(e) {{ if (e) e[{JsonConvert.SerializeObject(propertyName)}] = {JsonConvert.SerializeObject(value)}; }})(document.getElementById({JsonConvert.SerializeObject(elementId)}));";
+            await ExecuteScriptAsync(script);
+        }
+
+        public async Task<bool> ElementExistsAsync(string elementId)
+        {
+            var result = await ExecuteScriptAsync($"document.getElementById({JsonConvert.SerializeObject(elementId)}) !== null;");
+            return result == "true";
+        }
+
         public async Task<string> GetElementAttributeAsync(string elementId, string attributeName)
         {
             var script = $"document.getElementById({JsonConvert.SerializeObject(elementId)}).getAttribute({JsonConvert.SerializeObject(attributeName)});";

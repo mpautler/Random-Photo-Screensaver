@@ -433,6 +433,32 @@
       "key": "slide",
       "title": "Slide",
       "lazy": false
+    },
+    {
+      "folder": true,
+      "children": [
+        
+      ],
+      "selected": false,
+      "expanded": true,
+      "unselectable": false,
+      "extraClasses": null,
+      "key": "explode",
+      "title": "Explode",
+      "lazy": false
+    },
+    {
+      "folder": true,
+      "children": [
+        
+      ],
+      "selected": false,
+      "expanded": true,
+      "unselectable": false,
+      "extraClasses": null,
+      "key": "size",
+      "title": "Grow",
+      "lazy": false
     }
   ],
   "selected": false,

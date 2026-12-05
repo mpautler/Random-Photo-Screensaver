@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -11,11 +12,45 @@ namespace RPS
     /// Synchronous wrapper for WebView2 to provide compatibility with legacy WebBrowser code.
     /// This allows minimal code changes during migration from WebBrowser to WebView2.
     /// 
-    /// WARNING: Uses .GetAwaiter().GetResult() which blocks the UI thread.
-    /// For production code, gradually refactor to use async/await patterns.
+    /// WARNING: Each call waits for WebView2 while processing UI messages (see WaitPumpingMessages), so
+    /// other UI events can run during the call. For production code, gradually refactor to async/await.
     /// </summary>
     public class WebView2SyncWrapper
     {
+        /// <summary>
+        /// Waits for a WebView2 task without deadlocking the UI thread.
+        /// WebView2 completes its async calls through the UI thread's message loop, so blocking that thread
+        /// with task.GetAwaiter().GetResult() never returns. Like the legacy WebBrowser control's synchronous
+        /// COM calls, keep processing window messages until the task completes.
+        /// </summary>
+        internal static void WaitPumpingMessages(Task task)
+        {
+            if (SynchronizationContext.Current is WindowsFormsSynchronizationContext)
+            {
+                var handle = ((IAsyncResult)task).AsyncWaitHandle;
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                while (!task.IsCompleted)
+                {
+                    Application.DoEvents();
+                    if (!task.IsCompleted) handle.WaitOne(1);
+                    // Safety net: a call made from inside a WebView2 event handler or a synchronous host object call
+                    // into the same page can never complete. Fail instead of freezing the app forever.
+                    if (!task.IsCompleted && started.Elapsed > SyncCallTimeout)
+                        throw new TimeoutException($"WebView2 call did not complete within {SyncCallTimeout.TotalSeconds}s. " +
+                            "Synchronous WebView2 calls must not be made from inside WebView2 event handlers or host object calls; use BeginInvoke.");
+                }
+            }
+            task.GetAwaiter().GetResult(); // completed (or not on a UI thread): rethrow exceptions unwrapped
+        }
+
+        internal static TimeSpan SyncCallTimeout = TimeSpan.FromSeconds(10);
+
+        internal static T WaitPumpingMessages<T>(Task<T> task)
+        {
+            WaitPumpingMessages((Task)task);
+            return task.GetAwaiter().GetResult();
+        }
+
         private readonly WebView2 _webView;
         private readonly WebView2Helper _helper;
         private bool _isInitialized = false;
@@ -53,7 +88,7 @@ namespace RPS
 
             try
             {
-                _helper.InitializeAsync(hostObject, hostObjectName).GetAwaiter().GetResult();
+                WaitPumpingMessages(_helper.InitializeAsync(hostObject, hostObjectName));
                 _isInitialized = true;
             }
             catch (Exception ex)
@@ -63,6 +98,11 @@ namespace RPS
         }
 
         public bool IsInitialized => _isInitialized;
+
+        /// <summary>
+        /// Adds a script that runs in every page before the page's own scripts. Call before navigating.
+        /// </summary>
+        public Task AddScriptOnDocumentCreatedAsync(string script) => _helper.AddScriptOnDocumentCreatedAsync(script);
 
         /// <summary>
         /// Navigate to URL synchronously
@@ -83,7 +123,7 @@ namespace RPS
             if (!_isInitialized)
                 throw new InvalidOperationException("WebView2 must be initialized before executing scripts");
 
-            return _helper.ExecuteScriptAsync(script).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.ExecuteScriptAsync(script));
         }
 
         /// <summary>
@@ -95,10 +135,11 @@ namespace RPS
 
             try
             {
-                var result = _helper.InvokeScriptAsync(functionName, args).GetAwaiter().GetResult();
-                // Try to parse the result
-                if (result == "null" || result == "undefined") return null;
-                // Return as-is if it's a JSON string or simple value
+                var result = WaitPumpingMessages(_helper.InvokeScriptAsync(functionName, args));
+                // ExecuteScriptAsync returns the result JSON-encoded. The legacy WebBrowser.InvokeScript returned the
+                // JavaScript value itself, so decode strings (otherwise "abc" comes back as "\"abc\"").
+                if (result == null || result == "null" || result == "undefined") return null;
+                if (result.StartsWith("\"")) return JsonConvert.DeserializeObject<string>(result);
                 return result;
             }
             catch (Exception ex)
@@ -109,12 +150,42 @@ namespace RPS
         }
 
         /// <summary>
+        /// Calls a page function without waiting for it, for calls whose result is not needed. WebView2 runs scripts
+        /// in the order they are sent, so posted calls and later synchronous calls keep their order. Unlike
+        /// InvokeScript, the UI thread does not process other messages (keys, timers) in the middle of the call.
+        /// </summary>
+        public void PostScript(string functionName, params string[] args)
+        {
+            PostRaw(WebView2Helper.BuildCall(functionName, args));
+        }
+
+        /// <summary>Runs a script without waiting for it (see PostScript).</summary>
+        public void PostRaw(string script)
+        {
+            if (!_isInitialized) return;
+            CoreWebView2 core = _webView.IsDisposed ? null : _webView.CoreWebView2;
+            if (core == null) return;
+            Task<string> task;
+            try
+            {
+                task = core.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"PostScript error: {ex.Message}");
+                return;
+            }
+            task.ContinueWith(t => System.Diagnostics.Debug.WriteLine($"PostScript error: {t.Exception?.GetBaseException().Message}"),
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        /// <summary>
         /// Set innerHTML synchronously
         /// </summary>
         public void SetInnerHTML(string elementId, string html)
         {
             if (!_isInitialized) return;
-            _helper.SetInnerHTMLAsync(elementId, html).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetInnerHTMLAsync(elementId, html));
         }
 
         /// <summary>
@@ -123,7 +194,7 @@ namespace RPS
         public string GetInnerHTML(string elementId)
         {
             if (!_isInitialized) return null;
-            return _helper.GetInnerHTMLAsync(elementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetInnerHTMLAsync(elementId));
         }
 
         /// <summary>
@@ -132,7 +203,7 @@ namespace RPS
         public void SetInnerText(string elementId, string text)
         {
             if (!_isInitialized) return;
-            _helper.SetInnerTextAsync(elementId, text).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetInnerTextAsync(elementId, text));
         }
 
         /// <summary>
@@ -141,7 +212,7 @@ namespace RPS
         public string GetElementValue(string elementId)
         {
             if (!_isInitialized) return null;
-            return _helper.GetElementValueAsync(elementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetElementValueAsync(elementId));
         }
 
         /// <summary>
@@ -150,7 +221,7 @@ namespace RPS
         public void SetElementValue(string elementId, string value)
         {
             if (!_isInitialized) return;
-            _helper.SetElementValueAsync(elementId, value).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetElementValueAsync(elementId, value));
         }
 
         /// <summary>
@@ -159,7 +230,7 @@ namespace RPS
         public string GetElementAttribute(string elementId, string attributeName)
         {
             if (!_isInitialized) return null;
-            return _helper.GetElementAttributeAsync(elementId, attributeName).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetElementAttributeAsync(elementId, attributeName));
         }
 
         /// <summary>
@@ -168,15 +239,35 @@ namespace RPS
         public void SetElementAttribute(string elementId, string attributeName, string value)
         {
             if (!_isInitialized) return;
-            _helper.SetElementAttributeAsync(elementId, attributeName, value).GetAwaiter().GetResult();
+            WaitPumpingMessages(_helper.SetElementAttributeAsync(elementId, attributeName, value));
         }
 
         /// <summary>
-        /// Get element by ID synchronously
+        /// Get a DOM property of an element synchronously (null if the element or property is missing)
+        /// </summary>
+        public string GetElementProperty(string elementId, string propertyName)
+        {
+            if (!_isInitialized) return null;
+            return WaitPumpingMessages(_helper.GetElementPropertyAsync(elementId, propertyName));
+        }
+
+        /// <summary>
+        /// Set a DOM property of an element synchronously
+        /// </summary>
+        public void SetElementProperty(string elementId, string propertyName, object value)
+        {
+            if (!_isInitialized) return;
+            WaitPumpingMessages(_helper.SetElementPropertyAsync(elementId, propertyName, value));
+        }
+
+        /// <summary>
+        /// Get element by ID synchronously. Like the legacy Document.GetElementById, returns null if there is no
+        /// such element (callers rely on that, e.g. setDomValue for settings that are not on the page).
         /// </summary>
         public WebView2Element GetElementById(string elementId)
         {
             if (!_isInitialized) return null;
+            if (!WaitPumpingMessages(_helper.ElementExistsAsync(elementId))) return null;
             return new WebView2Element(this, elementId);
         }
 
@@ -213,7 +304,7 @@ namespace RPS
         public string GetDocumentHTML()
         {
             if (!_isInitialized) return null;
-            return _helper.GetDocumentHTMLAsync().GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetDocumentHTMLAsync());
         }
 
         /// <summary>
@@ -222,7 +313,7 @@ namespace RPS
         public bool GetElementChecked(string elementId)
         {
             if (!_isInitialized) return false;
-            return _helper.GetElementCheckedAsync(elementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetElementCheckedAsync(elementId));
         }
 
         /// <summary>
@@ -231,7 +322,7 @@ namespace RPS
         public string GetRadioValue(string containerElementId)
         {
             if (!_isInitialized) return null;
-            return _helper.GetRadioValueAsync(containerElementId).GetAwaiter().GetResult();
+            return WaitPumpingMessages(_helper.GetRadioValueAsync(containerElementId));
         }
 
         /// <summary>
@@ -261,19 +352,36 @@ namespace RPS
 
         public string Id => _elementId;
 
+        /// <summary>Like the legacy HtmlElement.GetAttribute: an empty string (not null) if the attribute is missing.</summary>
         public string GetAttribute(string attributeName)
         {
-            return _wrapper.GetElementAttribute(_elementId, attributeName);
+            return _wrapper.GetElementAttribute(_elementId, attributeName) ?? "";
         }
 
+        /// <summary>
+        /// Like the legacy (IE) HtmlElement.SetAttribute, "checked" and "value" change the live state of the control,
+        /// not only its initial HTML attribute (which Chromium ignores once the user has changed the control).
+        /// For "checked", an empty string or "false" unchecks.
+        /// </summary>
         public void SetAttribute(string attributeName, string value)
         {
-            _wrapper.SetElementAttribute(_elementId, attributeName, value);
+            switch (attributeName)
+            {
+                case "checked":
+                    _wrapper.SetElementProperty(_elementId, "checked", !string.IsNullOrEmpty(value) && value != "false");
+                    break;
+                case "value":
+                    _wrapper.SetElementProperty(_elementId, "value", value ?? "");
+                    break;
+                default:
+                    _wrapper.SetElementAttribute(_elementId, attributeName, value);
+                    break;
+            }
         }
 
         public string InnerText
         {
-            get => _wrapper.GetElementAttribute(_elementId, "innerText");
+            get => _wrapper.GetElementProperty(_elementId, "innerText");
             set => _wrapper.SetInnerText(_elementId, value);
         }
 
@@ -283,9 +391,10 @@ namespace RPS
             set => _wrapper.SetInnerHTML(_elementId, value);
         }
 
-        public string OuterHtml => GetAttribute("outerHTML");
+        // DOM properties, not attributes (getAttribute("tagName") is always null)
+        public string OuterHtml => _wrapper.GetElementProperty(_elementId, "outerHTML");
 
-        public string TagName => GetAttribute("tagName");
+        public string TagName => _wrapper.GetElementProperty(_elementId, "tagName");
     }
 
     /// <summary>

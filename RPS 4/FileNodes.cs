@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Collections.Concurrent;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Forms;
@@ -151,7 +151,7 @@ namespace RPS {
                 BackgroundWorker worker = this.bwSender as BackgroundWorker;
                 try {
                     worker.ReportProgress(10);
-                } catch (System.InvalidOperationException ioe) {
+                } catch (System.InvalidOperationException) {
                     // Thrown when out of sync on application exit
                 }
                 return false;
@@ -215,7 +215,7 @@ namespace RPS {
                 // Image has to have extension
                 (fi.Extension.Length > 0) &&
                 // Check allowed file extensions
-                (allowedExtensions.IndexOf(fi.Extension.ToLower()) > -1) &&
+                MediaFormats.HasExtension(allowedExtensions, filename) &&
                 // Ignore hidden files if option checked
                 (!ignoreHiddenFiles || (ignoreHiddenFiles && (fi.Attributes & FileAttributes.Hidden) != FileAttributes.Hidden))
             ) {
@@ -305,7 +305,7 @@ namespace RPS {
                         string[] filenames = new string[] { };
                         try {
                             filenames = Directory.GetFiles(folder);
-                        } catch (System.UnauthorizedAccessException uae) {
+                        } catch (System.UnauthorizedAccessException) {
                             // Remove from folders queue
                             this.folders.TryDequeue(out folder);
                         }
@@ -319,7 +319,7 @@ namespace RPS {
                             string[] subfolders = new string[] { };
                             try {
                                 subfolders = Directory.GetDirectories(folder);
-                            } catch (System.UnauthorizedAccessException uae) { }
+                            } catch (System.UnauthorizedAccessException) { }
                             i = 0;
                             foreach (string subfolder in subfolders) {
                                 FileAttributes fa = File.GetAttributes(subfolder);
@@ -401,7 +401,6 @@ namespace RPS {
 
             if (!File.Exists(Convert.ToString(this.config.getPersistant("rawConverter")))) {
                 throw new FileNotFoundException("Raw converter: '" + this.config.getPersistant("rawConverter") + "' not found.");
-                return false;
             }
 
             if (!Directory.Exists(Path.GetDirectoryName(jpgDest))) {
@@ -443,7 +442,7 @@ namespace RPS {
             string rawExtensions = Convert.ToString(this.config.getPersistant("rawExtensions"));
             bool rawUseConverter = this.config.getPersistantBool("rawUseConverter");
             //if ((this.config.getPersistant("rawExtensions").IndexOf(Path.GetExtension(filename).ToLower()) > -1) && this.config.getCheckboxValue("rawUseConverter")) {
-            if ((rawExtensions.IndexOf(Path.GetExtension(filename).ToLower()) > -1) && rawUseConverter) {
+            if (rawUseConverter && MediaFormats.HasExtension(rawExtensions, filename)) {
                 string cachedFilename = null;
                 bool hideFolder = true;
                 bool hideFile = false;
@@ -639,9 +638,9 @@ namespace RPS {
             //this.cancelCompleteEvent.Set();
 
 /*
-            var command = new SQLiteCommand(conn);
+            var command = new SqliteCommand(conn);
             command.CommandText = @"SELECT COUNT(id) FROM `FileNodes`;";
-            //SQLiteDataReader reader = command.ExecuteReader();
+            //SqliteDataReader reader = command.ExecuteReader();
             //while (reader.Read()) {
             Debug.WriteLine("Rows in DB: " + Convert.ToInt32(command.ExecuteScalar()));
             */
@@ -672,13 +671,13 @@ namespace RPS {
                 for (int i = 0; i < this.screensaver.monitors.Length; i++) {
 
                     if (this.screensaver.monitors[i].InvokeRequired) {
-                        MethodInvoker del = delegate { this.screensaver.monitors[i].InvokeScript("showIndexProgress", new String[] { info }); };
+                        MethodInvoker del = delegate { this.screensaver.monitors[i].PostScript("showIndexProgress", new String[] { info }); };
                         this.screensaver.monitors[i].Invoke(del);
 
 //                        this.screensaver.monitors[i].browser.Invoke(new MethodInvoker(() => this.InvokeScript("showIndexProgress", new String[] { info })));
 //                        this.screensaver.monitors[i].InvokeScript("showIndexProgress", new String[] { info });
                     } else {
-                        this.screensaver.monitors[i].InvokeScript("showIndexProgress", new String[] { info });
+                        this.screensaver.monitors[i].PostScript("showIndexProgress", new String[] { info });
                     }
                 }
                 // TODO: Limit exceptions?
@@ -724,6 +723,17 @@ namespace RPS {
                 //this.cancelCompleteEvent.WaitOne();
                 this.fileDatabase.storePersistant();
                 this.fileDatabase.CloseConnections();
+                this.stopExifTool();
+            }
+        }
+
+        // The legacy app relied on the wrappers' finalizers, which .NET Framework ran on exit and .NET does not
+        private void stopExifTool() {
+            try {
+                if (this.exifToolMain != null) this.exifToolMain.Dispose();
+                if (this.exifToolWorker != null) this.exifToolWorker.Dispose();
+            } catch (Exception e) {
+                Debug.WriteLine("[FileNodes] Stopping exiftool failed: " + e.Message);
             }
         }
 

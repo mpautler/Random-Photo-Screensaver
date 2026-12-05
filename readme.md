@@ -3,6 +3,8 @@ Random Photo Screensaver(tm) 4
 
 Random Photo Screensaver 4 (RPS4) is a photo slideshow screensaver written in Visual Studio C#, now upgraded to .NET 10 (LTS). 
 
+Version 5.0 replaces the Internet Explorer engine the app was built on with Microsoft Edge WebView2. It improves stability, updates every component, and adds features such as photos from network drives and new photo and video formats. See [History](#history) for a summary, [Supported formats](#supported-formats) for format changes and [Removed and deprecated features](#removed-and-deprecated-features) for what is no longer available.
+
 Download / preview
 ------------------
 You can download the latest executable for Windows 10/11 from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver). This also showcases some of its many features.
@@ -18,11 +20,49 @@ Installation
 If you only want to use the screensaver download the latest executable from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver). 
 
 **System Requirements:**
-- Windows 10 or later (Windows 11 recommended)
-- .NET 10 Runtime or later (LTS - Long Term Support)
-- Microsoft Edge WebView2 Runtime (included with Windows 11, auto-installs on Windows 10)
+- 64-bit Windows 10 or later (Windows 11 recommended)
+- Microsoft Edge WebView2 Runtime (included with Windows 11 and current Windows 10; setup links to it if it's missing)
+- No separate .NET install: the installer (`RPS4-5.0.0-x64.msi`) includes the .NET 10 runtime, and the small launcher uses the .NET Framework 4.8 that is part of Windows
+
+**Upgrading from RPS 4.x:** run the 5.0 installer over the existing install. It upgrades in place, keeps the screensaver selected in Windows, and keeps your settings and photo index. Saved extension lists that are still at the old defaults are updated to the formats 5.0 can show (see [Supported formats](#supported-formats)).
+
+**Updates:** the update check (U key, and automatically) looks at this project's GitHub Releases over HTTPS. An installer is only downloaded and run if its SHA-256 checksum matches; otherwise you get a link to the release page.
 
 **Legacy Version:** For Windows 7/8/8.1 support, use the older .NET Framework 4.7.2 version available in the release history.
+
+Supported formats
+-----------------
+Photos and videos are shown by the Microsoft Edge WebView2 (Chromium) browser engine, so RPS shows the formats it decodes:
+
+| | Shown | Not shown |
+|---|---|---|
+| Images | `.jpg` `.jpeg` `.jfif` `.png` `.gif` (animated too) `.bmp` `.webp` `.avif` `.svg` `.ico` | `.tif`/`.tiff`, JPEG XR (`.wmp`/`.jxr`), `.heic` |
+| RAW photos | through a RAW converter (Settings > Media), which caches a JPEG copy | without a converter |
+| Videos | `.mp4` `.m4v` `.mov` (H.264), `.webm` (VP8/VP9/AV1), `.ogv` | `.avi`, `.wmv`, `.mpg`/`.mpeg`, `.mkv`, `.3gp` |
+
+- HEVC/H.265 videos (newer phones) play only where the graphics card and the Windows "HEVC Video Extensions" support it.
+- RPS 4 (Internet Explorer) played `.avi`, `.wmv` and `.mpg` through Windows Media Player and showed JPEG XR through
+  Windows. WebView2 can't use those, but it adds `.webp`, `.avif` and `.webm`.
+- Which files are indexed is set by the image and video extension lists (Settings > Media > Advanced settings). New
+  installs, and lists still at an earlier version's default, use the shown formats above. A list you changed is kept;
+  the settings page warns about extensions in it that can't be shown, and such files are skipped during the slideshow
+  with a "format not supported" message.
+- The desktop wallpaper (`/w`) is drawn with System.Drawing and uses only `.jpg` `.jpeg` `.jfif` `.png` `.gif` `.bmp`
+  `.tif` `.tiff` `.ico` photos.
+- Photos and videos are shown from any folder: local drives, USB drives, mapped drives and network shares (`\\server\share`).
+
+### Removed and deprecated features
+These relied on Internet Explorer or on services that are no longer used:
+
+| Feature | Status in 5.0 | Instead |
+|---|---|---|
+| `.avi`, `.wmv`, `.mpg` videos (played through the Windows Media Player ActiveX control) | Removed | Convert to `.mp4` (H.264) or `.webm`; such files are skipped with a "format not supported" message |
+| JPEG XR (`.wmp`) photos (shown through Windows) | Removed | Convert to `.jpg`, `.png`, `.webp` or `.avif` |
+| "Use GPU rendering for IE" setting | Removed | WebView2 always uses the graphics card |
+| Internet Explorer 8+ requirement, IE version display and IE8 notes on the settings page | Removed | Uses the WebView2 Runtime |
+| Update check and installer download from abscreensavers.com (MD5 check, settings window only) | Replaced | GitHub Releases with SHA-256 check, in every mode |
+| Loading the sample `_custom.monitor.css` | Removed | Your own `css\custom.monitor.css` (ProgramData, user or install data folder) is still loaded |
+| Windows 7, 8 and 8.1, and 32-bit Windows | Not supported | Use the 4.x release |
 
 Compiling from source
 ---------------------
@@ -37,7 +77,11 @@ The following instructions are for compiling RPS from source in Microsoft Visual
 - Download the source files from https://github.com/marijnkampf/Random-Photo-Screensaver/tree/RPS4
 - Open RPS 4.sln
 - Restore NuGet packages
-- Build solution
+- Build solution (the build downloads ExifTool from exiftool.org and checks its SHA-256; it isn't stored in git)
+
+**Tests and installer** (from the repository folder):
+- Tests: `dotnet test --project RPS.Tests\RPS.Tests.csproj`
+- Installer: `dotnet build installer\RPS.Installer.wixproj -c Release` creates `installer\bin\Release\RPS4-5.0.0-x64.msi` (see `installer/README.md`)
 
 History
 -------
@@ -45,12 +89,29 @@ History
 - 2008: RPS 3 written in Visual Studio C++
 - 2014: RPS 4 written in Visual Studio C#
     - See http://www.abscreensavers.com/random-photo-screensaver/version-information/ for full list of 4.X releases.
-- **2025: RPS 4 upgraded to .NET 10 (LTS)**
-    - Modern SDK-style project format
-    - Security updates (Newtonsoft.Json CVE-2024-30105 fixed)
-    - Compatible SQLite packages
-    - Removed obsolete Code Access Security
-    - Windows 10/11 optimized
+- **2025-2026: RPS 4 upgraded to .NET 10 (LTS) and WebView2 (version 5.0)**
+    - **Stability**
+        - Every mode (screensaver, settings, preview, wallpaper) tested on multi-monitor PCs with real settings and photos on a NAS
+        - No UI freezes: slideshow calls to the page no longer wait, so slide changes take 11-35 ms (were 30-65 ms)
+        - Preview in Screen Saver Settings exits quietly when you click to another screensaver while it starts
+        - ExifTool processes are stopped when RPS exits, even if RPS is ended forcibly
+        - Files that can't be shown are skipped with a message, at most 10 in a row, instead of leaving a blank slide
+        - Bugs in the original also fixed: wallpaper mode (`/w`) crashed with an empty photo index, and update messages never offered "Click to install now"
+    - **Modernization and upgraded components**
+        - .NET Framework 4.7.2 to .NET 10 (LTS), SDK-style project; obsolete Code Access Security, ClickOnce and WPF removed; builds without warnings (was 80)
+        - Internet Explorer `WebBrowser` control replaced by Microsoft Edge WebView2 (Chromium) in every mode
+        - JavaScript libraries: jQuery 1.11 to 3.7, jQuery UI 1.11 to 1.14, Fancytree 2.7 to 2.38, Moment 2.8 to 2.31, Spectrum to spectrum-colorpicker2 (known CVEs fixed)
+        - ExifTool 9.72 (2014) to 13.65, downloaded at build time and checked by SHA-256
+        - System.Data.SQLite to Microsoft.Data.Sqlite 10, reading and writing existing databases unchanged; Newtonsoft.Json 13 (CVE-2024-30105 fixed)
+        - New WiX installer that upgrades 4.x in place and includes the .NET runtime; the launcher moved to .NET Framework 4.8 (part of Windows)
+        - Update check moved to GitHub Releases over HTTPS with SHA-256 verification
+        - 551 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
+    - **New features for users**
+        - Photos and videos from network shares, mapped drives and USB drives
+        - New formats: `.webp` and `.avif` photos and `.webm` videos; the settings page lists supported formats and warns about extensions that can't be shown
+        - New transitions Explode and Grow, and a Motion setting (slow-down, overshoot, elastic, bounce) for every transition
+        - One installer: no separate .NET install, upgrades 4.x in place and keeps settings and photo index
+        - The update check works from the slideshow too (U key), and "install now" runs the new MSI installer
 
 Design rationale
 ----------------
@@ -63,17 +124,17 @@ I'm a [web developer](http://www.exadium.com) by day and software developer at n
 ### Folder Organization
 ```
 Random-Photo-Screensaver/
-??? RPS Launcher/              # Windows folder resident launcher (minimal footprint)
-?   ??? RPS Launcher.sln       # Separate project for launcher
-??? RPS 4/                     # Main screensaver installation folder
-    ??? RPS 4.csproj           # SDK-style .NET 10 project
-    ??? data/                  # Web UI resources
-    ?   ??? config.html        # Configuration interface
-    ?   ??? monitor.html       # Display/preview interface
-    ?   ??? css/               # Styling
-    ?   ??? js/                # Client-side logic & effects
-    ?   ??? vendor/            # Third-party libraries (jQuery, FancyTree, etc.)
-    ??? vendor/                # Runtime dependencies (exiftool.exe)
+├── RPS Launcher/              # Windows folder resident launcher (minimal footprint)
+│   └── RPS Launcher.sln       # Separate project for launcher
+└── RPS 4/                     # Main screensaver installation folder
+    ├── RPS 4.csproj           # SDK-style .NET 10 project
+    ├── data/                  # Web UI resources
+    │   ├── config.html        # Configuration interface
+    │   ├── monitor.html       # Display/preview interface
+    │   ├── css/               # Styling
+    │   ├── js/                # Client-side logic & effects
+    │   └── vendor/            # Third-party libraries (jQuery, FancyTree, etc.)
+    └── vendor/                # Runtime dependencies (exiftool.exe, downloaded at build time)
 ```
 
 **User Data Locations:**
@@ -92,7 +153,7 @@ graph TB
     subgraph Presentation["Presentation Layer"]
         Config["Config.cs<br/>(WinForms Configuration UI)"]
         Monitor["Monitor.cs<br/>(WinForms Display)"]
-        RPS["RPS.cs<br/>(Entry Point & WPF/WinForms Host)"]
+        RPS["RPS.cs<br/>(Entry Point & WinForms Host)"]
     end
 
     subgraph Business["Business Logic Layer"]
@@ -134,21 +195,24 @@ graph TB
 
 | Component | Purpose | Technology |
 |-----------|---------|-----------|
-| **RPS.cs** | Main entry point, application lifecycle | .NET WinForms/WPF |
+| **RPS.cs** | Main entry point, application lifecycle | .NET WinForms |
 | **Config.cs & Monitor.cs** | User interfaces for configuration and preview | WinForms Windows Forms |
 | **Wallpaper.cs** | Display and rendering management | Windows API interop |
-| **DBConnector.cs** | SQLite database abstraction layer | System.Data.SQLite |
+| **DBConnector.cs** | SQLite database abstraction layer | Microsoft.Data.Sqlite |
 | **FileDatabase.cs** | Photo catalog and indexing | LINQ to Objects |
 | **ExifToolWrapper.cs** | External EXIF metadata extraction | Process wrapper for exiftool.exe |
 | **Web UI (HTML/JS)** | Browser-based configuration interface | WebView2 (Chromium/Edge engine) |
+| **PhotoServer.cs** | Serves photos and videos from any drive or network share to WebView2 (`rps-file.local`) | WebView2 request handler |
+| **MediaFormats.cs** | Supported formats and the image/video extension lists | .NET |
+| **UpdateChecker.cs** | Update check against GitHub Releases, SHA-256 verified downloads | HttpClient |
 
 **Project Configuration:**
 - **Target Framework**: `net10.0-windows` (SDK-style project)
 - **Output Type**: `WinExe` (Windows desktop application)
-- **UI Frameworks**: Both WinForms & WPF support enabled
+- **UI Framework**: WinForms hosting WebView2 (WPF is no longer used)
 - **Architecture**: x86 (32-bit) optimized for screensaver compatibility
 - **Key Features**:
-  - Modern C# language features (nullable reference types, pattern matching)
+  - Modern C# on .NET 10; nullable reference types are checked in newer files (`#nullable enable`) and the test project, not yet in the legacy code
   - Windows Forms desktop UI + embedded web UI
   - SQLite for local data persistence
   - EXIF metadata extraction via external tool

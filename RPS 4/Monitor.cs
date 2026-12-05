@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -18,8 +18,8 @@ using System.Security.Principal;
 using Microsoft.VisualBasic;
 
 namespace RPS {
-    // Note: PermissionSet removed - Code Access Security is obsolete in modern .NET
-    [System.Runtime.InteropServices.ComVisibleAttribute(true)]
+    // Note: ComVisible removed - WebView2 host objects should use dedicated COM-visible classes
+    // instead of marking the entire Form as COM visible, which causes issues in .NET Core/.NET 10
     public partial class Monitor : Form {
         static Random rnd = new Random();
         private int id;
@@ -27,7 +27,7 @@ namespace RPS {
 
         // WebView2 wrapper for browser operations
         internal WebView2SyncWrapper browser;
-        private bool _isWebViewInitialized = false;
+        private bool _isInitializing = false; // Guard against double Load event
 
         public string info = "";
         private string priorityInfo = "";
@@ -68,6 +68,12 @@ namespace RPS {
 
         #endregion
 
+        /// <summary>URL the monitor page loads a photo or video from (served by PhotoServer, any drive or network share)</summary>
+        private string ConvertFilePathToVirtualUrl(string filePath) {
+            if (string.IsNullOrEmpty(filePath) || !Path.IsPathFullyQualified(filePath)) return filePath;
+            return PhotoServer.UrlFor(filePath);
+        }
+
         public bool RunningFromRPS() {
             return true;
         }
@@ -82,6 +88,138 @@ namespace RPS {
             this.id = id;
             this.Text = "Monitor " + Convert.ToString(this.id+1) + " " + AppSettings.Name;
             this.history = new List<long>();
+
+            // Use Load event instead of Shown - Shown doesn't fire reliably in screensaver mode
+            this.Load += Monitor_Load;
+        }
+
+        private async void Monitor_Load(object sender, EventArgs e) {
+            // Guard against double Load event firing
+            if (_isInitializing) {
+                Debug.WriteLine($"[Monitor {this.id}] Monitor_Load already in progress, ignoring duplicate call");
+                return;
+            }
+
+            _isInitializing = true;
+            Debug.WriteLine($"[Monitor {this.id}] Monitor_Load event fired");
+
+            // Small delay to let form finish initializing
+            await Task.Delay(50);
+
+            Debug.WriteLine($"[Monitor {this.id}] Starting WebView2 initialization");
+            try {
+                await PerformWebView2Initialization();
+            } catch (Exception ex) when (this.IsPreviewGone()) {
+                Debug.WriteLine($"[Monitor {this.id}] Preview closed during initialization: {ex.Message}");
+                if (!this.IsDisposed) this.Close();
+            } catch (Exception ex) {
+                Debug.WriteLine($"[Monitor {this.id}] Init exception: {ex.Message}");
+                MessageBox.Show($"Error initializing Monitor: {ex.Message}\n\n{ex.StackTrace}");
+            }
+        }
+
+        private async Task PerformWebView2Initialization() {
+            try {
+                Debug.WriteLine($"[Monitor {this.id}] ======== PerformWebView2Initialization START ========");
+                Debug.WriteLine($"[Monitor {this.id}] Call stack:\n{Environment.StackTrace}");
+
+                this.webView.CoreWebView2InitializationCompleted += (s, args) => {
+                    Debug.WriteLine($"[Monitor {this.id}] CoreWebView2InitializationCompleted - IsSuccess: {args.IsSuccess}");
+                    if (!args.IsSuccess) {
+                        Debug.WriteLine($"[Monitor {this.id}] CoreWebView2 init error: {args.InitializationException?.Message}");
+                    }
+                };
+
+                // Initialize WebView2 asynchronously with a COM-visible host object
+                var hostObject = new MonitorHostObject(this);
+                await browser.InitializeAsync(hostObject, "monitor");
+                Debug.WriteLine($"[Monitor {this.id}] WebView2 initialized");
+
+                // DON'T await anything else - just set up and navigate synchronously from here
+                Debug.WriteLine($"[Monitor {this.id}] CoreWebView2 null? {this.webView.CoreWebView2 == null}");
+                Debug.WriteLine($"[Monitor {this.id}] WebView Handle: {this.webView.Handle}");
+                Debug.WriteLine($"[Monitor {this.id}] Current Source: {this.webView.CoreWebView2?.Source}");
+
+                #if DEBUG
+                // Enable DevTools in debug builds
+                // Access via edge://inspect or right-click context menu
+                this.webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
+                this.webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+                Debug.WriteLine($"[Monitor {this.id}] DevTools enabled - right-click to open or navigate to edge://inspect");
+
+                // Optionally auto-open DevTools on first monitor
+                if (this.id == 0) {
+                    this.webView.CoreWebView2.OpenDevToolsWindow();
+                    Debug.WriteLine($"[Monitor {this.id}] DevTools window opened automatically");
+                }
+                #endif
+
+                // Set up virtual host name mapping for local files
+                string monitorHtmlPath = Constants.getDataFolder(Constants.MonitorHtmlFile);
+                string dataFolder = Path.GetDirectoryName(monitorHtmlPath);
+                Debug.WriteLine($"[Monitor {this.id}] Monitor HTML full path: {monitorHtmlPath}");
+                Debug.WriteLine($"[Monitor {this.id}] Data folder: {dataFolder}");
+                Debug.WriteLine($"[Monitor {this.id}] File exists: {File.Exists(monitorHtmlPath)}");
+
+                this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    $"rps-monitor{this.id}.local",  // Unique virtual host per monitor
+                    dataFolder, 
+                    Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                Debug.WriteLine($"[Monitor {this.id}] Virtual host mapping set: rps-monitor{this.id}.local -> {dataFolder}");
+
+                // Photos and videos are served by PhotoServer (WebView2 blocks file:// URLs)
+                PhotoServer.Register(this.webView.CoreWebView2);
+
+                // The user's custom.monitor.css, after monitor.css so it overrides it
+                string customCss = Constants.findCustomMonitorCss();
+                if (customCss != null) {
+                    this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                        "rps-custom.local", Path.GetDirectoryName(customCss), Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                    await browser.AddScriptOnDocumentCreatedAsync(CustomCssScript("https://rps-custom.local/" + Uri.EscapeDataString(Constants.CustomMonitorCssFile)));
+                }
+
+                // Recreate IE's window.external before monitor.js runs
+                await browser.AddScriptOnDocumentCreatedAsync(WebView2Helper.BuildExternalShimScript("monitor", typeof(MonitorHostObject)));
+
+                // Keyboard and mouse input goes to WebView2's own window (in the browser process), so the form's
+                // PreviewKeyDown and the application's mouse message filter never see it. Forward it from the page.
+                await browser.AddScriptOnDocumentCreatedAsync(InputForwardingScript);
+                this.webView.CoreWebView2.WebMessageReceived += WebView_WebMessageReceived;
+                // Stop the browser acting on its own shortcuts (F5 reload, Ctrl+P print, ...) in the slideshow
+                this.webView.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+
+                // Use the WinForms control's NavigationCompleted event (like Config does)
+                this.webView.NavigationCompleted += WebView_NavigationCompleted;
+                Debug.WriteLine($"[Monitor {this.id}] NavigationCompleted handler attached");
+
+
+                Debug.WriteLine($"[Monitor {this.id}] About to navigate...");
+
+                // Navigate using unique virtual host name (this is the correct approach for WebView2)
+                string url = $"https://rps-monitor{this.id}.local/{Constants.MonitorHtmlFile}";
+                Debug.WriteLine($"[Monitor {this.id}] Navigating to: {url}");
+
+                try {
+                    this.webView.CoreWebView2.Navigate(url);
+                    Debug.WriteLine($"[Monitor {this.id}] Navigation initiated via CoreWebView2.Navigate()");
+                } catch (Exception navEx) {
+                    Debug.WriteLine($"[Monitor {this.id}] Navigation failed: {navEx.Message}");
+                    throw;
+                }
+
+                Debug.WriteLine($"[Monitor {this.id}] PerformWebView2Initialization complete, will wait for NavigationCompleted event");
+            }
+            catch (Exception ex) when (this.IsPreviewGone()) {
+                // The preview box closed while WebView2 was starting: nothing to report, just exit
+                Debug.WriteLine($"[Monitor {this.id}] Preview closed during initialization: {ex.Message}");
+                if (!this.IsDisposed) this.Close();
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"[Monitor {this.id}] ERROR: {ex.Message}");
+                Debug.WriteLine($"[Monitor {this.id}] Stack trace: {ex.StackTrace}");
+                MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
+                    "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         public Monitor(Rectangle Bounds, int id, Screensaver screensaver): this(id, screensaver) {
@@ -96,46 +234,146 @@ namespace RPS {
             Rectangle ParentRect;
             GetClientRect(previewHwnd, out ParentRect);
             Size = ParentRect.Size;
+
+            // Close when the preview box goes away. Closing the box destroys this window with it, but only once it is
+            // attached; if the box closed while RPS was starting (e.g. clicking through screensavers in Screen Saver
+            // Settings), SetParent fails and RPS would otherwise keep running unseen.
+            this.previewParent = previewHwnd;
+            this.previewWatchdog = new System.Windows.Forms.Timer { Interval = 250 };
+            this.previewWatchdog.Tick += (s, e) => {
+                if (IsWindow(this.previewParent)) return;
+                this.previewWatchdog.Stop();
+                Debug.WriteLine($"[Monitor {this.id}] Preview window gone, closing");
+                if (!this.IsDisposed) this.Close();
+            };
+            this.previewWatchdog.Start();
+            this.FormClosed += (s, e) => this.previewWatchdog.Dispose();
         }
 
+        /// <summary>True in preview mode once the preview box (the parent window) no longer exists.</summary>
+        private bool IsPreviewGone() {
+            return this.previewParent != IntPtr.Zero && (this.IsDisposed || !IsWindow(this.previewParent));
+        }
+
+        private IntPtr previewParent;
+        private System.Windows.Forms.Timer previewWatchdog;
+
+        [DllImport("user32.dll")]
+        static extern bool IsWindow(IntPtr hWnd);
+
         public void defaultShowHide() {
-            this.InvokeScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
-            this.InvokeScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + (this.id + 1))) });
-            this.InvokeScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + (this.id + 1))) });
-            this.InvokeScript("toggle", new string[] { "#filename .root", Convert.ToString(this.screensaver.config.getPersistantBool("showPathRoot")) });
-            this.InvokeScript("toggle", new string[] { "#filename .subfolders", Convert.ToString(this.screensaver.config.getPersistantBool("showPathSubfolders")) });
-            this.InvokeScript("toggle", new string[] { "#filename .filename", Convert.ToString(this.screensaver.config.getPersistantBool("showPathFilename")) });
-            this.InvokeScript("toggle", new string[] { "#filename .extension", Convert.ToString(this.screensaver.config.getPersistantBool("showPathExtension")) });
-            this.InvokeScript("toggle", new string[] { "#indexprogress", Convert.ToString(this.screensaver.config.getPersistantBool("showIndexProgressM" + (this.id + 1))) });
+            this.PostScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
+            this.PostScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + (this.id + 1))) });
+            this.PostScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + (this.id + 1))) });
+            this.PostScript("toggle", new string[] { "#filename .root", Convert.ToString(this.screensaver.config.getPersistantBool("showPathRoot")) });
+            this.PostScript("toggle", new string[] { "#filename .subfolders", Convert.ToString(this.screensaver.config.getPersistantBool("showPathSubfolders")) });
+            this.PostScript("toggle", new string[] { "#filename .filename", Convert.ToString(this.screensaver.config.getPersistantBool("showPathFilename")) });
+            this.PostScript("toggle", new string[] { "#filename .extension", Convert.ToString(this.screensaver.config.getPersistantBool("showPathExtension")) });
+            this.PostScript("toggle", new string[] { "#indexprogress", Convert.ToString(this.screensaver.config.getPersistantBool("showIndexProgressM" + (this.id + 1))) });
 
             string clockType = this.screensaver.config.getPersistantString("clockM" + (this.id + 1));
             if (clockType == null) clockType = "none";
-            this.InvokeScript("toggle", new string[] { "#clock", Convert.ToString(!clockType.Equals("none")) });
-            this.InvokeScript("setClockType", new string[] { clockType });
-            this.InvokeScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + (this.id + 1)) });
+            this.PostScript("toggle", new string[] { "#clock", Convert.ToString(!clockType.Equals("none")) });
+            this.PostScript("setClockType", new string[] { clockType });
+            this.PostScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + (this.id + 1)) });
+        }
+
+        /// <summary>
+        /// Posts keyboard and mouse input from the page to WebView_WebMessageReceived.
+        /// </summary>
+        internal const string InputForwardingScript = WebView2Helper.KeyForwardingScript + @"
+(function() {
+    var webview = window.chrome && window.chrome.webview;
+    if (!webview) return;
+    function post(message) { try { webview.postMessage(message); } catch (e) { } }
+    window.addEventListener('mousemove', function() { post({ type: 'mousemove' }); }, true);
+    window.addEventListener('mouseup', function(e) { post({ type: 'mouseup', button: e.button }); }, true);
+})();
+";
+
+        /// <summary>Adds a stylesheet at the end of the page head (after the page's own stylesheets).</summary>
+        internal static string CustomCssScript(string href) {
+            return "document.addEventListener('DOMContentLoaded', function() { var l = document.createElement('link'); " +
+                "l.rel = 'stylesheet'; l.href = " + JsonConvert.SerializeObject(href) + "; document.head.appendChild(l); });";
+        }
+
+        private void WebView_WebMessageReceived(object sender, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e) {
+            string json = e.WebMessageAsJson;
+            // Handlers may call back into the pages synchronously, so run them after this WebView2 event returns
+            this.BeginInvoke(new Action(() => this.onPageInput(json)));
+        }
+
+        private void onPageInput(string json) {
+            if (WebView2Helper.TryParseKeyDown(json, out Keys key)) {
+                this.screensaver.KeyDownFromPage(key);
+                return;
+            }
+            Newtonsoft.Json.Linq.JObject message;
+            try {
+                message = Newtonsoft.Json.Linq.JObject.Parse(json);
+            } catch (Newtonsoft.Json.JsonException) {
+                return;
+            }
+            switch ((string)message["type"]) {
+                case "mousemove":
+                    // Same as the application's mouse message filter: compare real screen positions
+                    this.screensaver.MouseMove(this, new MouseEventArgs(MouseButtons.None, 0, Control.MousePosition.X, Control.MousePosition.Y, 0));
+                    break;
+                case "mouseup":
+                    MouseButtons button = (int)message["button"] == 2 ? MouseButtons.Right : MouseButtons.Left;
+                    this.screensaver.MouseClickFromPage(new MouseEventArgs(button, 1, Control.MousePosition.X, Control.MousePosition.Y, 0));
+                    break;
+            }
         }
 
         private void WebView_NavigationCompleted(object sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e) {
-            if (!e.IsSuccess) {
-                MessageBox.Show($"Navigation failed: {e.WebErrorStatus}", "Navigation Error");
+            // WebView2 holds back its callbacks while one of its event handlers is running, so the synchronous
+            // browser calls in onPageLoaded would deadlock here. Run them right after this handler returns.
+            bool isSuccess = e.IsSuccess;
+            var webErrorStatus = e.WebErrorStatus;
+            this.BeginInvoke(new Action(() => {
+                // The window can close before or during page setup (e.g. the Screen Saver Settings preview is closed or
+                // restarted while the page loads); there is nothing left to set up then.
+                if (this.IsWindowGone()) return;
+                try {
+                    this.onPageLoaded(isSuccess, webErrorStatus);
+                } catch (Exception ex) when (this.IsWindowGone()) {
+                    Debug.WriteLine($"[Monitor {this.id}] Window closed during page setup: {ex.Message}");
+                }
+            }));
+        }
+
+        private bool IsWindowGone() {
+            return this.IsDisposed || this.Disposing || this.webView == null || this.webView.IsDisposed || this.webView.CoreWebView2 == null;
+        }
+
+        private void onPageLoaded(bool isSuccess, Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus webErrorStatus) {
+            Debug.WriteLine($"[Monitor {this.id}] WebView_NavigationCompleted - IsSuccess: {isSuccess}");
+
+            if (!isSuccess) {
+                Debug.WriteLine($"[Monitor {this.id}] Navigation failed: {webErrorStatus}");
+                MessageBox.Show($"Navigation failed: {webErrorStatus}", "Navigation Error");
                 return;
             }
 
+            Debug.WriteLine($"[Monitor {this.id}] Navigation succeeded, Source: {this.webView.Source}");
+
+            // window.external is installed before the page's scripts run (see PerformWebView2Initialization)
+
             // Check if correct document loaded (not about:blank)
             if (this.webView.Source != null && this.webView.Source.Segments.Last().Equals(Constants.MonitorHtmlFile)) {
+                Debug.WriteLine($"[Monitor {this.id}] Correct document loaded: {Constants.MonitorHtmlFile}");
 
                 string classes = "monitor" + (this.id + 1);
                 if (this.screensaver.monitors.Length > 1) classes += " multimonitor";
                 if (this.screensaver.readOnly) classes += " readonly";
+                Debug.WriteLine($"[Monitor {this.id}] Setting body classes: {classes}");
 
                 // Set body classes using the Config helper
                 this.screensaver.config.SetWebViewBodyClasses(this.browser, this.screensaver.action, classes);
 
                 // Set identify element
-                var identifyElement = browser.GetElementById("identify");
-                if (identifyElement != null) {
-                    identifyElement.InnerText = Convert.ToString(this.id+1);
-                }
+                browser.PostRaw("var e = document.getElementById(\"identify\"); if (e) e.innerText = " + JsonConvert.SerializeObject(Convert.ToString(this.id + 1)) + ";");
 
                 // Focus webView to ensure key strokes are captured
                 this.webView.Focus();
@@ -145,40 +383,22 @@ namespace RPS {
 
                 // Set defaults for monitor.html
                 if (this.screensaver.config.persistantLoaded()) {
+                    Debug.WriteLine($"[Monitor {this.id}] Calling defaultShowHide()");
                     this.defaultShowHide();
                 }
-                
+
+                Debug.WriteLine($"[Monitor {this.id}] Calling showImage(true)");
                 this.showImage(true);
+
+                // NOW start the timer after everything is ready
+                Debug.WriteLine($"[Monitor {this.id}] Starting timer with interval 1ms");
+                this.timer.Interval = 1;
+                this.startTimer();
+
+                Debug.WriteLine($"[Monitor {this.id}] WebView_NavigationCompleted complete");
+            } else {
+                Debug.WriteLine($"[Monitor {this.id}] Wrong document loaded or null source");
             }
-        }
-
-        private async void Monitor_Load(object sender, EventArgs e) {
-            try {
-                // Initialize WebView2 asynchronously with this Monitor instance as host object
-                await browser.InitializeAsync(this, "monitor");
-
-                // Set up virtual host name mapping for local files
-                string dataFolder = Path.GetDirectoryName(Constants.getDataFolder(Constants.MonitorHtmlFile));
-                this.webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                    "rps.local", 
-                    dataFolder, 
-                    Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
-
-                // Set up navigation completed handler
-                this.webView.NavigationCompleted += WebView_NavigationCompleted;
-
-                _isWebViewInitialized = true;
-
-                // Navigate using virtual host name
-                browser.Navigate($"https://rps.local/{Constants.MonitorHtmlFile}");
-            }
-            catch (Exception ex) {
-                MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
-                    "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-
-            this.timer.Interval = 1;
-            this.startTimer();
         }
 
         public void startTimer() {
@@ -200,7 +420,7 @@ namespace RPS {
                 previousInfo = this.priorityInfo;
                 this.priorityInfo = info;
                 try {
-                    this.browser.InvokeScript("showPriorityInfo", info, Convert.ToString(fade));
+                    this.browser.PostScript("showPriorityInfo", info, Convert.ToString(fade));
                 } catch (Exception e) {
                     Debug.WriteLine("showInfoOnMonitor " + e.Message);
                     // TODO: log to debug file?
@@ -209,21 +429,21 @@ namespace RPS {
             } else {
                 previousInfo = this.info;
                 this.info = info;
-                this.browser.InvokeScript("showInfo", info, Convert.ToString(fade));
+                this.browser.PostScript("showInfo", info, Convert.ToString(fade));
             }
             return previousInfo;
         }
 
         public void downloadProgressIndicator(int i) {
-            this.browser.InvokeScript("downloadProgressIndicator", Convert.ToString(i));
+            this.browser.PostScript("downloadProgressIndicator", Convert.ToString(i));
         }
 
         public void hideUpdateInfo() {
-            this.browser.InvokeScript("hideUpdateInfo");
+            this.browser.PostScript("hideUpdateInfo");
         }
 
         public void showUpdateInfo(string info) {
-            this.browser.InvokeScript("showUpdateInfo", info);
+            this.browser.PostScript("showUpdateInfo", info);
         }
 
         public long imageId() {
@@ -257,6 +477,11 @@ namespace RPS {
             return this.browser.InvokeScript(script, parameters);
         }
 
+        /// <summary>Calls a monitor page function without waiting (see WebView2SyncWrapper.PostScript).</summary>
+        public void PostScript(string script, params string[] parameters) {
+            this.browser.PostScript(script, parameters);
+        }
+
         public bool backupImageCheck(bool backItUp) {
             bool backedUp = true; // default to true to enable save without backup option
             if (backItUp) {
@@ -278,7 +503,7 @@ namespace RPS {
             //Console.WriteLine("exifRotate: " + this.imageSettings["exifRotate"]);
             this.imageSettings["exifRotate"] = (deg + Convert.ToInt32(this.imageSettings["exifRotate"])) % 360;
             this.resizeRatio(Convert.ToInt32(this.imageSettings["exifRotate"]));
-            this.browser.InvokeScript("setImageRotation", Convert.ToString(this.imageSettings["exifRotate"]), this.imageSettings["resizeRatio"].ToString());
+            this.browser.PostScript("setImageRotation", Convert.ToString(this.imageSettings["exifRotate"]), this.imageSettings["resizeRatio"].ToString());
 
             if (this.screensaver.config.getPersistantBool("saveExifOnRotation")) {
                 bool backedUp = backupImageCheck(this.screensaver.config.getPersistantBool("backupExifOnRotation"));
@@ -290,7 +515,7 @@ namespace RPS {
                     // Try reading orientation from file to ensure it's up to date
                     try {
                         orientation = Convert.ToByte(this.screensaver.fileNodes.exifToolCommand(Convert.ToString(this.currentImage["path"]) + "\n-Orientation#").Replace("Orientation\t", ""));
-                    } catch (Exception e) {
+                    } catch (Exception) {
                         orientation = 1;
                         if (this.quickMetadata.metadata.ContainsKey("orientation#")) {
                             orientation = Convert.ToByte(this.quickMetadata.metadata["orientation#"]);
@@ -381,7 +606,7 @@ namespace RPS {
                 Rectangle oldR;
                 Rectangle coverR;
                 if (rotate == 90 || rotate == 270) {
-                    // Internet Explorer fits image into boundaries before rotating
+                    // The page fits the image into the boundaries before the CSS rotate transform is applied
                     // Swap width, height values
                     // Determine size ratio between un-rotated and rotated image
                     this.imageSettings["resizeRatioCover"] = null;
@@ -410,7 +635,7 @@ namespace RPS {
                 } else {
                 }
                 if (this.screensaver.config.getPersistantBool("stretchSmallImages") && width < this.Bounds.Width && height < this.Bounds.Height) {
-                    // Check if IE will resize the image before rotation
+                    // Check if the page will resize the image before rotation
                     float ratio = 1;
                     if ((rotate == 90 || rotate == 270) && (height < this.Bounds.Width || width < this.Bounds.Height)) {
                         newR = Constants.FitIntoBounds(new Rectangle(this.Bounds.Location, new Size(height, width)), this.Bounds, false, false);
@@ -464,7 +689,7 @@ namespace RPS {
                     if (rawMetadata == null) {
                         try {
                             rawMetadata = this.screensaver.fileNodes.exifToolGetMetadata(Convert.ToString(this.currentImage["path"]) + Constants.ExifToolMetadataOptions, Convert.ToInt32(this.currentImage["id"]));
-                        } catch (System.IO.FileNotFoundException fnfe) {
+                        } catch (System.IO.FileNotFoundException) {
                             this.imageSettings["metadata"] = "ExifTool not found: '" + this.screensaver.config.getPersistant("exifTool") + "'";
                         } catch (Exception e) {
                             this.imageSettings["metadata"] = e.Message;
@@ -476,14 +701,11 @@ namespace RPS {
                     this.imageSettings["metadata"] = this.quickMetadata.fillTemplate();
                 }
                 this.imageSettings["mediatype"] = "image";
-                if (Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")).IndexOf(Path.GetExtension(Convert.ToString(this.currentImage["path"]).ToLower())) > -1) {
+                if (MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")), Convert.ToString(this.currentImage["path"]))) {
                     this.imageSettings["mediatype"] = "video";
                 }
-                switch(Path.GetExtension(Convert.ToString(this.currentImage["path"]).ToLower())) {
-                    case ".wmv": case ".avi":
-                        this.imageSettings["mediatype"] = "object";
-                    break;
-                }
+                // IE played .wmv/.avi through the Windows Media Player ActiveX control ("object"); WebView2 plays
+                // what Chromium can decode and the page reports anything else through jsMediaFailed.
                 switch (Convert.ToString(this.imageSettings["mediatype"])) {
                     case "image":
                         this.imageSettings["stretchSmallImages"] = this.screensaver.config.getPersistantBool("stretchSmallImages");
@@ -572,7 +794,6 @@ namespace RPS {
                             }
                         }
                     break;
-                    case "object": 
                     case "video":
                         this.imageSettings["stretchSmallVideos"] = this.screensaver.config.getPersistantBool("stretchSmallVideos");
                         this.imageSettings["showcontrols"] = this.screensaver.config.getPersistantBool("showControls");
@@ -585,7 +806,9 @@ namespace RPS {
         }
 
         public void showImage(bool animated) {
+            Debug.WriteLine($"[Monitor {this.id}] showImage START - currentImage: {(this.currentImage != null ? "not null" : "null")}");
             if (this.currentImage != null) {
+                Debug.WriteLine($"[Monitor {this.id}] showImage - path: {Convert.ToString(this.currentImage["path"])}");
                 this.imageSettings["play.interval"] = this.timer.Interval;
                 this.imageSettings["animated"] = Convert.ToString(animated).ToLower();
                 if (animated) {
@@ -593,7 +816,7 @@ namespace RPS {
                 }
                 try {
                     var bgw = new BackgroundWorker();
-                    if (this.screensaver.config.getPersistantBool("rawUseConverter") && (Convert.ToString(this.screensaver.config.getPersistant("rawExtensions")).IndexOf(Path.GetExtension(Convert.ToString(this.currentImage["path"])).ToLower()) > -1)) {
+                    if (this.screensaver.config.getPersistantBool("rawUseConverter") && MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("rawExtensions")), Convert.ToString(this.currentImage["path"]))) {
                         this.info = this.showInfoOnMonitor("Converting from RAW to JPEG <span class='wait'></span>", false, false);
                     }
                     bgw.DoWork += (object sender, DoWorkEventArgs e) => {
@@ -652,13 +875,18 @@ namespace RPS {
                                     "scale from: " + this.imageSettings["panzoom.scale.from"] + "<br/>" +
                                     "scale to: " + this.imageSettings["panzoom.scale.to"] + "<br/>" +
                                     this.imageSettings["metadata"];*/
-                            } catch (Exception ex) {
+                            } catch (Exception) {
                                 this.imageSettings["effect"] = null;
                             }
                         }
                         this.showInfoOnMonitor(this.info, false, true);
                         try {
-                            this.browser.InvokeScript("showImage", Convert.ToString(e.Result), "<span class='folder'>" + Convert.ToString(this.currentImage["path"]) + "</span>", JsonConvert.SerializeObject(this.imageSettings));
+                            // Convert file path to virtual host URL for WebView2
+                            string imageUrl = ConvertFilePathToVirtualUrl(Convert.ToString(e.Result));
+                            string displayPath = Convert.ToString(this.currentImage["path"]);
+
+                            Debug.WriteLine($"[Monitor {this.id}] Calling showImage with URL: {imageUrl}");
+                            this.browser.PostScript("showImage", imageUrl, "<span class='folder'>" + displayPath + "</span>", JsonConvert.SerializeObject(this.imageSettings));
                         } catch (Exception f) {
                             this.showInfoOnMonitor(f.Message, true);
                         }
@@ -962,12 +1190,42 @@ namespace RPS {
             }
         }
 
+        /// <summary>Unsupported media skipped in a row; reset by a normal slide change so a library of only
+        /// unsupported files can't make the monitor skip endlessly.</summary>
+        private int skippedMedia = 0;
+        internal const int MaxSkippedMedia = 10;
+
+        /// <summary>
+        /// Called by monitor.js when the browser can't decode the shown media (e.g. .avi/.wmv/.mpg videos, which IE
+        /// played through the Windows Media Player ActiveX control, or JPEG XR images): skip to the next item
+        /// instead of leaving a blank slide up for the whole interval.
+        /// </summary>
+        public void jsMediaFailed(string source) {
+            if (this.IsDisposed || this.currentImage == null) return;
+            string path = Convert.ToString(this.currentImage["path"]);
+            // Ignore late errors for media that is no longer the current item
+            if (!string.Equals(PhotoServer.PathFromUrl(source), path, StringComparison.OrdinalIgnoreCase)) return;
+            if (++this.skippedMedia > MaxSkippedMedia) {
+                this.showInfoOnMonitor("Can't display '" + Path.GetFileName(path) + "' (format not supported)");
+                return;
+            }
+            this.showInfoOnMonitor("Skipped '" + Path.GetFileName(path) + "' (format not supported)");
+            bool timerRunning = this.timer.Enabled;
+            this.timer.Stop();
+            this.nextImage(1, false);
+            this.showImage(true);
+            if (timerRunning) {
+                this.setTimerInterval();
+                this.timer.Start();
+            }
+        }
+
         public void setTimerInterval() {
             if (this.id == 0 || !this.screensaver.config.syncMonitors()) {
                 int timeout;
                 try {
                     timeout = Convert.ToInt32(this.screensaver.config.getPersistant("timeout")) * 1000;
-                } catch (Exception e) {
+                } catch (Exception) {
                     timeout = 10;
                 }
                 if (timeout < 1) timeout = 1000;
@@ -977,12 +1235,12 @@ namespace RPS {
                     rnd.Next();
                     try {
                         min = Math.Min(timeout, Convert.ToInt32(this.screensaver.config.getPersistant("timeoutMax")) * 1000);
-                    } catch (Exception e) {
+                    } catch (Exception) {
                         min = 10;
                     }
                     try {
                         max = Math.Max(timeout, Convert.ToInt32(this.screensaver.config.getPersistant("timeoutMax")) * 1000);
-                    } catch (Exception e) {
+                    } catch (Exception) {
                         max = 20;
                     }
                     if (min < 1000) min = 1000;
@@ -1001,14 +1259,19 @@ namespace RPS {
         }
 
         public void timer_Tick(object sender, EventArgs e) {
+            Debug.WriteLine($"[Monitor {this.id}] timer_Tick START");
+            this.skippedMedia = 0;
             bool panoramaShownPreviously = this.isMonitor0PanoramaImage(true);
             this.nextImage(1, panoramaShownPreviously);
+            Debug.WriteLine($"[Monitor {this.id}] nextImage called, currentImage: {(this.currentImage != null ? "not null" : "null")}");
             if (this.currentImage == null || Convert.ToString(this.currentImage["path"]) == "") {
+                Debug.WriteLine($"[Monitor {this.id}] No current image, doubling interval");
                 this.timer.Interval *= 2;
                 if (this.screensaver.config.persistantLoaded() && this.timer.Interval > Convert.ToInt32(this.screensaver.config.getPersistant("timeout")) * 1000) {
                     this.setTimerInterval();
                 }
             } else {
+                Debug.WriteLine($"[Monitor {this.id}] Have image, path: {Convert.ToString(this.currentImage["path"])}");
                 this.setTimerInterval();
                 this.showImage(true);
                 if (this.id == 0 && this.screensaver.config.syncMonitors()) {

@@ -63,7 +63,7 @@ namespace ExifTool
         }
 
         ~Wrapper() {
-            this.Stop();
+            try { this.Stop(); } catch (Exception) { }
         }
 
         private void OutputDataReceived(object sender, DataReceivedEventArgs e)
@@ -114,6 +114,14 @@ namespace ExifTool
             this.proc.StandardInput.WriteLine("-ver\n-execute0000");
             waitHandle.WaitOne();
 
+            // exiftool.exe is a launcher that runs Perl (exiftool_files) as a child process, which is running by now.
+            // Put both in a job that Windows closes when RPS exits, so they cannot outlive RPS even if it is killed.
+            try {
+                if (this.proc != null) KillOnExitJob.AddProcessTree(this.proc.Id);
+            } catch (Exception e) {
+                Debug.WriteLine("[ExifTool] Could not add exiftool to the job object: " + e.Message);
+            }
+
             Status = Statuses.Ready;
         }
 
@@ -154,44 +162,30 @@ namespace ExifTool
             }
         }
 
+        /// <summary>
+        /// Stops exiftool and its child process. Safe to call in any state and more than once.
+        /// Must be called explicitly: .NET (unlike .NET Framework) does not run finalizers when the app exits.
+        /// </summary>
         public void Stop()
         {
-            // Uncommented 12/01/2015 to avoid error onexit when exiftool.exe not found
-            if (Status == Statuses.Stopped) return;
-            if(Status != Statuses.Ready)
-                throw new InvalidOperationException("Process must be ready");
-
-            Status = Statuses.Stopping;
-
-            waitHandle.Reset();
-            try {
-                if (this.proc != null) this.proc.StandardInput.WriteLine("-stay_open\nFalse\n");
-            } catch (System.ObjectDisposedException ode) {
-            }
-            Wrapper.KillProcessAndChildren(this.proc);
-            Status = Statuses.Stopped;
-/*            if (!waitHandle.WaitOne(2500))
-            {
-                if (this.proc != null)
-                {
-                    //silently swallow an eventual exception
-                    try
-                    {
-                        Wrapper.KillProcessAndChildren(this.proc);
-                        //this.proc.CloseMainWindow();
-                        //this.proc.Kill();
-                        this.proc.WaitForExit(2000);
-                        this.proc.Dispose();
-                    }
-                    catch { }
-
-                    this.proc = null;
-                }
-
+            Process p = this.proc;
+            if (Status == Statuses.Stopped || p == null) {
                 Status = Statuses.Stopped;
-            }*/
+                return;
+            }
+            Status = Statuses.Stopping;
+            try {
+                p.StandardInput.WriteLine("-stay_open\nFalse\n");
+            } catch (Exception) {
+                // Already exited or stdin closed
+            }
+            try {
+                Wrapper.KillProcessAndChildren(p);
+            } catch (Exception) {
+                // Already exited
+            }
+            Status = Statuses.Stopped;
         }
-
         // TODO if mistery  System.NullReferenceException: Object reference not set to an instance of an object. exceptions keep occuring make
         // seprate method for each line in function to determine where it goes wrong.
         public string SendCommand(string cmd)
@@ -230,12 +224,9 @@ namespace ExifTool
 
         public void Dispose()
         {
-            Debug.Assert(Status == Statuses.Ready || Status == Statuses.Stopped, "Invalid state");
-
-            if(proc != null && Status == Statuses.Ready)
-                Stop();
-
-            waitHandle.Dispose();
+            Stop();
+            // waitHandle is left to the GC: a background worker may still be waiting on it while RPS exits
+            GC.SuppressFinalize(this);
         }
 
         #endregion

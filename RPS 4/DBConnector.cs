@@ -2,7 +2,8 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
+using System.Globalization;
 using System.IO;
 using System.Data;
 using System.Diagnostics;
@@ -13,6 +14,103 @@ using System.Windows.Forms;
  **/
 
 namespace RPS {
+    /// <summary>
+    /// Keeps Microsoft.Data.Sqlite behaving like System.Data.SQLite did for this app, so databases
+    /// written by earlier versions read the same and new rows are stored in the same format.
+    /// </summary>
+    public static class SqliteCompat {
+        /// <summary>Format System.Data.SQLite used for DateTime values (ISO8601, local time, no zone).</summary>
+        public const string DateFormat = "yyyy-MM-dd HH:mm:ss.fffffff";
+
+        public static string ConnectionString(string dataSource) {
+            // Pooling would keep the file open after Close(); the app copies and deletes these files.
+            return new SqliteConnectionStringBuilder { DataSource = dataSource, Pooling = false }.ToString();
+        }
+
+        /// <summary>Converts a parameter value to the form System.Data.SQLite stored.</summary>
+        public static object ToDb(object value) {
+            if (value is DateTime dt) return dt.ToString(DateFormat, CultureInfo.InvariantCulture);
+            return value ?? DBNull.Value;
+        }
+
+        /// <summary>
+        /// DataTable.Load replacement. Microsoft.Data.Sqlite reports values by storage class, while
+        /// System.Data.SQLite typed columns by their declared type; this keeps the old column types
+        /// (DATETIME as DateTime, INTEGER as long) and disposes the reader.
+        /// </summary>
+        public static DataTable Load(SqliteDataReader reader) {
+            DataTable dt = new DataTable();
+            using (reader) {
+                int n = reader.FieldCount;
+                string[] declared = new string[n];
+                for (int i = 0; i < n; i++) {
+                    try { declared[i] = reader.GetDataTypeName(i); } catch (Exception) { declared[i] = null; }
+                }
+                List<object[]> rows = new List<object[]>();
+                while (reader.Read()) {
+                    object[] values = new object[n];
+                    reader.GetValues(values);
+                    rows.Add(values);
+                }
+                for (int i = 0; i < n; i++) {
+                    Type type = DeclaredType(declared[i]);
+                    if (type == null) {
+                        // No usable declared type (expressions, PRAGMA, NUMERIC): use the values' own type when consistent.
+                        foreach (object[] row in rows) {
+                            if (row[i] == null || row[i] is DBNull) continue;
+                            if (type == null) type = row[i].GetType();
+                            else if (type != row[i].GetType()) { type = typeof(object); break; }
+                        }
+                        if (type == null) type = typeof(object);
+                    }
+                    string name = reader.GetName(i);
+                    string unique = name;
+                    for (int k = 1; dt.Columns.Contains(unique); k++) unique = name + k;
+                    dt.Columns.Add(unique, type);
+                }
+                dt.BeginLoadData();
+                foreach (object[] row in rows) {
+                    object[] converted = new object[n];
+                    for (int i = 0; i < n; i++) converted[i] = Convert(row[i], dt.Columns[i].DataType);
+                    dt.Rows.Add(converted);
+                }
+                dt.EndLoadData();
+            }
+            return dt;
+        }
+
+        private static Type DeclaredType(string declared) {
+            if (string.IsNullOrEmpty(declared)) return null;
+            string t = declared.ToUpperInvariant();
+            if (t.Contains("INT")) return typeof(long);
+            if (t.Contains("DATE") || t.Contains("TIME")) return typeof(DateTime);
+            if (t.Contains("REAL") || t.Contains("FLOA") || t.Contains("DOUB")) return typeof(double);
+            if (t.Contains("BOOL")) return typeof(bool);
+            if (t.Contains("BLOB")) return typeof(byte[]);
+            if (t.Contains("CHAR") || t.Contains("CLOB") || t.Contains("TEXT")) return typeof(string);
+            return null;
+        }
+
+        private static object Convert(object value, Type type) {
+            if (value == null || value is DBNull || type == typeof(object) || type.IsInstanceOfType(value)) return value ?? DBNull.Value;
+            try {
+                if (type == typeof(DateTime)) {
+                    if (value is string s) return DateTime.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.None);
+                    if (value is double julian) return DateTime.FromOADate(julian - 2415018.5);
+                    if (value is long ticks) return new DateTime(ticks);
+                }
+                if (type == typeof(bool) && value is string b) {
+                    if (bool.TryParse(b, out bool parsed)) return parsed;
+                    return System.Convert.ToInt64(b, CultureInfo.InvariantCulture) != 0;
+                }
+                if (type == typeof(string) && value is byte[] bytes) return Encoding.UTF8.GetString(bytes);
+                return System.Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
+            } catch (Exception) {
+                return DBNull.Value;
+            }
+        }
+    }
+
     public class SortOrder {
         public enum Direction { ASC, DESC };
         public Direction direction;
@@ -58,8 +156,7 @@ namespace RPS {
 
         private string filename;
         private DBTableDefinition tableDefinition;
-        public SQLiteConnection connection;
-        private SQLiteCommand command;
+        public SqliteConnection connection;
         private bool keepInMemory;
 
 
@@ -70,7 +167,7 @@ namespace RPS {
             this.tableDefinition = tableDefinition;
             this.keepInMemory = keepInMemory;
             if (this.keepInMemory) {
-                this.connection = new SQLiteConnection("Data Source=:memory:;Version=3;Connect Timeout=10");
+                this.connection = new SqliteConnection(SqliteCompat.ConnectionString(":memory:"));
                 this.connection.Open();
                 this.loadDBFromFile();
             } else {
@@ -79,14 +176,14 @@ namespace RPS {
             }
         }
         
-        public static string ToReadableString(SQLiteCommand command) {
+        public static string ToReadableString(SqliteCommand command) {
             StringBuilder builder = new StringBuilder();
             string sql = command.CommandText;
             builder.AppendLine("");
             if (command.Parameters.Count > 0)
                 builder.AppendLine("With the following parameters.");
 
-            foreach (SQLiteParameter param in command.Parameters) {
+            foreach (SqliteParameter param in command.Parameters) {
                 sql = sql.Replace(param.ParameterName, param.Value.ToString());
                 builder.AppendFormat(
                     "     Paramater {0}: {1}",
@@ -98,41 +195,42 @@ namespace RPS {
             return builder.ToString();
         }
 
-        protected SQLiteConnection openCreateFileDB() {
+        protected SqliteConnection openCreateFileDB() {
             return this.openCreateFileDB(null);
         }
 
-        protected SQLiteConnection openCreateFileDB(string filename) {
-            SQLiteConnection filePersists;
+        protected SqliteConnection openCreateFileDB(string filename) {
+            SqliteConnection filePersists;
             if (filename == null) filename = this.filename;
             if (!File.Exists(filename)) {
                 if (!Directory.Exists(Path.GetDirectoryName(filename))) {
                     Directory.CreateDirectory(Path.GetDirectoryName(filename));
                 }
-                SQLiteConnection.CreateFile(filename);
-                filePersists = new SQLiteConnection("Data Source=" + filename + ";Version=3;");
+                // Opening a missing file creates it (Mode=ReadWriteCreate is the default)
+                filePersists = new SqliteConnection(SqliteCompat.ConnectionString(filename));
                 filePersists.Open();
-                SQLiteCommand sqlCommand = new SQLiteCommand(this.tableDefinition.CreateTableSQL(), filePersists);
+                SqliteCommand sqlCommand = new SqliteCommand(this.tableDefinition.CreateTableSQL(), filePersists);
                 sqlCommand.ExecuteNonQuery();
             } else {
-                filePersists = new SQLiteConnection("Data Source=" + filename + ";Version=3;");
+                filePersists = new SqliteConnection(SqliteCompat.ConnectionString(filename));
                 filePersists.Open();
 
                 // Check all DB columns exists
-                SQLiteCommand sqlCommand;
-                SQLiteDataReader sqlReader = null;
+                SqliteCommand sqlCommand;
+                SqliteDataReader sqlReader = null;
                 try {
-                    sqlCommand = new SQLiteCommand("PRAGMA TABLE_INFO(`" + this.tableDefinition.tablename + "`)", filePersists);
+                    sqlCommand = new SqliteCommand("PRAGMA TABLE_INFO(`" + this.tableDefinition.tablename + "`)", filePersists);
                     sqlReader = sqlCommand.ExecuteReader();
-                } catch (System.Data.SQLite.SQLiteException se) {
-                    if (se.ErrorCode == Convert.ToInt32(SQLiteErrorCode.Error)) {
+                } catch (SqliteException se) {
+                    // SQLITE_ERROR (1) or SQLITE_NOTADB (26): not a usable database, start a new one
+                    if (se.SqliteErrorCode == 1 || se.SqliteErrorCode == 26) {
                         filePersists.Close();
                         File.Delete(filename);
                         return this.openCreateFileDB(filename);
                     }
+                    throw;
                 }
-                DataTable dt = new DataTable();
-                dt.Load(sqlReader);
+                DataTable dt = SqliteCompat.Load(sqlReader);
                 bool createTable = false;
                 foreach(KeyValuePair<string, ColumnInfo> column in this.tableDefinition.columns) {
                     if (dt.Rows.Count == 0) createTable = true;
@@ -143,11 +241,11 @@ namespace RPS {
                         }
                     }
                     if (createTable) {
-                        sqlCommand = new SQLiteCommand(this.tableDefinition.CreateTableSQL(), filePersists);
+                        sqlCommand = new SqliteCommand(this.tableDefinition.CreateTableSQL(), filePersists);
                         try {
                             sqlCommand.ExecuteNonQuery();
-                        } catch (System.Data.SQLite.SQLiteException se) {
-                            if (se.ErrorCode == 5) {
+                        } catch (SqliteException se) {
+                            if (se.SqliteErrorCode == DatabaseIsLocked) {
                                 Cursor.Show();
                                 MessageBox.Show("The database file '" + filename + "' is locked" + Environment.NewLine + "Unlock database and try again.", "Database file locked", MessageBoxButtons.OK, MessageBoxIcon.Error);
                                 Application.Exit();
@@ -164,28 +262,28 @@ namespace RPS {
 
         protected void loadDBFromFile() {
             if (this.keepInMemory) {
-                SQLiteConnection filePersists = this.openCreateFileDB();
-                filePersists.BackupDatabase(this.connection, "main", "main", -1, null, 0);
+                SqliteConnection filePersists = this.openCreateFileDB();
+                filePersists.BackupDatabase(this.connection, "main", "main");
                 filePersists.Close();
             }
         }
 
         public void saveDBToFile() {
             if (this.keepInMemory) {
-                SQLiteConnection filePersists = this.openCreateFileDB();
-                this.connection.BackupDatabase(filePersists, "main", "main", -1, null, 0);
+                SqliteConnection filePersists = this.openCreateFileDB();
+                this.connection.BackupDatabase(filePersists, "main", "main");
                 filePersists.Close();
             }
         }
 
-        public SQLiteDataReader ExecuteReader(string query) {
-            SQLiteCommand sqlCommand = new SQLiteCommand(query, this.connection);
-            SQLiteDataReader sqlReader = sqlCommand.ExecuteReader();
+        public SqliteDataReader ExecuteReader(string query) {
+            SqliteCommand sqlCommand = new SqliteCommand(query, this.connection);
+            SqliteDataReader sqlReader = sqlCommand.ExecuteReader();
             return sqlReader;
         }
 
-        public SQLiteCommand ExecuteNonQuery(string query) {
-            SQLiteCommand sqlCommand = new SQLiteCommand(query, this.connection);
+        public SqliteCommand ExecuteNonQuery(string query) {
+            SqliteCommand sqlCommand = new SqliteCommand(query, this.connection);
             sqlCommand.ExecuteNonQuery();
             return sqlCommand;
         }
@@ -194,13 +292,11 @@ namespace RPS {
             this.connection.Close();
         }
 
-        public static DataRow executeReaderFirstDataRow(SQLiteCommand command) {
+        public static DataRow executeReaderFirstDataRow(SqliteCommand command) {
             try {
                 System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
                 sw.Start();
-                SQLiteDataReader reader = command.ExecuteReader();
-                DataTable dt = new DataTable();
-                dt.Load(reader);
+                DataTable dt = SqliteCompat.Load(command.ExecuteReader());
                 sw.Stop();
                 //Debug.WriteLine(DBConnector.ToReadableString(command) + " in " + sw.ElapsedMilliseconds + "ms");
                 if (dt.Rows.Count >= 1) {

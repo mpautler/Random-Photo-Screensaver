@@ -16,14 +16,13 @@ namespace RPS_Launcher {
         static int Main(string[] args) {
             const string HKLM = "HKEY_LOCAL_MACHINE\\";
             const string HKCU = "HKEY_CURRENT_USER\\";
-            string installOrDownload = "Please download the latest version from www.abscreensavers.com and try re-installing the screensaver.";
+            string installOrDownload = "Please try re-installing the screensaver.";
             string appName = "Random Photo Screensaver";
             string regSubKey = "Software\\abScreensavers.com\\" + appName;
             string regName = "installFolder";
-            string installDir = (string)Registry.GetValue(HKLM + regSubKey, regName, null);
-            if (installDir == null) {
-                installDir = (string)Registry.GetValue(HKCU + regSubKey, regName, null);
-            }
+            // Installers have written the key to the 64-bit and to the 32-bit registry view, so look in both
+            string installDir = ReadInstallFolder(RegistryHive.LocalMachine, regSubKey, regName)
+                ?? ReadInstallFolder(RegistryHive.CurrentUser, regSubKey, regName);
             if (installDir == null) {
                 MessageBox.Show("No registry entries found for " + appName + "." + Environment.NewLine +
                     "(Missing key: " + HKLM + regSubKey + "\\" + regName + Environment.NewLine +
@@ -58,6 +57,21 @@ namespace RPS_Launcher {
             }
             Console.WriteLine(installDir);
             return 0;
+        }
+
+        static string ReadInstallFolder(RegistryHive hive, string subKey, string name) {
+            foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 }) {
+                try {
+                    using (RegistryKey root = RegistryKey.OpenBaseKey(hive, view))
+                    using (RegistryKey key = root.OpenSubKey(subKey)) {
+                        string value = key?.GetValue(name) as string;
+                        if (!String.IsNullOrEmpty(value)) return value;
+                    }
+                } catch (Exception) {
+                    // Unreadable view: try the next one
+                }
+            }
+            return null;
         }
     }
 }

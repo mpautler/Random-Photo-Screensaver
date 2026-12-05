@@ -32,7 +32,6 @@ var NaturalText = {
 	"currentFilter": "~currentFilter~"
 }
 
-// Removed IE-specific fix
 NaturalText[null] = "...";
 
 var Filters = function() {
@@ -612,7 +611,7 @@ function getFancytreeNodeFromFullPath(path, addNode) {
 	}
 	pathElements = path.replace(/\\\\/g, "\\").trim().split("\\");
 	while(pathElements[pathElements.length-1] == "") pathElements.pop();
-	return getChildFromPathElements(pathElements, $("#foldersFancyTree").fancytree("getTree").rootNode, addNode);
+	return getChildFromPathElements(pathElements, $.ui.fancytree.getTree("#foldersFancyTree").rootNode, addNode);
 }
 
 function getFullPathFromFancytreeNode(node) {
@@ -638,7 +637,7 @@ function getFullPathFromFancytreeNode(node) {
 }
 
 function removeExclusion(folder) {
-	$.each($("#foldersFancyTree").fancytree("getTree").rootNode.findByKey(folder), function() {
+	$.each($.ui.fancytree.getTree("#foldersFancyTree").rootNode.findByKey(folder), function() {
 		if (this.extraClasses != null) this.extraClasses = this.extraClasses.replace(/excluded/g, "");
 		this.renderTitle();
 	});
@@ -648,12 +647,12 @@ function updateExcludedFolders() {
 	excludedFolders = $("#excludedSubfolders").val().trim().split("\n");
 
 	// Clear old selection
-	$.each($("#foldersFancyTree").fancytree("getTree").rootNode.findAll(""), function() {
+	$.each($.ui.fancytree.getTree("#foldersFancyTree").rootNode.findAll(""), function() {
 		if (this.extraClasses != undefined && this.extraClasses != null) this.extraClasses = this.extraClasses.replace(/excluded/g, "");
 	});
 
 	$.each(excludedFolders, function() {
-		$.each($("#foldersFancyTree").fancytree("getTree").rootNode.findByKey(this), function() {
+		$.each($.ui.fancytree.getTree("#foldersFancyTree").rootNode.findByKey(this), function() {
 			if (this.extraClasses == undefined) this.extraClasses = "excluded";
 			else {
 				if (this.extraClasses.indexOf("excluded") == -1) this.extraClasses += " excluded";
@@ -675,14 +674,6 @@ function applyFilter() {
 	}
 }
 
-function saveFilter() {
-	if (typeof(window.external.jsSaveFilter) !== "undefined") {
-		return window.external.jsSaveFilter($("#filter").val());
-	} else {
-		return alert("Can't save filter in preview browser mode");
-	}
-}
-
 function clearFilter() {
 //	$("#useFilter").attr("checked", false);
 	if (typeof(window.external.jsClearFilter) !== "undefined") {
@@ -700,12 +691,13 @@ function checkRawConverter() {
 		}
 	}
 	if (found) {
-		$("#rawUseConverter").attr("disabled", false);
+		$("#rawUseConverter").prop("disabled", false);
 		$(".noRaw").hide();
 		//settingChanged($("#rawConverter")[0]);
 	} else {
-		$("#rawUseConverter").attr("disabled", true);
-		$("#rawUseConverter").attr("checked", false);
+		// prop, not attr: jQuery 3's attr(..., false) no longer changes the live state
+		$("#rawUseConverter").prop("disabled", true);
+		$("#rawUseConverter").prop("checked", false);
 		$(".noRaw").show();
 	}
 }
@@ -713,8 +705,31 @@ function checkRawConverter() {
 /**
  * Called from RPS
  **/
+// Formats WebView2 shows; keep in step with MediaFormats.cs
+var supportedImageExtensions = [".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".webp", ".avif", ".svg", ".ico"];
+var supportedVideoExtensions = [".mp4", ".m4v", ".mov", ".webm", ".ogv"];
+
+// Warns about extensions in the image/video lists that can't be shown (files with them are skipped)
+function checkMediaExtensions() {
+	var unsupported = [];
+	[["#imageExtensions", supportedImageExtensions], ["#videoExtensions", supportedVideoExtensions]].forEach(function(list) {
+		($(list[0]).val() || "").toLowerCase().split(/[\s,;]+/).forEach(function(ext) {
+			ext = ext.replace(/^\*/, "");
+			if (ext == "" || ext == ".") return;
+			if (ext.charAt(0) != ".") ext = "." + ext;
+			if (list[1].indexOf(ext) < 0 && unsupported.indexOf(ext) < 0) unsupported.push(ext);
+		});
+	});
+	if (unsupported.length > 0) {
+		$("#unsupportedExtensions").text("Can't be shown, files are skipped: " + unsupported.join(" ")).show();
+	} else {
+		$("#unsupportedExtensions").hide();
+	}
+}
+
 function persistantConfigLoaded() {
 	checkRawConverter();
+	checkMediaExtensions();
 	$("#backgroundColour").spectrum("set", $("#backgroundColour").val());
 	$("#wallpaperBackgroundColour").spectrum("set", $("#wallpaperBackgroundColour").val());
 	$(".subOptions").each(function() {
@@ -754,11 +769,6 @@ jQuery.fn.highlightSlow = function () {
 }
 
 $(function(){
-	if ($('html').is('.lowIE')) {
-		alert('Please update to Internet Explorer 8 or newer');
-			oldIE = true;
-	}
-
 	// Rerun on refresh
 	persistantConfigLoaded();
 
@@ -813,6 +823,10 @@ $(function(){
 	/** End Advanced **/
 
 	$("#backgroundColour, #wallpaperBackgroundColour").spectrum({
+			// spectrum-colorpicker2: "color" keeps the legacy look (swatch only); no alpha or empty value
+			type: "color",
+			showAlpha: false,
+			allowEmpty: false,
 			showInput: true,
 			className: "full-spectrum",
 			showInitial: true,
@@ -870,7 +884,7 @@ $(function(){
 		$("input[type=radio]", this).each(function() {
 			var disabled = false;
 			if ($("input:radio[name=" + $(this).attr("name") + "]:checked").attr("id") != undefined) disabled = (this.id != $("input:radio[name=" + $(this).attr("name") + "]:checked").attr("id").toString());
-			$("." + this.id + " input, ." + this.id + " select, ." + this.id + " textarea").each(function() { $(this).attr("disabled", disabled); });
+			$("." + this.id + " input, ." + this.id + " select, ." + this.id + " textarea").each(function() { $(this).prop("disabled", disabled); });
 			$("." + this.id).each(function() {
 				$(this).toggleClass("disabled", disabled);
 		});
@@ -934,6 +948,8 @@ $(function(){
 		}
 	});
 
+	$("#imageExtensions, #videoExtensions").on('change keyup', checkMediaExtensions);
+
 	$("#rawConverter").on('change keyup' ,function(){
 		checkRawConverter();
 		settingChanged($("#rawConverter")[0]);
@@ -948,13 +964,6 @@ $(function(){
 			clearFilter();
 		} else {
 			applyFilter();
-		}
-	});
-
-	$("#gpuRendering").click(function() {
-		if (typeof(window.external.jsSetGPURendering) !== "undefined") {
-			settingChanged($("#gpuRendering")[0]);
-			window.external.jsSetGPURendering();
 		}
 	});
 
@@ -979,7 +988,7 @@ $(function(){
 		if (!$("#tree").is(":visible")) {
 			$(".toggleTreeTextareas").click();
 		}
-		$.each($("#foldersFancyTree").fancytree("getTree").getSelectedNodes(true), function(node){
+		$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 			this.makeVisible(true);
 		});
 	});
@@ -988,7 +997,7 @@ $(function(){
 		$("#textareas textarea").height($("#foldersFancyTree").height());
 		if ($("#tree").is(":visible")) {
 			var folders = "";
-			$.each($("#foldersFancyTree").fancytree("getTree").getSelectedNodes(true), function(node){
+			$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 				folders += getFullPathFromFancytreeNode(this) + "\n";
 			});
 			$('#folders').val(folders.trim());
@@ -996,7 +1005,7 @@ $(function(){
 			// Call $('#folders') before $.each as IE looses value after call!?!
 			folders = $('#folders').val().trim().split("\n");
 
-			$.each($("#foldersFancyTree").fancytree("getTree").getSelectedNodes(true), function(node){
+			$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 				this.setSelected(false);
 			});
 
@@ -1064,7 +1073,7 @@ function searchSettings(event) {
 	var sets = document.querySelectorAll(".set");
 	if (sets != undefined) {
 		for(var i = 0; i < sets.length; i++) {
-			if (sets[i].textContent.toLowerCase().contains(this.value.toLowerCase())) {
+			if (sets[i].textContent.toLowerCase().includes(this.value.toLowerCase())) {
 				sets[i].style.display = 'block';
 			} else {
 				sets[i].style.display = 'none';

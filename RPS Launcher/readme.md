@@ -13,7 +13,7 @@ Installation
 ------------
 If you only want to use the screensaver download the latest executable from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver). 
 
-RPS requires .Net 4.0 and Internet Explorer 8 (the latest version of IE is recommended though).
+RPS 5 requires the .NET 10 Desktop Runtime and the Microsoft Edge WebView2 Runtime (included in Windows 11).
 
 Compiling from source
 ---------------------

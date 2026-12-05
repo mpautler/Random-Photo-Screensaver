@@ -11,7 +11,8 @@ namespace RPS {
         public const int DebugFileLogSize = 10;
         public const string DataFolder = "data";
         public const string RawCacheFolder = "rawCache." + AppSettings.Abbr;
-        public const string devDataFolder = "../../data";
+        // From bin\Debug, bin\Debug\net10.0-windows and bin\x86\Debug\net10.0-windows to the project's data folder
+        public static readonly string[] devDataFolders = { "../../data", "../../../data", "../../../../data" };
         public const string ConfigHtmlFile = "config.html";
         public const string MonitorHtmlFile = "monitor.html";
         public const string EffectsJsonFile = "js/effects.json";
@@ -30,10 +31,6 @@ namespace RPS {
         public const string CloseOtherVersions = "<div class='small'>(" + AppSettings.Abbr + " is read only - close all instances of " + AppSettings.Abbr + " including settings windows and restart " + AppSettings.Abbr + ")</div>";
         public const string PressSForSetup = "<p>Press 'S' key to enter setup</p>";
 
-        public const string regkeyGPURendering = "SOFTWARE\\Microsoft\\Internet Explorer\\MAIN\\FeatureControl\\FEATURE_GPU_RENDERING";
-        public const string regkeyExecutable = AppSettings.Abbr + "4.exe";
-        public const string regkeyLauncher = AppSettings.Name + ".scr";
-        
         public enum Orientation {
             Horizontal = 1,
             Mirror_Horizontal = 2,
@@ -46,8 +43,6 @@ namespace RPS {
         }
 
         public const string rawFileConvertedExt = ".jpg";
-        //        public readonly string[] imageExtensions = { ".gif", ".png", ".jpeg", ".jpg", ".pcx", ".bmp" };
-  //      public readonly string[] movieExtensions = { ".avi", ".wmv", "mp4" };
 
         public static DBTableDefinition FileNodesDefinition = new DBTableDefinition(
             "FileNodes",
@@ -167,7 +162,6 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
                     }
                 }
             }
-            return 1;
         }
 
         public static Rectangle FitIntoBounds(Rectangle image, Rectangle boundingBox, bool stretchSmall, bool cover) {
@@ -272,47 +266,69 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
         }
 
         public static string getDataFolder(string filename) {
-            /** 
-             * 1. development folder 
-             * 2. user folder (C:\Users\[user name]\AppData\Local\[Random Photo Screensaver])
-             * 3. program data folder (C:\ProgramData\[Random Photo Screensaver])
-             * 4. executable folder
+            /**
+             * 1. development folder (the project's data folder, for builds run from bin\...)
+             * 2. executable folder: the pages that ship with this version
+             * 3. user folder (C:\Users\[user name]\AppData\Local\[Random Photo Screensaver])
+             * 4. program data folder (C:\ProgramData\[Random Photo Screensaver])
+             * The original version looked in 3 and 4 before 2, and its installer put the pages in 4. After an upgrade
+             * that folder still holds the old version's pages, so the executable folder must come first.
              **/
-            //Console.WriteLine("getDataFolder: " + filename);
-            string notFound = "";
-            string fullPath;
-
-            /* 1 */
-            fullPath = Path.Combine(Application.StartupPath, Constants.devDataFolder, filename);
-
-            /* 2 */
-            if (!File.Exists(fullPath)) {
-                notFound += fullPath + "\r\n";
-                fullPath = Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder, filename);
-
-                /* 3 */
-                if (!File.Exists(fullPath)) {
-                    notFound += fullPath + "\r\n";
-                    fullPath = Path.Combine(Constants.getProgramDataFolder(), Constants.DataFolder, filename);
-
-                    /* 4 */
-                    if (!File.Exists(fullPath)) {
-                        notFound += fullPath + "\r\n";
-                        fullPath = Path.Combine(Application.StartupPath, Constants.DataFolder, filename);
-                        requireFile(fullPath);
-                    }
-                }
+            List<string> candidates = new List<string>();
+            foreach (string dev in Constants.devDataFolders) {
+                string devFolder = Path.GetFullPath(Path.Combine(Application.StartupPath, dev));
+                // Only the project's own data folder; an installed copy must not pick up an unrelated folder
+                if (File.Exists(Path.Combine(devFolder, "..", "RPS 4.csproj"))) candidates.Add(Path.Combine(devFolder, filename));
             }
+            candidates.Add(Path.Combine(Application.StartupPath, Constants.DataFolder, filename));
+            candidates.Add(Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder, filename));
+            candidates.Add(Path.Combine(Constants.getProgramDataFolder(), Constants.DataFolder, filename));
+            foreach (string candidate in candidates) {
+                if (File.Exists(candidate)) return candidate;
+            }
+            string fallback = Path.Combine(Application.StartupPath, Constants.DataFolder, filename);
+            requireFile(fallback);
+            return fallback;
+        }
 
-            return fullPath;
+        public const string CustomMonitorCssFile = "custom.monitor.css";
+
+        /// <summary>
+        /// The user's own monitor stylesheet (css\custom.monitor.css), or null if there is none. The original version
+        /// loaded it from its data folder, which its installer put in C:\ProgramData; the user folder and the install
+        /// folder are checked as well. (_custom.monitor.css is only the sample to copy from and is not loaded.)
+        /// </summary>
+        public static string findCustomMonitorCss() {
+            string[] dataFolders = {
+                Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder),
+                Path.Combine(Constants.getProgramDataFolder(), Constants.DataFolder),
+                Path.Combine(Application.StartupPath, Constants.DataFolder),
+            };
+            foreach (string folder in dataFolders) {
+                string path = Path.Combine(folder, "css", CustomMonitorCssFile);
+                if (File.Exists(path)) return path;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// This version of RPS: RPS4's file version (AssemblyFileVersion). Read from the assembly itself, not
+        /// Application.ProductVersion, which belongs to whichever executable is running (e.g. a test host).
+        /// </summary>
+        public static readonly Version AppVersion = ReadAppVersion();
+
+        private static Version ReadAppVersion() {
+            var attribute = (System.Reflection.AssemblyFileVersionAttribute)Attribute.GetCustomAttribute(
+                typeof(Constants).Assembly, typeof(System.Reflection.AssemblyFileVersionAttribute));
+            return attribute != null && Version.TryParse(attribute.Version, out Version version) ? version : new Version(0, 0, 0, 0);
         }
 
         public static string getNiceVersion() {
-            Version version = new Version(Application.ProductVersion);
+            Version version = AppVersion;
             if (version.Revision == 0) {
                 if (version.Build == 0) return new Version(version.Major, version.Minor).ToString();
                 else return new Version(version.Major, version.Minor, version.Build).ToString();
-            } else return Application.ProductVersion;
+            } else return version.ToString();
         }
 
 /*         	

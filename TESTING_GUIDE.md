@@ -97,10 +97,11 @@ if (Test-Path $webview2Path) {
 - [ ] Save settings (tests data persistence)
 - [ ] Check if settings load on restart
 
-### Known Limitations (Phase 3 not complete)
-- ⚠️ Monitor/Preview mode not yet migrated (still uses WebBrowser)
-- ⚠️ Screensaver mode may have issues (Monitor.cs not migrated)
-- ✅ Config mode should work fully
+### Known Limitations
+- All modes (`/c`, `/s`, `/p`, `/w`) use WebView2; nothing uses the IE `WebBrowser` control any more.
+- Only formats Chromium decodes are shown; see "Supported formats" in `readme.md` (the lists are in
+  `RPS 4/MediaFormats.cs`). Others (`.avi`, `.wmv`, `.mpg`, `.tif`, JPEG XR `.wmp`, HEVC without hardware support)
+  are skipped with a "format not supported" message, and the settings page warns when the extension lists include them.
 
 ## Troubleshooting
 

@@ -93,19 +93,10 @@ namespace RPS {
                         ts.RootFolder.DeleteTask(taskName);
                     }
                 }
-            } catch (Exception e) {
+            } catch (Exception) {
                 return false;
             }
             return true;
-        }
-
-        public static bool VerifyMD5(string path, string md5verify) {
-            if (!File.Exists(path)) return false;
-            using (var md5 = MD5.Create()) {
-                using (var stream = File.OpenRead(path)) {
-                    return BitConverter.ToString(md5.ComputeHash(stream)).Replace("-", string.Empty).ToLower() == md5verify.ToLower();
-                }
-            }
         }
 
         private static readonly char[] s_entityEndingChars = new char[] { ';', '&' };

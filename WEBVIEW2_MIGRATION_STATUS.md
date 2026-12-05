@@ -44,7 +44,40 @@
 - ✅ Updated comments to reference WebView2 instead of IE
 - ✅ **Build successful**
 
-## 🚧 Remaining Work
+### Phase 5: SQLite Dependency & Database Loading Fixes
+- ✅ Resolved DllNotFoundException for 'e_sqlite3'
+  - Removed conflicting System.Data.SQLite 2.0.3 package
+  - Kept System.Data.SQLite.Core 1.0.119 and Stub.System.Data.SQLite.Core.NetStandard 1.0.119
+  - Added custom MSBuild target to copy SQLite.Interop.dll to output
+  - Set platform target to x86 for consistent architecture
+- ✅ Fixed InvalidCastException in Config.loadPersistantConfig()
+  - Added NULL checking for database values
+  - Added type-safe value reading with fallback to generic object type
+  - Added logging for non-string value types
+- ✅ Fixed KeyNotFoundException in screensaver mode
+  - Config form was never shown in non-config modes, so config never loaded
+  - Modified Screensaver constructor to load config directly for screensaver/preview/wallpaper modes
+  - Config now loads before any settings access, regardless of mode
+- ✅ Fixed InvalidOperationException - WebView2 navigation before initialization
+  - Added browser initialization checks before calling browser methods
+  - `loadPersistantConfig()` only calls `InvokeScript` when browser is initialized
+  - `setPersistant()` only updates DOM when browser is initialized
+  - The update check no longer uses a WebView (see "Update check" below), so it runs in every mode except preview
+  - Config can now load and save settings without requiring WebView2 (screensaver mode)
+- ✅ Fixed screensaver mode initialization flow
+  - `initializeMonitors()` was waiting for browser to load config.html, which never happens in screensaver mode
+  - Updated condition to accept either browser-loaded config OR directly-loaded config
+  - Added explicit `initializeMonitors()` call in Screensaver constructor for non-config modes
+  - Monitors now properly created and displayed in screensaver/preview/slideshow modes
+- ✅ Fixed COM visibility issue with Monitor forms
+  - Removed `[ComVisible(true)]` from Monitor class (.NET Core/10 forms are not COM visible)
+  - Created `MonitorHostObject` class as dedicated COM-visible wrapper
+  - Updated `Monitor_Load` to use host object instead of passing form directly
+  - Follows same pattern as `ConfigHostObject` for consistency
+- ✅ **Build successful, tests passing (4/4)**
+- ✅ **Config mode (`/c`) working**
+- ✅ **Screensaver mode (`/s`) should now fully initialize with WebView2 monitors**
+- ✅ Created diagnostic tools (rebuild-clean.ps1, diagnose-database.ps1)
 
 ## 🚧 Remaining Work
 
@@ -73,21 +106,13 @@
 3. **Integration Testing**
    - ⚠️ Test all command-line modes (`/c`, `/s`, `/p`, `/t`, `/w`)
    - ⚠️ Test settings persistence
-   - ⚠️ Test update checking
+   - ✅ Test update checking (see "Update check" below)
    - ⚠️ Test wallpaper setting
    - ⚠️ Test filter operations
 
-### CSS Cleanup (Low Priority)
+### CSS Cleanup
 
-### CSS Cleanup (Low Priority)
-
-Files to check: `RPS 4/data/css/config.css`, `RPS 4/data/css/monitor.css`
-
-Search for and remove:
-- `.lowIE` selectors
-- `.IE8`, `.IE9`, `.IE10`, `.IE11` selectors  
-- IE-specific CSS hacks (e.g., `*zoom: 1`, `_height: auto`)
-- `-ms-filter` properties
+Done 2026-12-04 (see "IE leftovers" in the summary).
 
 ## 📋 Known Issues & Technical Debt
 
@@ -128,124 +153,120 @@ Search for and remove:
    - Test edge cases and error handling
    - Performance testing
 
-4. **Optional**: CSS cleanup
-   - Remove IE-specific styles
-   - Verify styling works in WebView2/Chromium
+4. ~~**Optional**: CSS cleanup~~ (done 2026-12-04)
 
 ## 📝 Summary
 
-**Migration Status**: ~95% complete
+**Migration Status**: Migrated and working end-to-end in all modes, including a second PC with photos on a mapped
+NAS drive.
+
+**Previous blocker, fixed but not yet confirmed in the real screensaver (see `docs/troubleshooting/MONITOR_DISPLAY_DEBUG.md`)**:
+- In screensaver mode the Monitor window opened, but `#Loading#` / `#debug#` placeholders stayed visible and
+  no photos were shown. The cause was not JavaScript: the Monitor's UI thread deadlocked on its first
+  synchronous WebView2 call (proven by `RPS.Tests/Runtime/WebView2SyncWrapperTests`).
+- Fixed by (1) `WebView2SyncWrapper` processing UI messages while it waits and (2) running the page setup via
+  `BeginInvoke` after `NavigationCompleted` returns, plus `monitor.js` now detecting the host object directly.
+- **Verified 2026-12-04 on a 2-monitor PC** (dev build, real settings):
+  - `/s`: photos, blurred backgrounds, filename, clock and index progress on both monitors; placeholders cleared;
+    exits on mouse move and on Escape; saving on exit keeps existing settings (only history changes).
+  - `/c`: settings load (e.g. timeout, update option, version); folder tree and transitions tree populate.
+- Fixed during that run:
+  - Dev builds served stale page files from `C:\ProgramData\Random Photo Screensaver\data`: `getDataFolder`
+    now also finds the project `data` folder from the SDK output path (`bin\Debug\net10.0-windows`).
+  - `window.external` used WebView2's async proxy (returns Promises), so `JSON.parse(window.external...)`
+    failed and the folder tree stayed empty. It now uses the synchronous proxy, installed before page scripts.
+    Host methods that update a page are deferred (`BeginInvoke`); Save passes the page's filters from JS.
+  - No exit on mouse/keyboard: input goes to WebView2's window. Monitor pages now forward keydown/mousemove/
+    mouseup to C# (`WebMessageReceived` → `Screensaver.KeyDownFromPage/MouseMove/MouseClickFromPage`).
+  - `InvokeScript` returned JSON-encoded strings (now decoded, like the legacy control).
+  - Exiting the screensaver saved `filters` as empty (settings page not loaded in `/s`); now kept.
+- **Verified 2026-12-04, second pass:**
+  - `/p` (in a stand-in for the Screen Saver Settings preview box): a photo is shown at the box size with the
+    `preview` body class; RPS exits when the box's window closes.
+  - Shortcut keys in `/s`: Right/Left (next/previous), Up/Down (offset), P (pause), F (filename), M (metadata),
+    I (identify), 0/2 (select monitor), T (clock none → current → elapsed → none), S (settings), Escape.
+  - `/c`: `Save!!` saves an edited setting (timeout 10 → 11 → 10), and reports "Settings saved".
+- Fixed during that pass:
+  - Settings never reached the settings page: `/c` showed config.html's defaults, not the saved settings (e.g. an
+    empty folder list). The legacy `loadPersistantConfig` copied each setting into its control, took the page's
+    default for settings never saved, set the body classes (`config`, `multi`, ...) and called
+    `persistantConfigLoaded`; that is now `Config.applyPersistantToPage` (one script, `ApplySettingsToPageScript`).
+  - Element wrapper vs. legacy `HtmlElement`: `GetElementById` returned an object for missing elements (so
+    `setDomValue` crashed on exit after pressing S in `/s`, and RPS kept running); `TagName`/`OuterHtml`/`InnerText`
+    read attributes instead of properties (always null); `GetAttribute` returned null instead of `""`; setting
+    `checked`/`value` only changed the initial HTML attribute.
+  - Escape did nothing in the settings window: its keys are now forwarded too (`WebView2Helper.KeyForwardingScript`).
+  - Monitors whose settings were never saved (e.g. a second monitor added later) failed to read their settings in
+    `/s` (clock stayed on, T did nothing); `Config.addMonitorDefaults` adds config.html's per-monitor defaults.
+- **Verified 2026-12-04, shortcuts that change photos** (on generated test JPEGs, with the settings and library
+  databases snapshotted and restored afterwards):
+  - `]` `+` `[` rotate: the page turns the photo, and the EXIF Orientation is written (1 → 6 → 8 → 3), after a
+    `.bak` copy of the original.
+  - Ctrl+3 / Ctrl+0: Rating 3 / RatingPercent 50, then 0 / 0 (with `.bak`); the page shows "Star rating set to".
+  - H: sets the Hidden attribute and removes the photo from the library; H again clears it.
+  - F2: the Rename box renames the file.
+  - Delete: after "Confirm File Delete" → Yes, the file goes to the Recycle Bin.
+  - No migration bugs found. Two behaviours are the same in the original: rotating or rating resumes a paused
+    slideshow (`Monitor.startTimer` clears `paused`), and `DoWorkDeleteFile` uses its retry counter as a monitor index.
+- **Verified 2026-12-04, remaining shortcuts and wallpaper** (the desktop wallpaper was saved and restored):
+  - C / Ctrl+C: photo path / path and metadata copied to the clipboard.
+  - E: Explorer opens with the photo selected (the temporary scheduled task is removed).
+  - `/w` and W: wallpaper generated (photo over a faded copy, file name in the corner) and set.
+  - Fixed: `/w` never did anything and never exited. The legacy app generated the wallpaper when the hidden settings
+    page loaded, and that page is no longer loaded outside Config mode; `Main` now does it directly.
+  - Fixed: two `getPersistant("mouseSensitivity") == "none"` checks compared object references (always false; same
+    in the original), so the update message never said "Click to install now".
+- **Update check (2026-12-04)** now reads this fork's GitHub Releases over HTTPS (`UpdateChecker.cs`) instead of the
+  original project's page over HTTP in a hidden WebView. Installers are only downloaded and run when the release gives
+  their SHA-256 (GitHub's asset digest, or a `<installer>.sha256` / `SHA256SUMS` asset); otherwise the update
+  message links to the release page. Verified in `/s`:
+  - U: "Checking for updates." then "All up to date (5.0.0.0)" (the fork has no releases yet). Before, it never answered.
+  - With the repository temporarily set to one that has releases: the automatic check after 10 s showed
+    "Update available" with a link to the release page, and Ctrl+U saved the ignored version.
+  - `/c` opens with only the settings page (no hidden update-check page) and closes on Escape.
+  - Download and checksum mismatch are covered by unit tests against a local HTTP server; no installer was run.
+- **Fixed 2026-12-04: exiftool processes outlived RPS.** The legacy code stopped them from the wrappers' finalizers,
+  which .NET Framework runs at exit and .NET does not. `FileNodes.OnExitCleanUp` now stops both, and a job object
+  (`KillOnExitJob.cs`) ends them if RPS is killed. Verified in `/s`: none left after Escape or after a forced kill.
+- Dependency review and updates: `docs/DEPENDENCY_REVIEW.md`.
+- **IE leftovers removed (2026-12-04):**
+  - `.avi`/`.wmv` were played through the Windows Media Player ActiveX control, and `<video>` errors fell back to it,
+    so in WebView2 those videos (and `.mpg`) showed a blank slide for the whole interval. The ActiveX path is gone;
+    media the browser can't decode (also JPEG XR `.wmp` images) is reported by `monitor.js` (`jsMediaFailed`) and
+    skipped with a "format not supported" message, at most 10 in a row between normal slide changes.
+  - Extension lists match what WebView2 shows (`MediaFormats.cs`, documented in `readme.md` "Supported formats"):
+    default images `.jpg .jpeg .png .gif .bmp .webp .avif .svg`, videos `.mp4 .m4v .mov .webm .ogv`. Saved lists
+    still at an earlier default (e.g. RPS 4's `.avi .wmv .mov .mp4 .mpeg .mpg`) are upgraded when settings load;
+    lists the user changed are kept, and the Media tab warns about extensions in them that can't be shown.
+  - Extension matching is by whole extension (`MediaFormats.HasExtension`). The legacy substring test also matched
+    partial extensions, e.g. `.tif` against `.tiff` or `.mp` against `.mp4`.
+  - The wallpaper (`/w`) only picks photos System.Drawing reads; `.webp`/`.avif`/`.svg` gave an error before.
+  - The "Use GPU rendering for IE" option wrote IE's `FEATURE_GPU_RENDERING` registry key, which WebView2 ignores
+    (it always uses the GPU); removed.
+  - Removed the IE8 notes/classes, the "update to Internet Explorer 8" alert, `progid:` CSS filters, the unused
+    `polyfill.js`, and an uncalled `saveFilter()` that referred to a host method that never existed (the Save
+    filter button saves through the page and the normal settings save).
+- **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
+  preview inside the real Screen Saver Settings dialog.
 
 **What Works**:
-- ✅ Build compiles successfully
-- ✅ All tests pass (4/4)
-- ✅ Config form loads with proper styling
-- ✅ WebView2 initialization with virtual host mapping
-- ✅ Both Config and Monitor migrated to WebView2
+- ✅ Build compiles; tests pass (4/4 smoke tests)
+- ✅ Config form (`/c`) loads with proper styling via `https://rps.local/` virtual host
+- ✅ Settings load in all modes (including `/s` without showing Config)
+- ✅ Monitor windows open and WebView2 initializes (MonitorHostObject fixes the COM error)
 
-**What Needs Testing**:
-- ⚠️ Full runtime testing of all features
-- ⚠️ JavaScript-C# interop verification
-- ⚠️ Multi-monitor screensaver mode
-- ⚠️ All user interactions and dialogs
-
-**Recommended Testing Order**:
-1. Config mode (`/c`) - test all settings tabs
-2. Preview mode (`/p`) - test small window display
-3. Screensaver mode (`/s`) - test full screen on all monitors
-4. Slideshow mode and other special modes
-   - ⚠️ Test multi-monitor scenarios
-   - ⚠️ Test configuration persistence
-   - ⚠️ Test image slideshow functionality
-
-4. **WebView2 Runtime Detection**
-   - ⚠️ Test on system without WebView2 Runtime
-   - ⚠️ Verify error message is user-friendly
-   - ⚠️ Consider adding runtime download prompt
-
-### Performance Testing
-- ⚠️ Memory usage over time
-- ⚠️ Large photo library performance
-- ⚠️ Navigation/rendering speed
-
-## 📋 Phase 8: Async Refactoring (Future)
-
-The current implementation uses synchronous wrappers (`.GetAwaiter().GetResult()`) which block the UI thread. For optimal performance, gradually refactor to async/await:
-
-### Priority Refactoring
-1. Convert `Config_Load` to fully async
-2. Convert `WebView_NavigationCompleted` to fully async
-3. Convert `loadPersistantConfig` to async
-4. Convert DOM manipulation methods to async
-
-### Pattern
-```csharp
-// Current (synchronous wrapper)
-string value = browser.GetElementValue("elementId");
-
-// Target (async)
-string value = await browserHelper.GetElementValueAsync("elementId");
-```
-
-## 🔧 Technical Debt
-
-### High Priority
-1. ⚠️ **Monitor.cs migration** - Still uses WebBrowser
-2. ⚠️ **JavaScript bridge testing** - Host object calls need verification
-3. ⚠️ **Multi-monitor testing** - Critical for screensaver functionality
-
-### Medium Priority
-4. ⚠️ **CSS cleanup** - Remove IE-specific styles
-5. ⚠️ **Async refactoring** - Improve performance by removing blocking calls
-6. ⚠️ **Error handling** - Add comprehensive error handling for WebView2 failures
-
-### Low Priority
-7. ⚠️ **jQuery upgrade** - Consider upgrading from 1.11.1 to 3.x
-8. ⚠️ **JavaScript modernization** - Use const/let, arrow functions, template literals
-9. ⚠️ **Remove polyfill.js** - File can be deleted from project
-
-## 📊 Migration Statistics
-
-- **Files Modified**: 13
-- **Files Created**: 4
-- **Lines Added**: ~800
-- **Lines Removed**: ~200
-- **Build Status**: ✅ Successful
-- **Test Status**: ✅ 4/4 passing
-
-## 🚀 Next Steps
-
-### Immediate (High Priority)
-1. **Complete Phase 3**: Migrate Monitor.cs to WebView2
-2. **Runtime Testing**: Test Config form with actual WebView2 Runtime
-3. **JavaScript Bridge**: Verify all C# ↔ JavaScript communication works
-
-### Short Term
-4. **CSS Cleanup**: Remove IE-specific styles
-5. **Integration Testing**: Test all screensaver modes
-6. **Multi-Monitor Testing**: Verify monitor functionality
-
-### Long Term
-7. **Async Refactoring**: Gradually convert to async/await patterns
-8. **JavaScript Modernization**: Update JS code to modern standards
-9. **Performance Optimization**: Profile and optimize rendering
-
-## 📝 Notes
-
-- All changes are on the `feature/webview2-migration` branch
-- Changes are backward-incompatible with IE11
-- WebView2 Runtime required (included in Windows 11, auto-installs on Windows 10)
-- Synchronous wrappers allow incremental migration without massive refactoring
-- Future async refactoring will improve performance
+**Known gaps**:
+- ⚠️ Preview mode (`/p`) tested with a stand-in window, not inside the real Screen Saver Settings dialog
+- ⚠️ Settings page still loads/saves through the waiting (message-pumping) wrapper; slideshow calls no longer wait
+- ⚠️ WebView2 Runtime missing → error message untested
 
 ## 🔗 Related Documentation
 
-- WebView2 Documentation: https://docs.microsoft.com/en-us/microsoft-edge/webview2/
-- Migration Guide: https://docs.microsoft.com/en-us/microsoft-edge/webview2/howto/webview2-in-winforms
-- Host Object Documentation: https://docs.microsoft.com/en-us/microsoft-edge/webview2/how-to/hostobject
+- Troubleshooting notes: `docs/troubleshooting/`
+- Diagnostic scripts: `tools/rebuild-clean.ps1`, `tools/diagnose-database.ps1` (run from repo root)
+- WebView2 docs: https://learn.microsoft.com/microsoft-edge/webview2/
+- Host objects: https://learn.microsoft.com/microsoft-edge/webview2/how-to/hostobject
 
 ---
 
-**Last Updated**: Phase 4 Complete
-**Branch**: feature/webview2-migration
-**Status**: ✅ Config.cs migrated, ⚠️ Monitor.cs pending
+**Branch**: fix/webview2-runtime

@@ -25,7 +25,7 @@
 	 * @see FancytreeNode#findAll
 	 */
 $.ui.fancytree._FancytreeNodeClass.prototype.findByKey = function(match){
-		match = $.isFunction(match) ? match : this._makeNodeKeyMatcher(match);
+		match = typeof match === "function" ? match : this._makeNodeKeyMatcher(match);
 		var res = [];
 		this.visit(function(n){
 			if(match(n)){

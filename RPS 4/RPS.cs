@@ -61,8 +61,8 @@ namespace RPS {
             #if (DEBUG)
                 this.debugLog = new List<string>();
             #endif
-            
-            this.version = new Version(Application.ProductVersion);
+
+            this.version = Constants.AppVersion;
             this.readOnly = readOnly;
             this.action = action;
             this.hwnds = hwnds;
@@ -72,8 +72,21 @@ namespace RPS {
             // WebView2: Navigation happens in Config_Load after initialization
             // this.config.browser.Navigate() is now called after WebView2 is initialized
 
-            if (this.action == Actions.Config) this.config.Show();
+            if (this.action == Actions.Config) {
+                this.config.Show();
+            }
             else {
+                // For non-config modes (screensaver, preview, wallpaper), 
+                // load persistent config immediately without showing the form
+                Debug.WriteLine($"[Screensaver] Non-config mode detected, loading config directly...");
+                int nrMonitors = this.getNrMonitors();
+                this.config.loadPersistantConfig(nrMonitors);
+                Debug.WriteLine($"[Screensaver] Config loaded: {this.config.persistantLoaded()}");
+
+                // Initialize monitors now that config is loaded
+                Debug.WriteLine($"[Screensaver] Initializing monitors...");
+                this.initializeMonitors();
+
                 if (this.action != Actions.Wallpaper) {
                     this.mouseMoveTimer = new System.Windows.Forms.Timer();
                     this.mouseMoveTimer.Interval = 1500;
@@ -116,7 +129,7 @@ namespace RPS {
             if (this.config.getPersistantBool("useFilter")) {
                 try {
                     this.fileNodes.setFilterSQL(this.config.getPersistantString("filter"));
-                } catch (Exception e) {
+                } catch (Exception) {
                     //this.showInfoOnMonitors(e.Message, true, true);
                     this.config.setPersistant("useFilter", false, true);
                     this.fileNodes.clearFilter();
@@ -132,13 +145,27 @@ namespace RPS {
                 this.debugLog.Add("initializeMonitors");
             #endif
 
+            Debug.WriteLine($"[Screensaver] initializeMonitors START - Action: {this.action}");
+
             //MessageBox.Show("ConfigDocumentCompleted:" + this.action.ToString());
             if (this.action != Actions.Config && this.action != Actions.Wallpaper) {
-                // Complete initialisation when config.html is loaded.
-                if (!this.configInitialised && this.config.browser.IsInitialized && 
+                // Complete initialisation when config.html is loaded (Config mode)
+                // OR when config is already loaded (Screensaver/Preview mode)
+                bool browserReady = this.config.browser.IsInitialized && 
                     this.config.browser.WebView.Source != null && 
-                    this.config.browser.WebView.Source.Segments.Last().Equals(Constants.ConfigHtmlFile)) {
-                    this.initForScreensaverAndWallpaper();
+                    this.config.browser.WebView.Source.Segments.Last().Equals(Constants.ConfigHtmlFile);
+                bool configReady = this.config.persistantLoaded();
+
+                if (!this.configInitialised && (browserReady || configReady)) {
+                    Debug.WriteLine($"[Screensaver] Config ready (browser: {browserReady}, persistant: {configReady})");
+
+                    // Only call initForScreensaverAndWallpaper if not already done
+                    if (!this.configInitialised) {
+                        Debug.WriteLine($"[Screensaver] Calling initForScreensaverAndWallpaper...");
+                        this.initForScreensaverAndWallpaper();
+                    }
+
+                    Debug.WriteLine($"[Screensaver] Getting backgroundColour from config...");
                     System.Drawing.Color backgroundColour = System.Drawing.ColorTranslator.FromHtml(this.config.getPersistantString("backgroundColour"));
                     int i = 0;
                     if (this.action == Actions.Test || this.action == Actions.Preview) {
@@ -169,7 +196,7 @@ namespace RPS {
                             // this.monitors[i].browser.Hide();
                             try {
                                 this.monitors[i].BackColor = backgroundColour;
-                            } catch (System.ArgumentException ae) { }
+                            } catch (System.ArgumentException) { }
                             this.monitors[i].Show();
                             i++;
                         }
@@ -216,7 +243,7 @@ namespace RPS {
                     if (this.config.hasPersistantKey("historyM" + Convert.ToString(i)) && this.config.hasPersistantKey("historyOffsetM" + Convert.ToString(i))) {
                         try {
                             this.monitors[i].setHistory(JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + Convert.ToString(i))), Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + Convert.ToString(i))));
-                        } catch (Newtonsoft.Json.JsonSerializationException e) {
+                        } catch (Newtonsoft.Json.JsonSerializationException) {
                             // Ignore old format
                         }
                     }
@@ -243,7 +270,7 @@ namespace RPS {
                                 Process p = Process.GetProcessById(Convert.ToInt32(retObject["ProcessId"]));
                                 SwitchToThisWindow(p.MainWindowHandle, false);
                                 Environment.Exit(0);
-                            } catch (System.ArgumentException ae) {
+                            } catch (System.ArgumentException) {
 
                             }
                         }
@@ -283,9 +310,9 @@ namespace RPS {
                 try {
                     FileSystem.DeleteFile(filename, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
                     this.fileNodes.deleteFromDB(filename);
-                } catch (ArgumentNullException ane) {
+                } catch (ArgumentNullException) {
                     this.monitors[i].showInfoOnMonitor("Nothing to delete");
-                } catch (Exception ex) {
+                } catch (Exception) {
                     if (this.monitors[i].imagePath() == filename) this.monitors[i].showInfoOnMonitor("Deleting\n"+Path.GetFileName(filename));
 				    Thread.Sleep(1000);
                 }
@@ -449,6 +476,21 @@ namespace RPS {
             return principal.IsInRole(WindowsBuiltInRole.Administrator);
         }
 
+        /// <summary>
+        /// Key pressed in a monitor page (forwarded by Monitor because WebView2 receives the keyboard input).
+        /// The legacy WebBrowser raised PreviewKeyDown twice per key press (browser and form) and PreviewKeyDown
+        /// ignores the second; this source raises it once, so clear the repeat check first.
+        /// </summary>
+        public void KeyDownFromPage(Keys keyData) {
+            this.previousKey = 0;
+            this.PreviewKeyDown(this, new PreviewKeyDownEventArgs(keyData));
+        }
+
+        /// <summary>Mouse button released in a monitor page (forwarded by Monitor).</summary>
+        public void MouseClickFromPage(MouseEventArgs e) {
+            this.MouseClick(this, e);
+        }
+
         public void PreviewKeyDown(object sender, PreviewKeyDownEventArgs e) {
             // Ignore shortcut keys when Config screen is visible
             // Ignore repeated keys
@@ -577,7 +619,9 @@ namespace RPS {
                         case Keys.NumPad7:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    this.config.setPersistant("showFilenameM" + (i + 1), Convert.ToString(this.monitors[i].InvokeScript("toggle", new string[] { "#filename" })));
+                                    bool showFilename = !this.config.getPersistantBool("showFilenameM" + (i + 1));
+                                    this.monitors[i].PostScript("toggle", "#filename", Convert.ToString(showFilename));
+                                    this.config.setPersistant("showFilenameM" + (i + 1), Convert.ToString(showFilename).ToLower());
                                 }
                             }
                         break;
@@ -603,7 +647,7 @@ namespace RPS {
                         case Keys.I:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    this.monitors[i].browser.InvokeScript("identify");
+                                    this.monitors[i].PostScript("identify");
                                 }
                             }
                         break;
@@ -611,7 +655,9 @@ namespace RPS {
                         case Keys.N:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    this.config.setPersistant("showQuickMetadataM" + (i + 1), Convert.ToString(this.monitors[i].InvokeScript("toggle", new string[] { "#quickMetadata" })));
+                                    bool showMetadata = !this.config.getPersistantBool("showQuickMetadataM" + (i + 1));
+                                    this.monitors[i].PostScript("toggle", "#quickMetadata", Convert.ToString(showMetadata));
+                                    this.config.setPersistant("showQuickMetadataM" + (i + 1), Convert.ToString(showMetadata).ToLower());
                                 }
                             }
                         break;
@@ -674,46 +720,31 @@ namespace RPS {
                                         break;
                                     }
                                     this.config.setPersistant("clockM" + (i + 1), clockType);
-                                    this.monitors[i].InvokeScript("setClockType", new string[] { clockType  });
-                                    this.monitors[i].InvokeScript("toggle", new string[] { "#clock", display });
-                                    this.monitors[i].InvokeScript("setClockFormat", new string[] { this.config.getPersistantString("clockFormatM" + (i + 1)) });
+                                    this.monitors[i].PostScript("setClockType", new string[] { clockType  });
+                                    this.monitors[i].PostScript("toggle", new string[] { "#clock", display });
+                                    this.monitors[i].PostScript("setClockFormat", new string[] { this.config.getPersistantString("clockFormatM" + (i + 1)) });
                                 }
                             }
                         break;
                         case Keys.U:
-                            string updateFilename = this.config.updateFilename();
-                            if (updateFilename == null) {
+                            UpdateRelease available = this.config.availableUpdate;
+                            if (available == null) {
                                 this.showUpdateStatus = true;
                                 this.showInfoOnMonitors("Checking for updates.", true, true);
-                                this.config.timerCheckUpdates_Tick(this, null);
+                                this.config.checkForUpdates(true);
+                            } else if (e.Control) {
+                                string update = available.Version.ToString();
+                                this.config.setPersistant("ignoreVersion", update);
+                                this.config.setPersistant("ignoreUpdate", Convert.ToString(true));
+                                this.hideUpdateInfo();
+                                this.showInfoOnMonitors("Update " + update + " will be ignored.", true, true);
                             } else {
-                                if (e.Control) {
-                                    string update = this.config.getUpdateVersion();
-                                    if (update != null) {
-                                        this.config.setPersistant("ignoreVersion", update);
-                                        this.config.setPersistant("ignoreUpdate", Convert.ToString(true));
-                                        this.hideUpdateInfo();
-                                        this.showInfoOnMonitors("Update " + update + " will be ignored.", true, true);
-                                    }
-                                } else {
-                                    switch (this.config.isUpdateNewer()) { 
-                                        case true:
-                                            this.showInfoOnMonitors("Activating update", true, true);
-                                            if (File.Exists(updateFilename) && Utils.VerifyMD5(updateFilename, this.config.updateFileMD5())) {
-                                                // Keep call to explorer.exe otherwise update won't start!
-                                                Utils.RunTaskScheduler(@"Run", "explorer.exe", updateFilename);
-                                            } else {
-                                                Utils.RunTaskScheduler(@"Run", "explorer.exe", this.config.updateDownloadUrl());
-                                            }
-                                            this.OnExit();
-                                        break;
-                                        case false:
-                                            this.showAllUpToDate();
-                                        break;
-                                        case null:
-                                        break;
-                                    }
-                                }
+                                this.showInfoOnMonitors("Activating update", true, true);
+                                // Only an installer whose SHA-256 still matches is run; otherwise open the release page
+                                string updateFilename = this.config.verifiedUpdatePath();
+                                // Keep call to explorer.exe otherwise update won't start!
+                                Utils.RunTaskScheduler(@"Run", "explorer.exe", updateFilename != null ? "\"" + updateFilename + "\"" : available.PageUrl);
+                                this.OnExit();
                             }
                         break;
                         case Keys.W:
@@ -733,7 +764,7 @@ namespace RPS {
                         case Keys.D0:
                             this.currentMonitor = CM_ALL;
                             for (int i = 0; i < this.monitors.Length; i++) {
-                                this.monitors[i].browser.InvokeScript("identify");
+                                this.monitors[i].PostScript("identify");
                                 this.monitors[i].showInfoOnMonitor("Offset (" + this.monitors[i].offset + ")");
                             }
                             break;
@@ -743,7 +774,7 @@ namespace RPS {
                             int monitorId = e.KeyValue-49;
                             if (monitorId < this.monitors.Length) {
                                 this.currentMonitor = monitorId;
-                                this.monitors[monitorId].browser.InvokeScript("identify");
+                                this.monitors[monitorId].PostScript("identify");
                                 this.monitors[monitorId].showInfoOnMonitor("Offset (" + this.monitors[monitorId].offset + ")");
                             }
                         break;
@@ -1026,6 +1057,10 @@ namespace RPS {
             IntPtr[] hwnds;
             Actions action = Actions.Screensaver;
 
+            // Draw at the screen's real resolution. The original app set PerMonitorV2 in App.config, which .NET (unlike
+            // .NET Framework) does not read; DPI-unaware, Windows stretched the slideshow on scaled displays (soft photos).
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+
             // Set up exception handlers
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -1057,7 +1092,6 @@ namespace RPS {
 //                        MessageBox.Show("IsAdmin: " + Convert.ToString(Screensaver.IsRunAsAdmin()));
                         Application.Exit();
                         return;
-                    break;
                     case 'c':
                         action = Actions.Config;
                     break;
@@ -1082,7 +1116,6 @@ namespace RPS {
                         MessageBox.Show("Your screensaver has been turned " + value + "." + Environment.NewLine + "(It was " + oldValue + ")", AppSettings.Name, MessageBoxButtons.OK, MessageBoxIcon.Information );
                         Application.Exit();
                         return;
-                    break;
                     case 'w':
                         action = Actions.Wallpaper;
                     break;
@@ -1091,7 +1124,6 @@ namespace RPS {
                         Wallpaper.setWallpaper(wallpaperPath);
                         Application.Exit();
                         return;
-                    break;
 
                 }
             }
@@ -1103,6 +1135,12 @@ namespace RPS {
             switch (action) {
                 case Actions.Config:
                     Application.Run(screensaver);
+                break;
+                case Actions.Wallpaper:
+                    // Legacy: the hidden settings page's DocumentCompleted generated the wallpaper and exited.
+                    // The settings page is no longer loaded outside Config mode, so do it here.
+                    screensaver.initForScreensaverAndWallpaper();
+                    new Wallpaper(screensaver).generateWallpaper();
                 break;
                 case Actions.Preview:
                     //MessageBox.Show(hwnds[0].ToString());
