@@ -441,7 +441,7 @@ function showImage(source, displayPath, settings) {
 				html += '<img ';
 				if (coverStyle != '') html += 'style="' + coverStyle + '"';
 				// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
-				html += 'class="image background ' + coverClasses + 'media" src="' + source + '"/>';
+				html += 'class="image background ' + coverClasses + 'media" crossorigin="anonymous" src="' + source + '"/>';
 			}
 			if (settings["fitTo"] == "cover") {
 				mainStyle = coverStyle;
@@ -452,7 +452,7 @@ function showImage(source, displayPath, settings) {
 			html += '<img ';
 			if (mainStyle != '') html += 'style="' + mainStyle + '"';
 			// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
-			html += 'class="image front ' + mainClasses +'media" src="' + source + '"/>';
+			html += 'class="image front ' + mainClasses +'media" crossorigin="anonymous" src="' + source + '"/>';
 		break;
 		case "video":
 			html = getVideoHTML5(source, settings);
@@ -563,7 +563,10 @@ function setClockFormat(format) {
 var startTime = new moment();
 var clockType = "current";
 var clockFormat = "HH:mm:ss";
+var clockTimer = null;
+// One update loop: setClockFormat (called again by T) restarts it instead of adding another
 function clockTick() {
+	if (clockTimer) clearTimeout(clockTimer);
 	//window.onclick();
 	var m = new moment();
 	if (clockType == "elapsed") {
@@ -571,7 +574,7 @@ function clockTick() {
 	} else { // current
 		document.getElementById('clock').innerHTML = m.format(clockFormat.replace("\n", "<br/>"));
 	}
-	var t = setTimeout(function(){clockTick()},100);
+	clockTimer = setTimeout(clockTick, 100);
 }
 
 window.onresize = function() {
@@ -586,7 +589,8 @@ $(function(){
 
 window.onload = function() {
 	resize();
-	clockTick();
+	// In RPS the clock starts when the app sets its type and format (defaultShowHide), so the page never shows the
+	// default format first. The filename and clock start empty for the same reason.
 	// The host object is registered before navigation, so it exists by onload. (The window.external shim is
 	// injected from NavigationCompleted, i.e. after onload, so it cannot be used for this check.)
 	if (typeof(window.chrome) === "undefined" || typeof(window.chrome.webview) === "undefined" || typeof(window.chrome.webview.hostObjects) === "undefined" || typeof(window.chrome.webview.hostObjects.monitor) === "undefined") {

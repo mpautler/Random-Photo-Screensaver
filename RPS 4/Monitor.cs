@@ -110,6 +110,9 @@ namespace RPS {
             Debug.WriteLine($"[Monitor {this.id}] Starting WebView2 initialization");
             try {
                 await PerformWebView2Initialization();
+            } catch (Exception ex) when (this.IsPreviewGone()) {
+                Debug.WriteLine($"[Monitor {this.id}] Preview closed during initialization: {ex.Message}");
+                if (!this.IsDisposed) this.Close();
             } catch (Exception ex) {
                 Debug.WriteLine($"[Monitor {this.id}] Init exception: {ex.Message}");
                 MessageBox.Show($"Error initializing Monitor: {ex.Message}\n\n{ex.StackTrace}");
@@ -200,6 +203,11 @@ namespace RPS {
 
                 Debug.WriteLine($"[Monitor {this.id}] PerformWebView2Initialization complete, will wait for NavigationCompleted event");
             }
+            catch (Exception ex) when (this.IsPreviewGone()) {
+                // The preview box closed while WebView2 was starting: nothing to report, just exit
+                Debug.WriteLine($"[Monitor {this.id}] Preview closed during initialization: {ex.Message}");
+                if (!this.IsDisposed) this.Close();
+            }
             catch (Exception ex) {
                 Debug.WriteLine($"[Monitor {this.id}] ERROR: {ex.Message}");
                 Debug.WriteLine($"[Monitor {this.id}] Stack trace: {ex.StackTrace}");
@@ -220,7 +228,32 @@ namespace RPS {
             Rectangle ParentRect;
             GetClientRect(previewHwnd, out ParentRect);
             Size = ParentRect.Size;
+
+            // Close when the preview box goes away. Closing the box destroys this window with it, but only once it is
+            // attached; if the box closed while RPS was starting (e.g. clicking through screensavers in Screen Saver
+            // Settings), SetParent fails and RPS would otherwise keep running unseen.
+            this.previewParent = previewHwnd;
+            this.previewWatchdog = new System.Windows.Forms.Timer { Interval = 250 };
+            this.previewWatchdog.Tick += (s, e) => {
+                if (IsWindow(this.previewParent)) return;
+                this.previewWatchdog.Stop();
+                Debug.WriteLine($"[Monitor {this.id}] Preview window gone, closing");
+                if (!this.IsDisposed) this.Close();
+            };
+            this.previewWatchdog.Start();
+            this.FormClosed += (s, e) => this.previewWatchdog.Dispose();
         }
+
+        /// <summary>True in preview mode once the preview box (the parent window) no longer exists.</summary>
+        private bool IsPreviewGone() {
+            return this.previewParent != IntPtr.Zero && (this.IsDisposed || !IsWindow(this.previewParent));
+        }
+
+        private IntPtr previewParent;
+        private System.Windows.Forms.Timer previewWatchdog;
+
+        [DllImport("user32.dll")]
+        static extern bool IsWindow(IntPtr hWnd);
 
         public void defaultShowHide() {
             this.InvokeScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
@@ -286,7 +319,20 @@ namespace RPS {
             // browser calls in onPageLoaded would deadlock here. Run them right after this handler returns.
             bool isSuccess = e.IsSuccess;
             var webErrorStatus = e.WebErrorStatus;
-            this.BeginInvoke(new Action(() => this.onPageLoaded(isSuccess, webErrorStatus)));
+            this.BeginInvoke(new Action(() => {
+                // The window can close before or during page setup (e.g. the Screen Saver Settings preview is closed or
+                // restarted while the page loads); there is nothing left to set up then.
+                if (this.IsWindowGone()) return;
+                try {
+                    this.onPageLoaded(isSuccess, webErrorStatus);
+                } catch (Exception ex) when (this.IsWindowGone()) {
+                    Debug.WriteLine($"[Monitor {this.id}] Window closed during page setup: {ex.Message}");
+                }
+            }));
+        }
+
+        private bool IsWindowGone() {
+            return this.IsDisposed || this.Disposing || this.webView == null || this.webView.IsDisposed || this.webView.CoreWebView2 == null;
         }
 
         private void onPageLoaded(bool isSuccess, Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus webErrorStatus) {
