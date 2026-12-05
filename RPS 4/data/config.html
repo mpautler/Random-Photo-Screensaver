@@ -571,8 +571,18 @@
 					<label for="externalEditor" class="tooltip" data-title="Custom editor to use to open current image(s) (Ctrl + E).">Custom editor (?)</label><br/>
 					<div class="browseFile"><input type="text" id="externalEditor" data-filter="Executable files (*.exe)|*.exe" value="" /><a id="externalEditorBrowse" class="button" href="#">Browse</a></div>
 
-					<label for="deleteKey" class="tooltip" data-title="Place selected monitors photos into recycling bin on Delete key"><input type="checkbox" id="deleteKey" checked/> Enable delete key</label><br/>
-					<label for="deleteKeyConfirmation" class="tooltip" data-title="Ask for confirmation on delete"><input type="checkbox" id="deleteKeyConfirmation"  checked/> Show confirm delete dialog</label>
+					<label for="deleteKey" class="tooltip" data-title="Delete key removes the photo or video shown on the selected monitor(s)"><input type="checkbox" id="deleteKey" checked/> Enable delete key</label>
+					<div id="deleteKeyOptions" class="subOptions">
+						<label for="deleteToRecycleBin" class="tooltip" data-title="Move the file to the Recycle Bin"><input type="radio" id="deleteToRecycleBin" name="deleteAction" value="recycle" checked/> Move to the Recycle Bin</label>
+						<label for="deleteToZip" class="tooltip" data-title="Move the file into a zip file in its own folder. It is no longer shown, and unzipping the zip in that folder brings it back. The original is only removed after its copy in the zip has been checked."><input type="radio" id="deleteToZip" name="deleteAction" value="retire"/> Soft delete: move into a zip file in the photo's folder (?)</label>
+						<div class="deleteToZip retireZip">
+							<label for="retireZipName" class="tooltip" data-title="Name of the zip file created in each folder; files from that folder are added to it">Zip file name (?)</label>
+							<input type="text" id="retireZipName" value="_retired.zip"/>
+							<div id="retireZipNameWarning" class="note important" style="display: none"></div>
+							<div class="note">One zip per folder, so files can be unzipped back where they were. Runs in the background; you'll see a message if the folder can't be written to.</div>
+						</div>
+						<label for="deleteKeyConfirmation" class="tooltip" data-title="Ask before deleting or moving the file"><input type="checkbox" id="deleteKeyConfirmation"  checked/> Show confirm dialog</label>
+					</div>
 
 					<h2>Mouse settings</h2>
 					<label for="mouseSensitivity">Exit on mouse movement</label>

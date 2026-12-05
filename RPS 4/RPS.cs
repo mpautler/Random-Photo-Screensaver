@@ -341,12 +341,37 @@ namespace RPS {
                     FileSystem.DeleteFile(filename, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
                     this.fileNodes.deleteFromDB(filename);
                 } catch (ArgumentNullException) {
-                    this.monitors[i].showInfoOnMonitor("Nothing to delete");
+                    this.showInfoOnMonitorLater(monitorId, "Nothing to delete");
                 } catch (Exception) {
-                    if (this.monitors[i].imagePath() == filename) this.monitors[i].showInfoOnMonitor("Deleting\n"+Path.GetFileName(filename));
+                    // (The original used the retry count as the monitor number here)
+                    if (this.monitors[monitorId].imagePath() == filename) this.showInfoOnMonitorLater(monitorId, "Deleting\n"+Path.GetFileName(filename));
 				    Thread.Sleep(1000);
                 }
             }
+        }
+
+        /// <summary>Soft deletes run one at a time in the background (see <see cref="Retirer"/>).</summary>
+        internal readonly RetireQueue retireQueue = new RetireQueue();
+
+        /// <summary>Soft delete: moves the file into the zip in its folder in the background and says how it went.</summary>
+        private void retireFile(int monitorId, string filename, string zipName) {
+            this.showInfoOnMonitorLater(monitorId, "Retiring '" + Path.GetFileName(filename) + "'...");
+            this.retireQueue.Enqueue(filename, zipName, result => {
+                if (result.Success && result.SourceRemoved && this.fileNodes != null) {
+                    try { this.fileNodes.deleteFromDB(filename); } catch (Exception e) { Debug.WriteLine("retire deleteFromDB: " + e.Message); }
+                }
+                this.showInfoOnMonitorLater(monitorId, result.Message, !result.Success || !result.SourceRemoved);
+            });
+        }
+
+        /// <summary>Shows a message on a monitor from any thread (page calls must run on the UI thread).</summary>
+        private void showInfoOnMonitorLater(int monitorId, string info, bool highPriority = false) {
+            if (this.monitors == null || monitorId < 0 || monitorId >= this.monitors.Length) return;
+            Monitor monitor = this.monitors[monitorId];
+            if (monitor == null || monitor.IsDisposed || !monitor.IsHandleCreated) return;
+            try {
+                monitor.BeginInvoke(new Action(() => { if (!monitor.IsDisposed) monitor.showInfoOnMonitor(info, highPriority); }));
+            } catch (InvalidOperationException) { }
         }
 
         public void showInfoOnMonitors(string info) {
@@ -893,24 +918,33 @@ namespace RPS {
                         break;
                         case Keys.Delete:
                         if (this.config.getPersistantBool("deleteKey")) {
+                                // "recycle": Recycle Bin; "retire": soft delete into a zip in the photo's folder
+                                bool retire = this.config.getPersistantString("deleteAction") == "retire";
+                                string zipName = Retirer.ZipNameOrDefault(this.config.getPersistantString("retireZipName"));
+                                bool confirm = this.config.getPersistantBool("deleteKeyConfirmation");
                                 this.pauseAll(false);
                                 for (int i = 0; i < this.monitors.Length; i++) {
                                     if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
                                         bool deleteFile = true;
                                         string filename = this.monitors[i].imagePath();
                                         if (filename != null && filename.Length > 0 && File.Exists(filename)) {
-                                            Cursor.Show();
-                                            this.monitors[i].Focus();
-                                            if (DialogResult.Yes == MessageBox.Show("Are you sure you want to delete '" + Path.GetFileName(filename) + "'?", "Confirm File Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation)) {
-                                                deleteFile = true;
-                                            } else {
-                                                deleteFile = false;
+                                            if (confirm) {
+                                                Cursor.Show();
+                                                this.monitors[i].Focus();
+                                                string question = retire
+                                                    ? "Move '" + Path.GetFileName(filename) + "' into " + zipName + " in its folder?" + Environment.NewLine + "It won't be shown any more; unzip it to bring it back."
+                                                    : "Are you sure you want to delete '" + Path.GetFileName(filename) + "'?";
+                                                deleteFile = DialogResult.Yes == MessageBox.Show(question, retire ? "Confirm Soft Delete" : "Confirm File Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation);
+                                                Cursor.Hide();
                                             }
-                                            Cursor.Hide();
                                             if (deleteFile) {
-                                                BackgroundWorker bgwDeleteFile = new BackgroundWorker();
-                                                bgwDeleteFile.DoWork += new DoWorkEventHandler(DoWorkDeleteFile);
-                                                bgwDeleteFile.RunWorkerAsync(new Object[] {i, filename});
+                                                if (retire) {
+                                                    this.retireFile(i, filename, zipName);
+                                                } else {
+                                                    BackgroundWorker bgwDeleteFile = new BackgroundWorker();
+                                                    bgwDeleteFile.DoWork += new DoWorkEventHandler(DoWorkDeleteFile);
+                                                    bgwDeleteFile.RunWorkerAsync(new Object[] {i, filename});
+                                                }
                                             }
                                         }
                                     }
@@ -933,6 +967,8 @@ namespace RPS {
 
         public void OnExit() {
             Cursor.Show();
+            // Let a soft delete in progress finish; if it doesn't in time, it stops safely (the original and the zip stay as they were)
+            if (this.retireQueue.Pending > 0) this.retireQueue.WaitAll(TimeSpan.FromSeconds(10));
             if (this.fileNodes != null) {
                 this.fileNodes.CancelBackgroundWorker();
                 this.config.setPersistant("sequentialStartImageId", this.fileNodes.currentSequentialSeedId.ToString());

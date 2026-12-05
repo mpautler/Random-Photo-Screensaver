@@ -299,6 +299,18 @@ NAS drive.
   PC whose settings had no `deleteKey`. `loadPersistantConfig` now adds config.html's defaults (read from the file,
   same rules as `ApplySettingsToPageScript`) in every mode. Checked against the defaults the browser computes from the
   same page: all 94 match (two radio groups mark several options checked; the last wins, as in the browser).
+- **Soft delete (2026-12-05):** `Retirer.cs`. Delete key options: `deleteAction` = `recycle` (Recycle Bin, as before) or
+  `retire` (move into `retireZipName`, default `_retired.zip`, in the file's folder); `deleteKeyConfirmation` is now
+  honoured (it was ignored, also in the original). Retiring runs on a background queue, one file at a time:
+  check the folder can be written (test file), write a new zip next to the old one (old entries copied, then the file,
+  hashed while copied), read it back and compare the entry (count, length, SHA-256), swap it in (`File.Replace`, or
+  rename-aside fallback for shares without it), then delete the original and remove it from the index. The old zip is
+  never changed in place; a failure leaves both as they were and is shown on the monitor. Exit waits up to 10 s for a
+  retire in progress. Also fixed: the Recycle Bin worker used its retry count as the monitor number.
+  Verified in `/s`: two photos retired (zip entries same size, files and index rows gone, messages shown); with write
+  permission denied the photo stays and "No permission to change files in ..." is shown; "Confirm Soft Delete" with
+  the confirm option on. 16 tests (damaged zip, locked file, original that can't be removed, denied folder, queue).
+  Each retire rewrites the folder's zip, so retiring into a zip that already holds many large videos takes longer.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 

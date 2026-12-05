@@ -844,6 +844,30 @@ function persistantConfigLoaded() {
 	});
 	filters.setFilterListValue($("#wallpaperSourceFilterValue").val());
 	updateQuickFilterDisplay();
+	updateDeleteKeyOptions();
+}
+
+// Delete key sub-options only apply with the delete key on; the zip name only with soft delete (subOptions)
+function updateDeleteKeyOptions() {
+	var on = $("#deleteKey").prop("checked");
+	if (on) {
+		$("#deleteKeyOptions").removeClass("disabled").find("input").prop("disabled", false);
+		$("#deleteKeyOptions").change();
+	} else {
+		$("#deleteKeyOptions").addClass("disabled").find("input").prop("disabled", true);
+	}
+	checkRetireZipName();
+}
+
+// Same rules as Retirer.ZipNameOrDefault
+function checkRetireZipName() {
+	var name = ($("#retireZipName").val() || "").trim(), message = "";
+	if (name == "" || /[\\\/:*?"<>|\x00-\x1f]/.test(name) || name.replace(/\./g, "") == "") {
+		message = "Not a valid file name: _retired.zip will be used.";
+	} else if (!/\.zip$/i.test(name)) {
+		message = "'.zip' will be added: " + name + ".zip";
+	}
+	if (message) $("#retireZipNameWarning").text(message).show(); else $("#retireZipNameWarning").hide();
 }
 
 function settingChanged(object) {
@@ -1074,6 +1098,9 @@ $(function(){
 			clearFilter();
 		}
 	});
+
+	$("#deleteKey").change(updateDeleteKeyOptions);
+	$("#retireZipName").on("change keyup", checkRetireZipName);
 
 	// Quick filters
 	$("#yearPickerButton").click(function(e) {

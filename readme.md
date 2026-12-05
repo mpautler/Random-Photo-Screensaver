@@ -110,7 +110,7 @@ History
         - System.Data.SQLite to Microsoft.Data.Sqlite 10, reading and writing existing databases unchanged; Newtonsoft.Json 13 (CVE-2024-30105 fixed)
         - New WiX installer that upgrades 4.x in place and includes the .NET runtime; the launcher moved to .NET Framework 4.8 (part of Windows)
         - Update check moved to GitHub Releases over HTTPS with SHA-256 verification
-        - 597 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
+        - 613 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
     - **New features for users**
         - Photos and videos from network shares, mapped drives and USB drives
         - New formats: `.webp` and `.avif` photos and `.webm` videos; the settings page lists supported formats and warns about extensions that can't be shown
@@ -118,6 +118,7 @@ History
         - "Show every photo once before repeating" (Slideshow > History): every photo and video once per round, in a new random order each round; progress is kept when the screensaver closes
         - Quick filters (Filters tab): pick years from a drop-down (with the number of photos in each) and tick months, to show only those or hide them; combined with the custom filter. Uses the date a photo or video was taken, or the file's modified date when it has none
         - "Date taken" can also be used in custom filters, and dates compare by year, month or day (2019, 2019-06, 2019-06-15)
+        - Soft delete (Keyboard and mouse > Enable delete key): Delete can move the photo or video into a zip file in its own folder (`_retired.zip` by default) instead of the Recycle Bin, so it is no longer shown but can be unzipped back in place. Runs in the background; the original is only removed after its copy in the zip is checked, and a folder that can't be written to is reported
         - New transitions Explode and Grow, and a Motion setting (slow-down, overshoot, elastic, bounce) for every transition
         - One installer: no separate .NET install, upgrades 4.x in place and keeps settings and photo index
         - The update check works from the slideshow too (U key), and "install now" runs the new MSI installer
