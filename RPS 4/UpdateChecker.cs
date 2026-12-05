@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,19 +17,19 @@ namespace RPS {
     /// A release of this fork on GitHub, reduced to what the update check needs.
     /// </summary>
     public class UpdateRelease {
-        public Version Version;
-        public string Tag;
+        public Version Version = new Version();
+        public string Tag = "";
         public bool Prerelease;
         /// <summary>The release page on github.com (always https)</summary>
-        public string PageUrl;
+        public string PageUrl = "";
         /// <summary>Installer asset (.msi or .exe); null when the release has none</summary>
-        public string AssetName;
-        public string AssetUrl;
+        public string? AssetName;
+        public string? AssetUrl;
         public long AssetSize;
         /// <summary>Lower-case hex SHA-256 of the installer; null when unknown</summary>
-        public string Sha256;
+        public string? Sha256;
         /// <summary>Asset holding the checksum (e.g. setup.exe.sha256 or SHA256SUMS), used when GitHub gives no digest</summary>
-        public string ChecksumAssetUrl;
+        public string? ChecksumAssetUrl;
 
         public bool HasInstaller { get { return this.AssetUrl != null; } }
         /// <summary>Only an installer with a known SHA-256 may be downloaded and run</summary>
@@ -67,7 +68,7 @@ namespace RPS {
         }
 
         /// <summary>"v5.1.0", "5.1", "release-5.1.0.2" or "v5.1.0-beta.1" to a four-part Version; null if none</summary>
-        public static Version ParseVersion(string tag) {
+        public static Version? ParseVersion(string? tag) {
             if (string.IsNullOrWhiteSpace(tag)) return null;
             Match m = VersionInTag.Match(tag.Trim());
             if (!m.Success) return null;
@@ -77,14 +78,14 @@ namespace RPS {
         }
 
         /// <summary>True for semver-style prerelease tags: "v5.2.0-beta.1", "5.2-rc1"</summary>
-        public static bool IsPrereleaseTag(string tag) {
+        public static bool IsPrereleaseTag(string? tag) {
             if (string.IsNullOrWhiteSpace(tag)) return false;
             Match m = VersionInTag.Match(tag.Trim());
             return m.Success && tag.Trim().Length > m.Length && tag.Trim()[m.Length] == '-';
         }
 
         /// <summary>GitHub's asset digest ("sha256:&lt;hex&gt;") to lower-case hex; null for other algorithms or bad values</summary>
-        public static string ParseDigest(string digest) {
+        public static string? ParseDigest(string? digest) {
             if (string.IsNullOrEmpty(digest)) return null;
             const string prefix = "sha256:";
             if (!digest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
@@ -96,7 +97,7 @@ namespace RPS {
         /// Finds the checksum for <paramref name="fileName"/> in a checksum file: either a bare hash, or
         /// sha256sum-style lines ("&lt;hex&gt;  name" or "&lt;hex&gt; *name").
         /// </summary>
-        public static string ParseChecksumFile(string content, string fileName) {
+        public static string? ParseChecksumFile(string? content, string? fileName) {
             if (string.IsNullOrEmpty(content)) return null;
             string[] lines = content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")).ToArray();
@@ -114,7 +115,7 @@ namespace RPS {
         }
 
         /// <summary>True if the file exists and its SHA-256 equals <paramref name="sha256"/> (hex, any case)</summary>
-        public static bool VerifySha256(string path, string sha256) {
+        public static bool VerifySha256(string path, string? sha256) {
             if (string.IsNullOrEmpty(sha256) || !File.Exists(path)) return false;
             byte[] expected;
             try {
@@ -140,28 +141,28 @@ namespace RPS {
         }
 
         /// <summary>One release object from the GitHub API; null for drafts and tags without a version</summary>
-        public static UpdateRelease ParseRelease(JToken release, string repository) {
+        public static UpdateRelease? ParseRelease(JToken? release, string repository) {
             if (release == null || release.Type != JTokenType.Object) return null;
             if ((bool?)release["draft"] == true) return null;
-            string tag = (string)release["tag_name"];
-            Version version = ParseVersion(tag);
-            if (version == null) return null;
+            string? tag = (string?)release["tag_name"];
+            Version? version = ParseVersion(tag);
+            if (tag == null || version == null) return null;
 
             var result = new UpdateRelease {
                 Version = version,
                 Tag = tag,
                 // Also a prerelease when the tag has a suffix such as "-beta.1" or "-rc1", even if GitHub isn't told so
                 Prerelease = (bool?)release["prerelease"] == true || IsPrereleaseTag(tag),
-                PageUrl = (string)release["html_url"],
+                PageUrl = (string?)release["html_url"] ?? "",
             };
-            if (result.PageUrl == null || !result.PageUrl.StartsWith("https://github.com/" + repository + "/", StringComparison.OrdinalIgnoreCase)) {
+            if (!result.PageUrl.StartsWith("https://github.com/" + repository + "/", StringComparison.OrdinalIgnoreCase)) {
                 result.PageUrl = "https://github.com/" + repository + "/releases";
             }
 
             string prefix = DownloadPrefix(repository);
             var assets = (release["assets"] as JArray ?? new JArray()).OfType<JObject>()
-                .Select(a => new { Name = (string)a["name"], Url = (string)a["browser_download_url"], Size = (long?)a["size"] ?? 0, Digest = (string)a["digest"] })
-                .Where(a => !string.IsNullOrEmpty(a.Name) && a.Url != null && a.Url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .Select(a => new { Name = (string?)a["name"] ?? "", Url = (string?)a["browser_download_url"] ?? "", Size = (long?)a["size"] ?? 0, Digest = (string?)a["digest"] })
+                .Where(a => a.Name.Length > 0 && a.Url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             // Prefer .msi over .exe; Path.GetFileName guards against odd names, since the name becomes a local file name
@@ -187,11 +188,12 @@ namespace RPS {
         /// The newest release in a GitHub "list releases" response. Prereleases count only when
         /// <paramref name="includePrereleases"/> is set (the "beta and release candidate" setting).
         /// </summary>
-        public static UpdateRelease SelectLatest(string releasesJson, string repository, bool includePrereleases) {
+        public static UpdateRelease? SelectLatest(string releasesJson, string repository, bool includePrereleases) {
             JToken root = JToken.Parse(releasesJson);
             IEnumerable<JToken> items = root is JArray array ? array : new[] { root };
             return items.Select(r => ParseRelease(r, repository))
-                .Where(r => r != null && (includePrereleases || !r.Prerelease))
+                .OfType<UpdateRelease>()
+                .Where(r => includePrereleases || !r.Prerelease)
                 .OrderByDescending(r => r.Version)
                 .FirstOrDefault();
         }
@@ -200,7 +202,7 @@ namespace RPS {
         /// Same rules as the legacy check: an ignored version raises the bar, and without the beta setting the
         /// revision number (used for beta and release candidate builds) is not counted.
         /// </summary>
-        public static bool IsNewer(Version current, Version update, Version ignored, bool includeRevisions) {
+        public static bool IsNewer(Version? current, Version? update, Version? ignored, bool includeRevisions) {
             if (current == null || update == null) return false;
             Version compareTo = current;
             if (ignored != null && compareTo.CompareTo(ignored) < 0) compareTo = ignored;
@@ -212,7 +214,7 @@ namespace RPS {
         /// Asks GitHub for the newest release. Returns null when the repository has no (matching) releases.
         /// Throws on network or API errors.
         /// </summary>
-        public static async Task<UpdateRelease> GetLatestReleaseAsync(string repository, bool includePrereleases, CancellationToken cancel = default) {
+        public static async Task<UpdateRelease?> GetLatestReleaseAsync(string repository, bool includePrereleases, CancellationToken cancel = default) {
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
                 cts.CancelAfter(ApiTimeout);
                 var request = new HttpRequestMessage(HttpMethod.Get, ReleasesUrl(repository));
@@ -222,7 +224,7 @@ namespace RPS {
                     if (response.StatusCode == HttpStatusCode.NotFound) return null;
                     response.EnsureSuccessStatusCode();
                     string json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-                    UpdateRelease release = SelectLatest(json, repository, includePrereleases);
+                    UpdateRelease? release = SelectLatest(json, repository, includePrereleases);
                     if (release != null && release.HasInstaller && release.Sha256 == null && release.ChecksumAssetUrl != null) {
                         string checksums = await client.Value.GetStringAsync(release.ChecksumAssetUrl, cts.Token).ConfigureAwait(false);
                         release.Sha256 = ParseChecksumFile(checksums, release.AssetName);
@@ -236,9 +238,10 @@ namespace RPS {
         /// Downloads the installer to <paramref name="destination"/>. The file only appears there once its SHA-256
         /// matches; otherwise it is deleted and an <see cref="InvalidDataException"/> is thrown.
         /// </summary>
-        public static async Task DownloadAsync(UpdateRelease release, string destination, IProgress<int> progress, CancellationToken cancel = default) {
+        public static async Task DownloadAsync(UpdateRelease? release, string destination, IProgress<int>? progress, CancellationToken cancel = default) {
             if (release == null || !release.CanVerify) throw new InvalidOperationException("The release has no installer with a SHA-256 checksum");
-            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            string? folder = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
             string partial = destination + ".download";
             try {
                 using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel)) {

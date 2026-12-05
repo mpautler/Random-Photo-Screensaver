@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -44,7 +45,7 @@ namespace RPS {
         /// The extensions in a list from the settings (separated by spaces, commas or semicolons), lower case with a
         /// leading dot.
         /// </summary>
-        public static HashSet<string> ParseList(string list) {
+        public static HashSet<string> ParseList(string? list) {
             var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(list)) return result;
             foreach (string item in list.Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) {
@@ -59,7 +60,7 @@ namespace RPS {
         /// Whether the file's extension is one of the list's extensions. Whole extensions only: the legacy substring
         /// test also matched partial extensions, e.g. ".jp" or ".tif" against ".jpg .tiff".
         /// </summary>
-        public static bool HasExtension(string list, string path) {
+        public static bool HasExtension(string? list, string? path) {
             if (string.IsNullOrEmpty(path)) return false;
             string ext = Path.GetExtension(path);
             if (string.IsNullOrEmpty(ext) || ext == ".") return false;
@@ -67,7 +68,7 @@ namespace RPS {
         }
 
         /// <summary>Extensions in the list that WebView2 can't show (for the settings page and diagnostics).</summary>
-        public static List<string> UnsupportedExtensions(string list, bool video) {
+        public static List<string> UnsupportedExtensions(string? list, bool video) {
             var supported = video ? BrowserVideoExtensions : BrowserImageExtensions;
             return ParseList(list).Where(e => !supported.Contains(e)).OrderBy(e => e, StringComparer.Ordinal).ToList();
         }
@@ -81,8 +82,8 @@ namespace RPS {
             bool changed = false;
             foreach (var key in new[] { "imageExtensions", "videoExtensions" }) {
                 string newDefault = key == "imageExtensions" ? DefaultImageExtensions : DefaultVideoExtensions;
-                settings.TryGetValue(key, out object value);
-                string current = value == null ? null : Convert.ToString(value).Trim();
+                settings.TryGetValue(key, out object? value);
+                string? current = value == null ? null : Convert.ToString(value)?.Trim();
                 if (string.IsNullOrEmpty(current) && value == null) {
                     settings[key] = newDefault;
                     changed = true;

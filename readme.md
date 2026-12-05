@@ -212,7 +212,7 @@ graph TB
 - **UI Framework**: WinForms hosting WebView2 (WPF is no longer used)
 - **Architecture**: x86 (32-bit) optimized for screensaver compatibility
 - **Key Features**:
-  - Modern C# language features (nullable reference types, pattern matching)
+  - Modern C# on .NET 10; nullable reference types are checked in newer files (`#nullable enable`) and the test project, not yet in the legacy code
   - Windows Forms desktop UI + embedded web UI
   - SQLite for local data persistence
   - EXIF metadata extraction via external tool

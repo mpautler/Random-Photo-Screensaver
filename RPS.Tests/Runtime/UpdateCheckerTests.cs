@@ -65,7 +65,7 @@ namespace RPS.Tests.Runtime {
             string json = "[" + Release("v5.2.0-rc1", prerelease: true) + "," + Release("v6.0.0", draft: true) + ","
                 + Release("v5.1.0", assets: Asset("v5.1.0", "RPS4-5.1.0.exe", "sha256:" + Hash) + "," + Asset("v5.1.0", "RPS4-5.1.0.msi", "sha256:" + Hash)) + ","
                 + Release("v5.0.1") + "]";
-            UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, includePrereleases: false);
+            UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, includePrereleases: false)!;
 
             Assert.Equal(new Version(5, 1, 0, 0), release.Version);
             Assert.Equal("RPS4-5.1.0.msi", release.AssetName); // .msi preferred
@@ -73,7 +73,7 @@ namespace RPS.Tests.Runtime {
             Assert.True(release.CanVerify);
             Assert.Equal("https://github.com/" + Repo + "/releases/tag/v5.1.0", release.PageUrl);
 
-            Assert.Equal(new Version(5, 2, 0, 0), UpdateChecker.SelectLatest(json, Repo, includePrereleases: true).Version);
+            Assert.Equal(new Version(5, 2, 0, 0), UpdateChecker.SelectLatest(json, Repo, includePrereleases: true)!.Version);
         }
 
         [Theory]
@@ -89,8 +89,8 @@ namespace RPS.Tests.Runtime {
         public void SelectLatest_PrereleaseTagNotFlagged_StillNeedsBetaSetting() {
             // Seen on a real repository: an "-alpha" tag published without GitHub's prerelease flag
             string json = "[" + Release("v6.0.0-alpha.1") + "," + Release("v5.1.0") + "]";
-            Assert.Equal(new Version(5, 1, 0, 0), UpdateChecker.SelectLatest(json, Repo, includePrereleases: false).Version);
-            Assert.Equal(new Version(6, 0, 0, 0), UpdateChecker.SelectLatest(json, Repo, includePrereleases: true).Version);
+            Assert.Equal(new Version(5, 1, 0, 0), UpdateChecker.SelectLatest(json, Repo, includePrereleases: false)!.Version);
+            Assert.Equal(new Version(6, 0, 0, 0), UpdateChecker.SelectLatest(json, Repo, includePrereleases: true)!.Version);
         }
 
         [Fact]
@@ -101,7 +101,7 @@ namespace RPS.Tests.Runtime {
         [Fact]
         public void ParseRelease_WithoutDigest_UsesChecksumAsset() {
             string json = "[" + Release("v5.1.0", assets: Asset("v5.1.0", "RPS4-setup.exe") + "," + Asset("v5.1.0", "RPS4-setup.exe.sha256")) + "]";
-            UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, false);
+            UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, false)!;
 
             Assert.True(release.HasInstaller);
             Assert.False(release.CanVerify); // until the checksum asset is read
@@ -112,7 +112,7 @@ namespace RPS.Tests.Runtime {
         public void ParseRelease_IgnoresAssetsOutsideThisRepository() {
             string json = "[" + Release("v5.1.0", assets: Asset("v5.1.0", "RPS4-setup.exe", "sha256:" + Hash, "https://example.com/RPS4-setup.exe") + ","
                 + Asset("v5.1.0", "RPS4-setup2.exe", "sha256:" + Hash, "http://github.com/" + Repo + "/releases/download/v5.1.0/RPS4-setup2.exe")) + "]";
-            UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, false);
+            UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, false)!;
 
             Assert.Equal(new Version(5, 1, 0, 0), release.Version);
             Assert.False(release.HasInstaller);
@@ -122,7 +122,7 @@ namespace RPS.Tests.Runtime {
         [Fact]
         public void ParseRelease_UntrustedPageUrl_FallsBackToReleasesPage() {
             string json = "[{\"tag_name\":\"v5.1.0\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://example.com/x\",\"assets\":[]}]";
-            Assert.Equal("https://github.com/" + Repo + "/releases", UpdateChecker.SelectLatest(json, Repo, false).PageUrl);
+            Assert.Equal("https://github.com/" + Repo + "/releases", UpdateChecker.SelectLatest(json, Repo, false)!.PageUrl);
         }
 
         [Theory]

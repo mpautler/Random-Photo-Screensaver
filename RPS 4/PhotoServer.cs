@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,7 +33,7 @@ namespace RPS {
         }
 
         /// <summary>The file path from a URL made by UrlFor, or null for any other URL.</summary>
-        public static string PathFromUrl(string url) {
+        public static string? PathFromUrl(string? url) {
             if (url == null || !url.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) return null;
             string query = url.Substring(Prefix.Length);
             int end = query.IndexOfAny(new[] { '&', '#' });
@@ -42,14 +43,14 @@ namespace RPS {
         }
 
         public static string ContentTypeFor(string path) {
-            return ContentTypes.TryGetValue(Path.GetExtension(path) ?? "", out string type) ? type : "application/octet-stream";
+            return ContentTypes.TryGetValue(Path.GetExtension(path) ?? "", out string? type) ? type : "application/octet-stream";
         }
 
         /// <summary>
         /// Parses a single "bytes=start-end" range (also "start-" and "-suffix") against the file length.
         /// Returns false when there is no usable range (the whole file is sent).
         /// </summary>
-        public static bool TryParseRange(string header, long length, out long start, out long end) {
+        public static bool TryParseRange(string? header, long length, out long start, out long end) {
             start = 0; end = length - 1;
             if (string.IsNullOrEmpty(header) || length <= 0) return false;
             header = header.Trim();
@@ -79,14 +80,14 @@ namespace RPS {
         public static void Register(CoreWebView2 core) {
             core.AddWebResourceRequestedFilter("https://" + Host + "/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (sender, e) => {
-                string path = PathFromUrl(e.Request.Uri);
+                string? path = PathFromUrl(e.Request.Uri);
                 if (path == null) return;
                 e.Response = Respond(core.Environment, path, e.Request.Headers.Contains("Range") ? e.Request.Headers.GetHeader("Range") : null);
             };
         }
 
-        static CoreWebView2WebResourceResponse Respond(CoreWebView2Environment environment, string path, string range) {
-            FileStream stream = null;
+        static CoreWebView2WebResourceResponse Respond(CoreWebView2Environment environment, string path, string? range) {
+            FileStream? stream = null;
             try {
                 stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, FileOptions.SequentialScan);
                 long length = stream.Length;
