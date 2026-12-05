@@ -234,8 +234,13 @@ NAS drive.
     so in WebView2 those videos (and `.mpg`) showed a blank slide for the whole interval. The ActiveX path is gone;
     media the browser can't decode (also JPEG XR `.wmp` images) is reported by `monitor.js` (`jsMediaFailed`) and
     skipped with a "format not supported" message, at most 10 in a row between normal slide changes.
-  - Default extensions: images `.gif .png .jpeg .jpg .bmp .svg`, videos `.mp4 .m4v .mov .webm .ogv` (saved settings
-    are kept as they are).
+  - Extension lists match what WebView2 shows (`MediaFormats.cs`, documented in `readme.md` "Supported formats"):
+    default images `.jpg .jpeg .png .gif .bmp .webp .avif .svg`, videos `.mp4 .m4v .mov .webm .ogv`. Saved lists
+    still at an earlier default (e.g. RPS 4's `.avi .wmv .mov .mp4 .mpeg .mpg`) are upgraded when settings load;
+    lists the user changed are kept, and the Media tab warns about extensions in them that can't be shown.
+  - Extension matching is by whole extension (`MediaFormats.HasExtension`). The legacy substring test also matched
+    partial extensions, e.g. `.tif` against `.tiff` or `.mp` against `.mp4`.
+  - The wallpaper (`/w`) only picks photos System.Drawing reads; `.webp`/`.avif`/`.svg` gave an error before.
   - The "Use GPU rendering for IE" option wrote IE's `FEATURE_GPU_RENDERING` registry key, which WebView2 ignores
     (it always uses the GPU); removed.
   - Removed the IE8 notes/classes, the "update to Internet Explorer 8" alert, `progid:` CSS filters, the unused

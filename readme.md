@@ -24,6 +24,26 @@ If you only want to use the screensaver download the latest executable from [abS
 
 **Legacy Version:** For Windows 7/8/8.1 support, use the older .NET Framework 4.7.2 version available in the release history.
 
+Supported formats
+-----------------
+Photos and videos are shown by the Microsoft Edge WebView2 (Chromium) browser engine, so RPS shows the formats it decodes:
+
+| | Shown | Not shown |
+|---|---|---|
+| Images | `.jpg` `.jpeg` `.jfif` `.png` `.gif` (animated too) `.bmp` `.webp` `.avif` `.svg` `.ico` | `.tif`/`.tiff`, JPEG XR (`.wmp`/`.jxr`), `.heic` |
+| RAW photos | through a RAW converter (Settings > Media), which caches a JPEG copy | without a converter |
+| Videos | `.mp4` `.m4v` `.mov` (H.264), `.webm` (VP8/VP9/AV1), `.ogv` | `.avi`, `.wmv`, `.mpg`/`.mpeg`, `.mkv`, `.3gp` |
+
+- HEVC/H.265 videos (newer phones) play only where the graphics card and the Windows "HEVC Video Extensions" support it.
+- RPS 4 (Internet Explorer) played `.avi`, `.wmv` and `.mpg` through Windows Media Player and showed JPEG XR through
+  Windows. WebView2 can't use those, but it adds `.webp`, `.avif` and `.webm`.
+- Which files are indexed is set by the image and video extension lists (Settings > Media > Advanced settings). New
+  installs, and lists still at an earlier version's default, use the shown formats above. A list you changed is kept;
+  the settings page warns about extensions in it that can't be shown, and such files are skipped during the slideshow
+  with a "format not supported" message.
+- The desktop wallpaper (`/w`) is drawn with System.Drawing and uses only `.jpg` `.jpeg` `.jfif` `.png` `.gif` `.bmp`
+  `.tif` `.tiff` `.ico` photos.
+
 Compiling from source
 ---------------------
 The following instructions are for compiling RPS from source in Microsoft Visual Studio 2022 or later. The Community Edition can be downloaded for free from: https://visualstudio.microsoft.com/downloads/

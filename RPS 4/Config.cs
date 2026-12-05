@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -444,6 +444,7 @@ namespace RPS {
                 Debug.WriteLine($"[Config] Loaded {this.persistant.Count} settings from database");
 
                 if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
+                MediaFormats.UpgradeExtensionSettings(this.persistant);
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
 
                 // Only call browser methods if browser is initialized (Config mode)

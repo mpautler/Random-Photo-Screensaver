@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
@@ -215,7 +215,7 @@ namespace RPS {
                 // Image has to have extension
                 (fi.Extension.Length > 0) &&
                 // Check allowed file extensions
-                (allowedExtensions.IndexOf(fi.Extension.ToLower()) > -1) &&
+                MediaFormats.HasExtension(allowedExtensions, filename) &&
                 // Ignore hidden files if option checked
                 (!ignoreHiddenFiles || (ignoreHiddenFiles && (fi.Attributes & FileAttributes.Hidden) != FileAttributes.Hidden))
             ) {
@@ -442,7 +442,7 @@ namespace RPS {
             string rawExtensions = Convert.ToString(this.config.getPersistant("rawExtensions"));
             bool rawUseConverter = this.config.getPersistantBool("rawUseConverter");
             //if ((this.config.getPersistant("rawExtensions").IndexOf(Path.GetExtension(filename).ToLower()) > -1) && this.config.getCheckboxValue("rawUseConverter")) {
-            if ((rawExtensions.IndexOf(Path.GetExtension(filename).ToLower()) > -1) && rawUseConverter) {
+            if (rawUseConverter && MediaFormats.HasExtension(rawExtensions, filename)) {
                 string cachedFilename = null;
                 bool hideFolder = true;
                 bool hideFile = false;

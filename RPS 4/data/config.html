@@ -321,10 +321,12 @@
 							<h2>Advanced settings</h2>
 							<div class="set">
 								<h3>Image extensions</h3>
-								<input type="text" id="imageExtensions" value=".gif .png .jpeg .jpg .bmp .svg" />
+								<input type="text" id="imageExtensions" value=".jpg .jpeg .png .gif .bmp .webp .avif .svg" />
 
 								<h3>Video extensions</h3>
 								<input type="text" id="videoExtensions" value=".mp4 .m4v .mov .webm .ogv" />
+								<div class="note">Supported images: .jpg .jpeg .jfif .png .gif .bmp .webp .avif .svg .ico (RAW files through the converter below). Supported videos: .mp4 .m4v .mov (H.264), .webm, .ogv. HEVC/H.265 videos play only if the PC supports it. Other formats, such as .avi, .wmv, .mpg, .tif and JPEG XR (.wmp), are not shown.</div>
+								<div id="unsupportedExtensions" class="note important" style="display: none"></div>
 								<div class="keywords">filenames extensions types</div>
 							</div>
 

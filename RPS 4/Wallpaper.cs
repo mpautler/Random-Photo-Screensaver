@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -52,6 +52,11 @@ namespace RPS {
             return true;
         }
 
+        /// <summary>The wallpaper is drawn with System.Drawing, which reads fewer formats than the screensaver shows.</summary>
+        internal static bool canUseForWallpaper(string path) {
+            return MediaFormats.WallpaperImageExtensions.Contains(Path.GetExtension(path ?? ""));
+        }
+
         public void generateWallpaperFromSQL(string sql) {
             string[] paths = new string[Screen.AllScreens.Length];
             // Run SQL limit = 10 * Screen.AllScreens.Length;
@@ -63,7 +68,7 @@ namespace RPS {
                 paths[m] = Convert.ToString(dt.Rows[i]["path"]);
                 if (!File.Exists(paths[m])) paths[m] = null;
                 else {
-                    if (Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")).ToLower().IndexOf(new FileInfo(paths[m]).Extension.ToLower()) > -1) {
+                    if (!canUseForWallpaper(paths[m])) {
                         paths[m] = null;
                     } else m++;
                 }
@@ -81,8 +86,8 @@ namespace RPS {
                     dr = this.screensaver.fileNodes.getRandomImage(0);
                     if (dr == null) break; // nothing indexed (yet)
                     paths[i] = Convert.ToString(dr["path"]);
-                    // no videos
-                    if (Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")).ToLower().IndexOf(new FileInfo(paths[i]).Extension.ToLower()) > -1) {
+                    // no videos, nor images System.Drawing can't read (e.g. .webp, .avif, .svg)
+                    if (!canUseForWallpaper(paths[i])) {
                         paths[i] = null;
                     }
                     j++;

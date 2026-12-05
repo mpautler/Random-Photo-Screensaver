@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -701,7 +701,7 @@ namespace RPS {
                     this.imageSettings["metadata"] = this.quickMetadata.fillTemplate();
                 }
                 this.imageSettings["mediatype"] = "image";
-                if (Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")).IndexOf(Path.GetExtension(Convert.ToString(this.currentImage["path"]).ToLower())) > -1) {
+                if (MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")), Convert.ToString(this.currentImage["path"]))) {
                     this.imageSettings["mediatype"] = "video";
                 }
                 // IE played .wmv/.avi through the Windows Media Player ActiveX control ("object"); WebView2 plays
@@ -816,7 +816,7 @@ namespace RPS {
                 }
                 try {
                     var bgw = new BackgroundWorker();
-                    if (this.screensaver.config.getPersistantBool("rawUseConverter") && (Convert.ToString(this.screensaver.config.getPersistant("rawExtensions")).IndexOf(Path.GetExtension(Convert.ToString(this.currentImage["path"])).ToLower()) > -1)) {
+                    if (this.screensaver.config.getPersistantBool("rawUseConverter") && MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("rawExtensions")), Convert.ToString(this.currentImage["path"]))) {
                         this.info = this.showInfoOnMonitor("Converting from RAW to JPEG <span class='wait'></span>", false, false);
                     }
                     bgw.DoWork += (object sender, DoWorkEventArgs e) => {

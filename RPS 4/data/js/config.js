@@ -705,8 +705,31 @@ function checkRawConverter() {
 /**
  * Called from RPS
  **/
+// Formats WebView2 shows; keep in step with MediaFormats.cs
+var supportedImageExtensions = [".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".webp", ".avif", ".svg", ".ico"];
+var supportedVideoExtensions = [".mp4", ".m4v", ".mov", ".webm", ".ogv"];
+
+// Warns about extensions in the image/video lists that can't be shown (files with them are skipped)
+function checkMediaExtensions() {
+	var unsupported = [];
+	[["#imageExtensions", supportedImageExtensions], ["#videoExtensions", supportedVideoExtensions]].forEach(function(list) {
+		($(list[0]).val() || "").toLowerCase().split(/[\s,;]+/).forEach(function(ext) {
+			ext = ext.replace(/^\*/, "");
+			if (ext == "" || ext == ".") return;
+			if (ext.charAt(0) != ".") ext = "." + ext;
+			if (list[1].indexOf(ext) < 0 && unsupported.indexOf(ext) < 0) unsupported.push(ext);
+		});
+	});
+	if (unsupported.length > 0) {
+		$("#unsupportedExtensions").text("Can't be shown, files are skipped: " + unsupported.join(" ")).show();
+	} else {
+		$("#unsupportedExtensions").hide();
+	}
+}
+
 function persistantConfigLoaded() {
 	checkRawConverter();
+	checkMediaExtensions();
 	$("#backgroundColour").spectrum("set", $("#backgroundColour").val());
 	$("#wallpaperBackgroundColour").spectrum("set", $("#wallpaperBackgroundColour").val());
 	$(".subOptions").each(function() {
@@ -924,6 +947,8 @@ $(function(){
 			checkRawConverter();
 		}
 	});
+
+	$("#imageExtensions, #videoExtensions").on('change keyup', checkMediaExtensions);
 
 	$("#rawConverter").on('change keyup' ,function(){
 		checkRawConverter();
