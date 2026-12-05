@@ -263,6 +263,29 @@ NAS drive.
     history skips a re-indexed entry and stops at the oldest with "You've reached the first image"; Right retraces
     it, then deals only photos not yet shown this round; Up/Down offset returns to the same photo; with a filter,
     every slide stays inside it and out-of-filter history is skipped but kept.
+- **Quick filters and date taken (2026-12-05):** `MetadataDates.cs`.
+  - `Metadata.taken` (date taken: DateTimeOriginal, else CreateDate, MediaCreateDate, TrackCreateDate; `''` if none,
+    e.g. cameras without a clock writing 0000:00:00) is stored when metadata is read. Metadata read by an earlier
+    version is filled in from the stored text at the start of the background metadata pass, in batches of 1,000,
+    without running ExifTool again. 130k files with ~5 KB metadata each: 25 s once, plus 1 s for index
+    `Metadata_id_taken` (id, taken), which makes the year counts 0.25 s (1.1 s reading the metadata rows).
+  - `DBConnector` adds a missing column with `ALTER TABLE ADD COLUMN`; it used to drop and recreate the table (losing
+    every row). The table is still recreated if it doesn't exist or the column can't be added. Characterization
+    baseline `DBConnector.missingColumn/afterOpen` changed from rows=0 to rows=1 accordingly.
+  - Filters tab: Years multi-select drop-down (years in the library with counts, `jsGetYearCounts`; read-only from
+    the database files when the settings open without the screensaver) and 12 month checkboxes, each with a "Hide
+    selected ... instead" switch. Saved as `quickFilterYears`, `quickFilterMonths` ("2019,2020", "06,07") and
+    `quickFilterYearsHide`/`quickFilterMonthsHide`. `jsQuickFilterSql` builds the SQL on
+    `COALESCE(NULLIF(taken,''), modified)`: OR within a group, AND across groups and with the custom lines.
+    A change turns "Use filters" on and applies straight away.
+  - Fixed: date lines in custom filters compared the text date with an unquoted number (`created > 2015-01-01` is
+    `> 2013`, matching everything); they now compare the year/month/day prefix as text. Unticking "Use filters" now
+    clears the filter (the handler tested a property jQuery objects don't have, so it always re-applied).
+  - Filter list build with a year + month filter on 130k files: 1.0 s (width filter for comparison: 1.3 s).
+  - Verified: indexing stores date taken (EXIF and none); a database without the column is backfilled with the same
+    values and gets the index; the drop-down lists 2021 (2), 2020 (1), 2019 (2), 2018 (1); selections save and come
+    back on reopening; `/s` with years 2019 shows only the 2019 photos (date taken 2019, or no date taken and
+    modified 2019, not a photo taken 2020 but modified 2019), and with June only the June photos.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 

@@ -234,6 +234,37 @@ namespace RPS {
             return JsonConvert.SerializeObject(columns/*, Newtonsoft.Json.Formatting.Indented*/);
         }
 
+        /// <summary>Years in the library with the number of photos, newest first: JSON [{"year":"2019","count":8412}, ...].</summary>
+        public string jsGetYearCounts() {
+            List<KeyValuePair<string, long>> counts;
+            try {
+                if (this.screensaver.fileNodes != null) counts = this.screensaver.fileNodes.yearCounts();
+                else counts = FileDatabase.YearCountsFromFiles(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.selectProgramAppDataFolder(Constants.MetadataFileName));
+            } catch (Exception e) {
+                Debug.WriteLine("jsGetYearCounts " + e.Message);
+                counts = new List<KeyValuePair<string, long>>();
+            }
+            return JsonConvert.SerializeObject(counts.Select(c => new { year = c.Key, count = c.Value }));
+        }
+
+        /// <summary>
+        /// SQL for the quick filters (comma separated years and months, hide "1" to hide the selection instead of
+        /// showing only it), ANDed with the custom filter lines. Empty when nothing restricts.
+        /// </summary>
+        public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom) {
+            return QuickFilterSql(years, yearsHide == "1" || yearsHide == "true", months, monthsHide == "1" || monthsHide == "true", custom);
+        }
+
+        internal static string QuickFilterSql(string years, bool yearsHide, string months, bool monthsHide, string custom) {
+            var parts = new List<string>();
+            string y = MetadataDates.YearsSql((years ?? "").Split(','), yearsHide);
+            string m = MetadataDates.MonthsSql((months ?? "").Split(','), monthsHide);
+            if (y != null) parts.Add(y);
+            if (m != null) parts.Add(m);
+            if (!string.IsNullOrWhiteSpace(custom)) parts.Add(parts.Count == 0 ? custom.Trim() : "(" + custom.Trim() + ")");
+            return string.Join(" AND ", parts);
+        }
+
         public void jsOpenProgramAppDataFolder() {
             if (Utils.RunTaskScheduler(@"OpenInExplorer", "explorer.exe", "\"" + Constants.selectProgramAppDataFolder("") + "\"")) {
                 //this.monitors[i].showInfoOnMonitor("Opened in Explorer Window", false, true);

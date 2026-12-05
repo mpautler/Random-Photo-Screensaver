@@ -98,7 +98,8 @@ History
         - Files that can't be shown are skipped with a message, at most 10 in a row, instead of leaving a blank slide
         - Large libraries: with a filter on, each slide took about 1.2 s for 130,000 files (the filtered list copied every photo's metadata text and had no index); it now takes about 1 ms. Random picks no longer scan the whole library
         - Previous/Next skip photos that were deleted or re-indexed instead of showing the library's first photo, and the remembered history keeps the newest entries
-        - Bugs in the original also fixed: wallpaper mode (`/w`) crashed with an empty photo index, and update messages never offered "Click to install now"
+        - New database columns (such as date taken) are added without deleting the metadata already read; the original rebuilt the table, which would mean hours of re-reading for a large library
+        - Bugs in the original also fixed: wallpaper mode (`/w`) crashed with an empty photo index, update messages never offered "Click to install now", and date filters ("created after 2015-01-01") matched the wrong photos
     - **Modernization and upgraded components**
         - .NET Framework 4.7.2 to .NET 10 (LTS), SDK-style project; obsolete Code Access Security, ClickOnce and WPF removed; builds without warnings (was 80)
         - Internet Explorer `WebBrowser` control replaced by Microsoft Edge WebView2 (Chromium) in every mode
@@ -107,12 +108,14 @@ History
         - System.Data.SQLite to Microsoft.Data.Sqlite 10, reading and writing existing databases unchanged; Newtonsoft.Json 13 (CVE-2024-30105 fixed)
         - New WiX installer that upgrades 4.x in place and includes the .NET runtime; the launcher moved to .NET Framework 4.8 (part of Windows)
         - Update check moved to GitHub Releases over HTTPS with SHA-256 verification
-        - 551 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
+        - 591 automated tests (xunit v3), including 441 scenarios recorded from the original release to confirm behaviour is unchanged
     - **New features for users**
         - Photos and videos from network shares, mapped drives and USB drives
         - New formats: `.webp` and `.avif` photos and `.webm` videos; the settings page lists supported formats and warns about extensions that can't be shown
         - Fewer repeats in random order: photos still in the history, including history remembered from earlier sessions, are not picked again soon
         - "Show every photo once before repeating" (Slideshow > History): every photo and video once per round, in a new random order each round; progress is kept when the screensaver closes
+        - Quick filters (Filters tab): pick years from a drop-down (with the number of photos in each) and tick months, to show only those or hide them; combined with the custom filter. Uses the date a photo or video was taken, or the file's modified date when it has none
+        - "Date taken" can also be used in custom filters, and dates compare by year, month or day (2019, 2019-06, 2019-06-15)
         - New transitions Explode and Grow, and a Motion setting (slow-down, overshoot, elastic, bounce) for every transition
         - One installer: no separate .NET install, upgrades 4.x in place and keeps settings and photo index
         - The update check works from the slideshow too (U key), and "install now" runs the new MSI installer

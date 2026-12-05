@@ -108,6 +108,8 @@ CREATE TABLE `Metadata` (
                 {"width",           new ColumnInfo("INTEGER", new FilterInfo("width", true, FilterInfo.VarType.numeral))},
                 {"height",          new ColumnInfo("INTEGER", new FilterInfo("height", true, FilterInfo.VarType.numeral))},
                 {"area",            new ColumnInfo("INTEGER", new FilterInfo("area", true, FilterInfo.VarType.numeral))},
+                // Date taken from the photo or video metadata, 'yyyy-MM-dd HH:mm:ss'; '' if it has none (NULL: not read yet)
+                {"taken",           new ColumnInfo("TEXT", new FilterInfo("date taken", true, FilterInfo.VarType.date))},
             }
         );
 

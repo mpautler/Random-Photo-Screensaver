@@ -192,7 +192,7 @@
   "Constants.ratioFitIntoBounds/800x600 in 1920,0,1080,1920 stretch=True cover=False": "1.3500000000000001",
   "Constants.ratioFitIntoBounds/800x600 in 1920,0,1080,1920 stretch=True cover=True": "3.2000000000000002",
   "DBConnector.keepInMemory/saveAndReopen": "k=v",
-  "DBConnector.missingColumn/afterOpen": "id INTEGER pk, key TEXT, value TEXT rows=0",
+  "DBConnector.missingColumn/afterOpen": "id INTEGER pk, key TEXT, value TEXT rows=1",
   "DBConnector.newFile/schema": "id INTEGER pk, key TEXT, value TEXT",
   "MetadataTemplate.fillTemplate/case": "Canon",
   "MetadataTemplate.fillTemplate/duplicate-key": "beach,<#{Keywords#}#>",

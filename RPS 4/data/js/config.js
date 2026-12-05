@@ -115,6 +115,38 @@ Filters.prototype.asText = function(filter) {
 	return s + ".";
 }
 
+/**
+ * A date as the start of the stored date text: "2019", "2019-06" or "2019-06-15" (accepts 2019/6/15, 2019.06.15 ...).
+ * Null if it isn't a date.
+ */
+function datePrefix(value) {
+	var m = String(value == null ? "" : value).trim().match(/^(\d{4})(?:[\-\/.](\d{1,2})(?:[\-\/.](\d{1,2}))?)?$/);
+	if (!m) return null;
+	var p = m[1];
+	if (m[2] !== undefined) {
+		if (+m[2] < 1 || +m[2] > 12) return null;
+		p += "-" + ("0" + m[2]).slice(-2);
+		if (m[3] !== undefined) {
+			if (+m[3] < 1 || +m[3] > 31) return null;
+			p += "-" + ("0" + m[3]).slice(-2);
+		}
+	}
+	return p;
+}
+
+/**
+ * Date filter line: compares the start of the date with the year, month or day given, so "= 2019" is any day in
+ * 2019, "< 2019-06" is before June 2019 and "> 2019" is from 2020. Date taken falls back to the modified date.
+ * (Dates are stored as text: comparing with an unquoted 2019-06-15 compared with the number 1998.)
+ */
+function dateFilterSql(column, match, value) {
+	var expr = column == "taken" ? "COALESCE(NULLIF(`taken`,''), `modified`)" : "`" + column + "`";
+	var p = datePrefix(value);
+	if (p == null) return expr + " = '" + String(value == null ? "" : value).replace(/'/g, "''") + "'";
+	var compare = match == "less" ? "<" : (match == "greater" ? ">" : "=");
+	return "substr(" + expr + ",1," + p.length + ") " + compare + " '" + p + "'";
+}
+
 Filters.prototype.asSql = function(filter) {
 	var s = "";
 	columns = this.getColumns();
@@ -135,9 +167,12 @@ Filters.prototype.asSql = function(filter) {
 
 		if (filterInfo.varType != 1) {
 			if (filter.filterLines[i].clude == "exclude") s += " NOT ";
-			s += "`" + filter.filterLines[i].column + "`";
+			if (filterInfo.varType != 3) s += "`" + filter.filterLines[i].column + "`";
 		}
 		switch(filterInfo.varType) {
+			case 3:
+				s += dateFilterSql(filter.filterLines[i].column, filter.filterLines[i].match, filter.filterLines[i].value);
+			break;
 			case undefined:
 			break;
 			case 0:
@@ -662,10 +697,82 @@ function updateExcludedFolders() {
 	});
 }
 
+/** Quick filters: years (multi-select dropdown) and months (checkboxes), on date taken else modified date **/
+function quickFilterList(id) {
+	return ($("#" + id).val() || "").split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s != ""; });
+}
+
+// The filter used: quick filters and the custom filter lines, combined with AND
+function combinedFilterSql(custom) {
+	if (typeof(window.external.jsQuickFilterSql) !== "undefined") {
+		return window.external.jsQuickFilterSql(
+			$("#quickFilterYears").val() || "", $("#quickFilterYearsHide").prop("checked") ? "1" : "0",
+			$("#quickFilterMonths").val() || "", $("#quickFilterMonthsHide").prop("checked") ? "1" : "0",
+			custom || "");
+	}
+	return custom;
+}
+
+var yearCountsLoaded = false;
+function loadYearCounts() {
+	var years = [];
+	if (typeof(window.external.jsGetYearCounts) !== "undefined") {
+		try { years = JSON.parse(window.external.jsGetYearCounts()) || []; } catch (e) { years = []; }
+	}
+	var selected = quickFilterList("quickFilterYears");
+	// Keep years selected earlier even if no photo has them now
+	selected.forEach(function(y) {
+		if (!years.some(function(o) { return o.year == y; })) years.push({ year: y, count: 0 });
+	});
+	years.sort(function(a, b) { return a.year < b.year ? 1 : (a.year > b.year ? -1 : 0); });
+	var list = $("#yearPickerList").empty();
+	years.forEach(function(o) {
+		list.append($("<label/>")
+			.append($('<input type="checkbox" class="yearOption"/>').val(o.year).prop("checked", selected.indexOf(o.year) >= 0))
+			.append(document.createTextNode(" " + o.year + " "))
+			.append($('<span class="count"/>').text("(" + Number(o.count).toLocaleString() + ")")));
+	});
+	if (years.length == 0) list.append($('<div class="empty"/>').text("No photos found yet"));
+	yearCountsLoaded = true;
+}
+
+function updateQuickFilterDisplay() {
+	var years = quickFilterList("quickFilterYears").sort().reverse();
+	var text = years.length == 0 ? "All years" : ($("#quickFilterYearsHide").prop("checked") ? "All except " : "") + years.join(", ");
+	$("#yearPickerButton .text").text(text);
+	$("#yearPickerButton").attr("title", years.length == 0 ? "Select one or more years" : text);
+	var months = quickFilterList("quickFilterMonths");
+	$(".quickMonth").each(function() {
+		$(this).prop("checked", months.indexOf($(this).val()) >= 0);
+	});
+	if (yearCountsLoaded) {
+		$(".yearOption").each(function() {
+			$(this).prop("checked", years.indexOf($(this).val()) >= 0);
+		});
+	}
+}
+
+// A quick filter changed: save it and apply the filter straight away
+function quickFilterChanged() {
+	updateQuickFilterDisplay();
+	var any = quickFilterList("quickFilterYears").length + quickFilterList("quickFilterMonths").length > 0;
+	if (any && !$("#useFilter").prop("checked")) {
+		$("#useFilter").prop("checked", true);
+		settingChanged($("#useFilter")[0]);
+	}
+	if ($("#useFilter").prop("checked")) applyFilter();
+}
+
+function setQuickFilterValue(id, values) {
+	$("#" + id).val(values.join(","));
+	settingChanged($("#" + id)[0]);
+	quickFilterChanged();
+}
+
 function applyFilter() {
 	filters.saveCurrentFilter(NaturalText.currentFilter);
 	var key = filters.findKey(NaturalText.currentFilter);
-	$("#filter").val(filters.asSql(filters.filters[key]));
+	$("#filter").val(combinedFilterSql(filters.asSql(filters.filters[key])));
 	settingChanged($("#filter")[0]);
 	if (typeof(window.external.jsApplyFilter) !== "undefined") {
 		return window.external.jsApplyFilter($("#filter").val());
@@ -736,6 +843,7 @@ function persistantConfigLoaded() {
 		$(this).change();
 	});
 	filters.setFilterListValue($("#wallpaperSourceFilterValue").val());
+	updateQuickFilterDisplay();
 }
 
 function settingChanged(object) {
@@ -960,11 +1068,39 @@ $(function(){
 	});
 
 	$("#useFilter").change(function() {
-		if ($("#useFilter").checked == true) {
-			clearFilter();
-		} else {
+		if ($(this).prop("checked")) {
 			applyFilter();
+		} else {
+			clearFilter();
 		}
+	});
+
+	// Quick filters
+	$("#yearPickerButton").click(function(e) {
+		e.preventDefault();
+		if (!yearCountsLoaded) loadYearCounts();
+		$("#yearPicker").toggleClass("open");
+	});
+	$(document).on("mousedown", function(e) {
+		if (!$(e.target).closest("#yearPicker").length) $("#yearPicker").removeClass("open");
+	});
+	$("#yearPickerList").on("change", ".yearOption", function() {
+		var years = [];
+		$(".yearOption:checked").each(function() { years.push($(this).val()); });
+		setQuickFilterValue("quickFilterYears", years);
+	});
+	$("#yearPickerClear").click(function(e) {
+		e.preventDefault();
+		$(".yearOption").prop("checked", false);
+		setQuickFilterValue("quickFilterYears", []);
+	});
+	$(".quickMonth").change(function() {
+		var months = [];
+		$(".quickMonth:checked").each(function() { months.push($(this).val()); });
+		setQuickFilterValue("quickFilterMonths", months);
+	});
+	$("#quickFilterYearsHide, #quickFilterMonthsHide").change(function() {
+		quickFilterChanged();
 	});
 
 	$("#clearWallpaper").click(function() {
@@ -1146,7 +1282,8 @@ function initMonitors(count) {
 	});
 
 	// Assign change / keyups after monitors are initialised.
-	$("input,textarea,select").change(function() {
+	// Quick filter checkboxes are saved through their hidden input (quickFilterYears/quickFilterMonths)
+	$("input,textarea,select").not(".quickMonth, .yearOption").change(function() {
 		settingChanged(this);
 	});
 

@@ -61,6 +61,10 @@ namespace RPS {
             return s;
         }
 
+        public string AddColumnSQL(string column) {
+            return "ALTER TABLE `" + this.tablename + "` ADD COLUMN `" + column + "` " + this.columns[column].type;
+        }
+
         public string CreateTableSQL() {
             string sql = "PRAGMA page_size=4096; DROP TABLE IF EXISTS `" + this.tablename + "`; CREATE TABLE `" + this.tablename + "` (";
             sql += this.SQLColumnDefs();

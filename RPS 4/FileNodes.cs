@@ -357,11 +357,18 @@ namespace RPS {
             return metadata;
         }
 
+        public List<KeyValuePair<string, long>> yearCounts() {
+            return this.fileDatabase.yearCounts();
+        }
+
         public bool addMetadataToDB(long imageId, string meta) {
             return this.fileDatabase.addMetadataToDB(imageId, meta);
         }
 
         public void processMetadata() {
+            // Date taken for metadata read by an earlier version
+            if (this.fileDatabase.backfillDateTaken(this.bwCancelled) > 0) this.fileDatabase.resetIfChangedFilter();
+            if (this.bwCancelled() == true) return;
             this.nrUnprocessedMetadata = this.fileDatabase.nrMetadataImagesToProcess();
             DataRow dr;
             dr = this.fileDatabase.nextMetadataLessImage();

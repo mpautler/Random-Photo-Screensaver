@@ -116,7 +116,7 @@ namespace RPS {
         internal static string FilterTableSQL(string filterSQL) {
             string sql = "CREATE TEMP TABLE Filter AS SELECT `FileNodes`.*, mdb.Metadata.width, mdb.Metadata.height, mdb.Metadata.area " +
                          "FROM `FileNodes` LEFT JOIN mdb.Metadata USING (id)";
-            return filterSQL == null ? sql : sql + " WHERE " + filterSQL;
+            return string.IsNullOrWhiteSpace(filterSQL) ? sql : sql + " WHERE " + filterSQL;
         }
 
         public DataTable runSQLByPassFilter(string subQuery) {
@@ -566,6 +566,124 @@ namespace RPS {
             return true;
         }
 
+        /// <summary>Number of photos per year (date taken, else modified date), newest year first.</summary>
+        public List<KeyValuePair<string, long>> yearCounts() {
+            return YearCounts(this.dbConnector.connection, "mdb.Metadata");
+        }
+
+        /// <summary>Year counts from the database files, for the settings window opened without the screensaver running.</summary>
+        public static List<KeyValuePair<string, long>> YearCountsFromFiles(string storePath, string metaPath) {
+            if (!File.Exists(storePath)) return new List<KeyValuePair<string, long>>();
+            using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString())) {
+                c.Open();
+                string metaTable = null;
+                if (File.Exists(metaPath)) {
+                    using (var attach = new SqliteCommand("ATTACH DATABASE @path AS mdb", c)) {
+                        // Opened read-only like the main database
+                        attach.Parameters.AddWithValue("@path", metaPath);
+                        try { attach.ExecuteNonQuery(); metaTable = "mdb.Metadata"; } catch (SqliteException) { }
+                    }
+                }
+                return YearCounts(c, metaTable);
+            }
+        }
+
+        internal static List<KeyValuePair<string, long>> YearCounts(SqliteConnection c, string metaTable) {
+            var result = new List<KeyValuePair<string, long>>();
+            string sql;
+            if (metaTable != null && HasColumn(c, metaTable, "taken")) {
+                sql = MetadataDates.YearCountsSql(metaTable, HasIndex(c, metaTable, MetadataDates.TakenIndex));
+            } else {
+                // Metadata not read yet, or by an earlier version: modified date only
+                sql = "SELECT substr(`modified`,1,4) AS y, COUNT(*) AS n FROM `FileNodes` GROUP BY y ORDER BY y DESC";
+            }
+            using (var command = new SqliteCommand(sql, c))
+            using (var reader = command.ExecuteReader()) {
+                while (reader.Read()) {
+                    if (reader.IsDBNull(0)) continue;
+                    string year = reader.GetString(0);
+                    if (year.Length == 4) result.Add(new KeyValuePair<string, long>(year, reader.GetInt64(1)));
+                }
+            }
+            return result;
+        }
+
+        static bool HasIndex(SqliteConnection c, string table, string index) {
+            int dot = table.IndexOf('.');
+            string schema = dot > 0 ? table.Substring(0, dot) + "." : "";
+            try {
+                using (var command = new SqliteCommand("SELECT COUNT(*) FROM " + schema + "sqlite_master WHERE type = 'index' AND name = @name", c)) {
+                    command.Parameters.AddWithValue("@name", index);
+                    return Convert.ToInt64(command.ExecuteScalar()) > 0;
+                }
+            } catch (SqliteException) {
+                return false;
+            }
+        }
+
+        static bool HasColumn(SqliteConnection c, string table, string column) {
+            int dot = table.IndexOf('.');
+            string schema = dot > 0 ? table.Substring(0, dot) + "." : "";
+            string name = dot > 0 ? table.Substring(dot + 1) : table;
+            try {
+                using (var command = new SqliteCommand("PRAGMA " + schema + "table_info(" + name.Trim('`') + ")", c))
+                using (var reader = command.ExecuteReader()) {
+                    while (reader.Read()) if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            } catch (SqliteException) { }
+            return false;
+        }
+
+        /// <summary>
+        /// Fills in "date taken" for metadata read before the column existed, from the metadata text already stored
+        /// (ExifTool isn't run again). Done in batches; returns the number of rows filled in.
+        /// </summary>
+        public int backfillDateTaken(Func<bool> cancelled) {
+            if (this.readOnly) return 0;
+            return BackfillDateTaken(this.metaDataDbConnector.connection, "`Metadata`", cancelled, () => this.toggleMetadataTransaction(), () => {
+                this.filterOutOfDate += 5;
+            });
+        }
+
+        internal static int BackfillDateTaken(SqliteConnection connection, string table, Func<bool> cancelled, Action commitBatch, Action batchDone) {
+            int total = 0;
+            const int batchSize = 1000;
+            long lastId = long.MinValue;
+            try {
+                while (!cancelled()) {
+                    var rows = new List<(long id, string taken)>();
+                    using (var select = new SqliteCommand("SELECT id, `all` FROM " + table + " WHERE `taken` IS NULL AND id > @last ORDER BY id LIMIT " + batchSize, connection)) {
+                        select.Parameters.AddWithValue("@last", lastId);
+                        using (var reader = select.ExecuteReader()) {
+                            while (reader.Read()) {
+                                long id = reader.GetInt64(0);
+                                rows.Add((id, MetadataDates.FromMetadata(reader.IsDBNull(1) ? null : reader.GetString(1))));
+                                lastId = id;
+                            }
+                        }
+                    }
+                    if (rows.Count == 0) break;
+                    commitBatch();
+                    using (var update = new SqliteCommand("UPDATE " + table + " SET `taken` = @taken WHERE id = @id", connection)) {
+                        var pTaken = update.Parameters.Add("@taken", SqliteType.Text);
+                        var pId = update.Parameters.Add("@id", SqliteType.Integer);
+                        foreach (var row in rows) {
+                            pTaken.Value = row.taken;
+                            pId.Value = row.id;
+                            update.ExecuteNonQuery();
+                        }
+                    }
+                    total += rows.Count;
+                    batchDone();
+                }
+                commitBatch();
+                if (!cancelled()) new SqliteCommand(MetadataDates.TakenIndexSql(""), connection).ExecuteNonQuery();
+            } catch (SqliteException se) {
+                Debug.WriteLine("backfillDateTaken " + se.Message);
+            }
+            return total;
+        }
+
         public bool addMetadataToDB(long id, string metadata) {
             if (this.readOnly) return false;
             try {
@@ -574,12 +692,13 @@ namespace RPS {
                 if (mt.metadata.ContainsKey("imagewidth")) width = Convert.ToInt32(mt.metadata["imagewidth"]);
                 if (mt.metadata.ContainsKey("imageheight")) height = Convert.ToInt32(mt.metadata["imageheight"]);
                 area = width * height;
-                SqliteCommand command = new SqliteCommand("INSERT OR REPLACE INTO `Metadata` (`id`, `all`, `width`, `height`, `area`) VALUES (@id, @metadata, @width, @height, @area);", this.metaDataDbConnector.connection);
+                SqliteCommand command = new SqliteCommand("INSERT OR REPLACE INTO `Metadata` (`id`, `all`, `width`, `height`, `area`, `taken`) VALUES (@id, @metadata, @width, @height, @area, @taken);", this.metaDataDbConnector.connection);
                 command.Parameters.AddWithValue("@id", id);
-                command.Parameters.AddWithValue("@metadata", metadata);
+                command.Parameters.AddWithValue("@metadata", (object)metadata ?? DBNull.Value);
                 command.Parameters.AddWithValue("@width", width);
                 command.Parameters.AddWithValue("@height", height);
                 command.Parameters.AddWithValue("@area", area);
+                command.Parameters.AddWithValue("@taken", MetadataDates.FromMetadata(metadata));
                 command.ExecuteNonQuery();
             
                 command = new SqliteCommand("UPDATE `FileNodes` SET `metainfoindexed` = 1 WHERE id = @id;", this.dbConnector.connection);
