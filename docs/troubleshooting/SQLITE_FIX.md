@@ -16,7 +16,7 @@ This occurred when `Config.connectToDB()` tried to create a SQLite connection, p
 - Version 2.0.3 is not properly packaged for .NET Core/.NET 10 and doesn't include native binaries
 
 ## Solution Implemented
-1. **Removed conflicting package**: Removed `System.Data.SQLite` version 2.0.3 from `RPS 4.csproj`
+1. **Removed conflicting package**: Removed `System.Data.SQLite` version 2.0.3 from `RPS 5.csproj`
 
 2. **Kept working packages**: Retained `System.Data.SQLite.Core` 1.0.119 and `Stub.System.Data.SQLite.Core.NetStandard` 1.0.119
    - These versions use the `SQLite.Interop.dll` naming convention
@@ -32,7 +32,7 @@ This occurred when `Config.connectToDB()` tried to create a SQLite connection, p
    - Provides clear success/error messages during build
 
 ## Files Modified
-- `RPS 4/RPS 4.csproj`: Removed System.Data.SQLite 2.0.3, added platform target, and added build target
+- `RPS 5/RPS 5.csproj`: Removed System.Data.SQLite 2.0.3, added platform target, and added build target
 
 ## Important Note
 After making these changes, you may need to:

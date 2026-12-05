@@ -183,9 +183,9 @@ if (!this.configInitialised && (browserReady || configReady)) {
 This ensures monitors are created and displayed in both Config mode (via browser load event) and Screensaver mode (via direct call).
 
 ## Files Modified
-1. `RPS 4/RPS 4.csproj` - Removed System.Data.SQLite 2.0.3, kept 1.0.119
-2. `RPS 4/Config.cs` - Added NULL checking, type-safe database reading, and browser initialization guards
-3. `RPS 4/RPS.cs` - Added early config loading for non-config modes
+1. `RPS 5/RPS 5.csproj` - Removed System.Data.SQLite 2.0.3, kept 1.0.119
+2. `RPS 5/Config.cs` - Added NULL checking, type-safe database reading, and browser initialization guards
+3. `RPS 5/RPS.cs` - Added early config loading for non-config modes
 
 ## Testing
 - ✅ Build succeeds

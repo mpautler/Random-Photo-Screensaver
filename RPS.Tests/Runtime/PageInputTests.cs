@@ -108,9 +108,9 @@ public class PageInputTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
-            string candidate = Path.Combine(dir.FullName, "RPS 4", "data", "config.html");
+            string candidate = Path.Combine(dir.FullName, "RPS 5", "data", "config.html");
             if (File.Exists(candidate)) return candidate;
         }
-        throw new FileNotFoundException("RPS 4/data/config.html not found above " + AppContext.BaseDirectory);
+        throw new FileNotFoundException("RPS 5/data/config.html not found above " + AppContext.BaseDirectory);
     }
 }

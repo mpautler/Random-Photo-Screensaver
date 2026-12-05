@@ -1,7 +1,7 @@
 Random Photo Screensaver(tm) 4
 ==========================
 
-Random Photo Screensaver 4 (RPS4) is a photo slideshow screensaver written in Visual Studio C#, now upgraded to .NET 10 (LTS). 
+Random Photo Screensaver 5 (RPS5) is a photo slideshow screensaver written in Visual Studio C#, now upgraded to .NET 10 (LTS). 
 
 Version 5.0 replaces the Internet Explorer engine the app was built on with Microsoft Edge WebView2. It improves stability, updates every component, and adds features such as photos from network drives and new photo and video formats. See [History](#history) for a summary, [Supported formats](#supported-formats) for format changes and [Removed and deprecated features](#removed-and-deprecated-features) for what is no longer available.
 
@@ -22,7 +22,7 @@ If you only want to use the screensaver download the latest executable from [abS
 **System Requirements:**
 - 64-bit Windows 10 or later (Windows 11 recommended)
 - Microsoft Edge WebView2 Runtime (included with Windows 11 and current Windows 10; setup links to it if it's missing)
-- No separate .NET install: the installer (`RPS4-5.0.0-x64.msi`) includes the .NET 10 runtime, and the small launcher uses the .NET Framework 4.8 that is part of Windows
+- No separate .NET install: the installer (`RPS5-5.0.0-x64.msi`) includes the .NET 10 runtime, and the small launcher uses the .NET Framework 4.8 that is part of Windows
 
 **Upgrading from RPS 4.x:** run the 5.0 installer over the existing install. It upgrades in place, keeps the screensaver selected in Windows, and keeps your settings and photo index. Saved extension lists that are still at the old defaults are updated to the formats 5.0 can show (see [Supported formats](#supported-formats)).
 
@@ -75,13 +75,13 @@ The following instructions are for compiling RPS from source in Microsoft Visual
 
 **Steps:**
 - Download the source files from https://github.com/marijnkampf/Random-Photo-Screensaver/tree/RPS4
-- Open RPS 4.sln
+- Open RPS 5.sln
 - Restore NuGet packages
 - Build solution (the build downloads ExifTool from exiftool.org and checks its SHA-256; it isn't stored in git)
 
 **Tests and installer** (from the repository folder):
 - Tests: `dotnet test --project RPS.Tests\RPS.Tests.csproj`
-- Installer: `dotnet build installer\RPS.Installer.wixproj -c Release` creates `installer\bin\Release\RPS4-5.0.0-x64.msi` (see `installer/README.md`)
+- Installer: `dotnet build installer\RPS.Installer.wixproj -c Release` creates `installer\bin\Release\RPS5-5.0.0-x64.msi` (see `installer/README.md`)
 
 History
 -------
@@ -89,7 +89,7 @@ History
 - 2008: RPS 3 written in Visual Studio C++
 - 2014: RPS 4 written in Visual Studio C#
     - See http://www.abscreensavers.com/random-photo-screensaver/version-information/ for full list of 4.X releases.
-- **2025-2026: RPS 4 upgraded to .NET 10 (LTS) and WebView2 (version 5.0)**
+- **2025-2026: RPS 4 upgraded to .NET 10 (LTS) and WebView2, released as RPS 5 (version 5.0)**
     - **Stability**
         - Every mode (screensaver, settings, preview, wallpaper) tested on multi-monitor PCs with real settings and photos on a NAS
         - No UI freezes: slideshow calls to the page no longer wait, so slide changes take 11-35 ms (were 30-65 ms)
@@ -136,8 +136,8 @@ I'm a [web developer](http://www.exadium.com) by day and software developer at n
 Random-Photo-Screensaver/
 ├── RPS Launcher/              # Windows folder resident launcher (minimal footprint)
 │   └── RPS Launcher.sln       # Separate project for launcher
-└── RPS 4/                     # Main screensaver installation folder
-    ├── RPS 4.csproj           # SDK-style .NET 10 project
+└── RPS 5/                     # Main screensaver installation folder
+    ├── RPS 5.csproj           # SDK-style .NET 10 project
     ├── data/                  # Web UI resources
     │   ├── config.html        # Configuration interface
     │   ├── monitor.html       # Display/preview interface
@@ -156,7 +156,7 @@ Random-Photo-Screensaver/
 
 ### .NET Project Architecture
 
-**RPS 4** is a modern **Windows Desktop Application** (.NET 10 LTS) with a layered architecture:
+**RPS 5** is a modern **Windows Desktop Application** (.NET 10 LTS) with a layered architecture:
 
 ```mermaid
 graph TB
@@ -231,7 +231,7 @@ graph TB
 
 **RPS Launcher** is a separate, lightweight Windows Screensaver Launcher that:
 - Resides in the Windows system folder (`%Windows%\System32\`)
-- Launches the main RPS 4 application with minimal footprint
+- Launches the main RPS 5 application with minimal footprint
 - Separates screensaver registration from core functionality
 - Keeps Windows folder clean from application libraries
 

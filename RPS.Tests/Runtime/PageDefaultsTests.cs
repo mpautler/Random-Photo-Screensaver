@@ -36,7 +36,7 @@ namespace RPS.Tests.Runtime {
 
         [Fact]
         public void Settings_page_defaults_fill_in_settings_never_saved() {
-            string page = Path.Combine(RepoRoot(), "RPS 4", "data", "config.html");
+            string page = Path.Combine(RepoRoot(), "RPS 5", "data", "config.html");
             var defaults = PageDefaults.FromHtml(File.ReadAllText(page, Encoding.Latin1));
             var settings = new Dictionary<string, object> { { "deleteKey", "0" } };
             typeof(Config).GetMethod("mergePageDefaults", BindingFlags.NonPublic | BindingFlags.Static)!
@@ -55,7 +55,7 @@ namespace RPS.Tests.Runtime {
 
         static string RepoRoot() {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RPS 4", "data", "config.html"))) dir = dir.Parent;
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RPS 5", "data", "config.html"))) dir = dir.Parent;
             return dir?.FullName ?? throw new DirectoryNotFoundException("repository root");
         }
     }

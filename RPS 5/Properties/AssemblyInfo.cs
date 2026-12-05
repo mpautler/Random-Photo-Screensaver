@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyDescription("Random Photo Screensaver")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("abScreensavers.com")]
-[assembly: AssemblyProduct("RPS 4")]
+[assembly: AssemblyProduct("RPS 5")]
 [assembly: AssemblyCopyright("Copyright © 2005-2016")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]

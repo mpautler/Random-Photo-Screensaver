@@ -29,18 +29,18 @@ Signing the installer (Authenticode) and checking the signature before running i
 code-signing certificate.
 ### 2. ExifTool 9.72 (2014) → 13.65 (done)
 The build downloads the Windows 32-bit release from exiftool.org's SourceForge mirror on first build, checks it
-against the SHA-256 published at https://exiftool.org/checksums.txt, and caches it in `RPS 4\vendor\exiftool-<version>`
+against the SHA-256 published at https://exiftool.org/checksums.txt, and caches it in `RPS 5\vendor\exiftool-<version>`
 (git-ignored); it is copied to `vendor\` in the build and publish output. The app still runs `.\vendor\exiftool.exe`,
 so the stored "Location of ExifTool" setting keeps working. To update, change `ExifToolVersion` and `ExifToolSha256`
-in `RPS 4.csproj`. The release is a launcher plus a portable Perl (`exiftool_files`, 510 files, 34 MB) instead of
+in `RPS 5.csproj`. The release is a launcher plus a portable Perl (`exiftool_files`, 510 files, 34 MB) instead of
 one self-extracting exe.
 
 Output with the app's arguments was compared on a camera JPEG: same tag names and date format, 40 more tags, one tag
 gone (`FlashActivity`, not used by the app). Verified in `/s`: camera metadata shown, rotate writes the orientation
 (with a `.bak` copy), Ctrl+3 / Ctrl+0 write and clear the rating, no exiftool process left after exit.
-Related (fixed): exiftool processes kept running after RPS4 exited. The legacy code relied on the wrappers'
-finalizers, which .NET Framework runs at exit and .NET does not. RPS4 now stops both wrappers on exit, and puts the
-exiftool processes in a Windows Job Object so they also end when RPS4 is killed.
+Related (fixed): exiftool processes kept running after RPS5 exited. The legacy code relied on the wrappers'
+finalizers, which .NET Framework runs at exit and .NET does not. RPS5 now stops both wrappers on exit, and puts the
+exiftool processes in a Windows Job Object so they also end when RPS5 is killed.
 
 ### 3. JavaScript libraries in `data/vendor` (done)
 
@@ -68,7 +68,7 @@ Still bundled from 2014: `jquery.highlight-4.js` (loaded but unused) and `jquery
 `xunit` 2.9.3 → `xunit.v3` 4.0.4, with `xunit.runner.visualstudio` 4.0.2, `Microsoft.NET.Test.Sdk` 18.12.0 and
 `coverlet.collector` 10.1.1. xunit v3 runs on Microsoft.Testing.Platform: `global.json` opts `dotnet test` into it
 (required by the .NET 10 SDK), so tests run with `dotnet test --project RPS.Tests\RPS.Tests.csproj`. The upgrade showed the app read its version from `Application.ProductVersion` (the running executable's, e.g. a test host's);
-`Constants.AppVersion` now reads RPS4's own file version.
+`Constants.AppVersion` now reads RPS5's own file version.
 
 ### 5. SQLite access: System.Data.SQLite → Microsoft.Data.Sqlite 10.0.15 (done)
 Replaced `System.Data.SQLite.Core` 1.0.119, `Stub.System.Data.SQLite.Core.NetStandard` and the custom target that

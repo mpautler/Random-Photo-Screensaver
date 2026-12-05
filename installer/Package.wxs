@@ -12,7 +12,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Random Photo Screensaver"
            Manufacturer="Random Photo Screensaver"
-           Version="!(bind.FileVersion.RPS4dll)"
+           Version="!(bind.FileVersion.RPS5dll)"
            UpgradeCode="ABD3D00F-EF81-4826-8748-881224443990"
            Scope="perMachine"
            Language="1033">
@@ -23,12 +23,12 @@
                   Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Icon Id="rps4.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\rps4.ico" />
-    <Icon Id="gear.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\gear.ico" />
-    <Icon Id="desktop.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\desktop.ico" />
-    <Icon Id="screensaveron.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\screensaver-on.ico" />
-    <Icon Id="screensaveroff.ico" SourceFile="$(var.RepoRoot)RPS 4\data\images\screensaver-off.ico" />
-    <Property Id="ARPPRODUCTICON" Value="rps4.ico" />
+    <Icon Id="rps5.ico" SourceFile="$(var.RepoRoot)RPS 5\data\images\rps5.ico" />
+    <Icon Id="gear.ico" SourceFile="$(var.RepoRoot)RPS 5\data\images\gear.ico" />
+    <Icon Id="desktop.ico" SourceFile="$(var.RepoRoot)RPS 5\data\images\desktop.ico" />
+    <Icon Id="screensaveron.ico" SourceFile="$(var.RepoRoot)RPS 5\data\images\screensaver-on.ico" />
+    <Icon Id="screensaveroff.ico" SourceFile="$(var.RepoRoot)RPS 5\data\images\screensaver-off.ico" />
+    <Property Id="ARPPRODUCTICON" Value="rps5.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/mpautler/Random-Photo-Screensaver" />
     <Property Id="ARPHELPLINK" Value="https://github.com/mpautler/Random-Photo-Screensaver/issues" />
     <Property Id="ARPNOMODIFY" Value="1" />
@@ -78,10 +78,10 @@
   <Fragment>
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
       <Component>
-        <File Id="RPS4exe" Source="$(var.AppDir)RPS4.exe" KeyPath="yes" />
+        <File Id="RPS5exe" Source="$(var.AppDir)RPS5.exe" KeyPath="yes" />
       </Component>
       <Component>
-        <File Id="RPS4dll" Source="$(var.AppDir)RPS4.dll" KeyPath="yes" />
+        <File Id="RPS5dll" Source="$(var.AppDir)RPS5.dll" KeyPath="yes" />
       </Component>
       <!-- The original installer's vendor\exiftool.exe (ExifTool 9.72) has file version 9.7.2.0 and the current
            ExifTool launcher 1.6, so Windows Installer would keep the old file. The build sets its version in the MSI to 65535.0.0.0 (Set-MsiFileVersion.ps1). -->
@@ -89,8 +89,8 @@
         <File Id="ExifToolExe" Source="$(var.AppDir)vendor\exiftool.exe" KeyPath="yes" />
       </Component>
       <Files Include="$(var.AppDir)**">
-        <Exclude Files="$(var.AppDir)RPS4.exe" />
-        <Exclude Files="$(var.AppDir)RPS4.dll" />
+        <Exclude Files="$(var.AppDir)RPS5.exe" />
+        <Exclude Files="$(var.AppDir)RPS5.dll" />
         <Exclude Files="$(var.AppDir)vendor\exiftool.exe" />
       </Files>
     </ComponentGroup>
@@ -109,15 +109,15 @@
       <Component Id="StartMenuShortcuts" Guid="F83F9BBD-1B58-41B4-B37A-FAFC020D0AF1">
         <!-- Shortcuts left by the original installer (it also had uninstall, website and payment links) -->
         <RemoveFile Id="LegacyShortcuts" Name="*.lnk" On="install" />
-        <Shortcut Id="RunShortcut" Name="Run Random Photo Screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/s"
-                  WorkingDirectory="INSTALLFOLDER" Icon="rps4.ico" />
-        <Shortcut Id="ConfigureShortcut" Name="Configure Random Photo Screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/c"
+        <Shortcut Id="RunShortcut" Name="Run Random Photo Screensaver" Target="[INSTALLFOLDER]RPS5.exe" Arguments="/s"
+                  WorkingDirectory="INSTALLFOLDER" Icon="rps5.ico" />
+        <Shortcut Id="ConfigureShortcut" Name="Configure Random Photo Screensaver" Target="[INSTALLFOLDER]RPS5.exe" Arguments="/c"
                   WorkingDirectory="INSTALLFOLDER" Icon="gear.ico" />
-        <Shortcut Id="WallpaperShortcut" Name="Randomise desktop background" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/w"
+        <Shortcut Id="WallpaperShortcut" Name="Randomise desktop background" Target="[INSTALLFOLDER]RPS5.exe" Arguments="/w"
                   WorkingDirectory="INSTALLFOLDER" Icon="desktop.ico" />
-        <Shortcut Id="EnableShortcut" Name="Enable screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/on"
+        <Shortcut Id="EnableShortcut" Name="Enable screensaver" Target="[INSTALLFOLDER]RPS5.exe" Arguments="/on"
                   WorkingDirectory="INSTALLFOLDER" Icon="screensaveron.ico" />
-        <Shortcut Id="DisableShortcut" Name="Disable screensaver" Target="[INSTALLFOLDER]RPS4.exe" Arguments="/off"
+        <Shortcut Id="DisableShortcut" Name="Disable screensaver" Target="[INSTALLFOLDER]RPS5.exe" Arguments="/off"
                   WorkingDirectory="INSTALLFOLDER" Icon="screensaveroff.ico" />
         <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
         <!-- Shortcuts in the Start menu count as per-user data for Windows Installer, so the key path is per-user -->
@@ -145,6 +145,9 @@
         <RemoveFile Id="LegacyUninstaller" Name="uninstall.exe" On="install" />
         <RemoveFile Id="LegacyInstallLog" Name="install.log" On="install" />
         <RemoveFile Id="LegacyReadme" Name="readme.txt" On="install" />
+        <!-- 5.0 builds before the rename to RPS5 -->
+        <RemoveFile Id="LegacyRps4Exe" Name="RPS4.exe" On="install" />
+        <RemoveFile Id="LegacyRps4Dll" Name="RPS4.dll" On="install" />
         <RemoveFile Id="LegacyVisualElements" Name="RPS4.visualelementsmanifest.xml" On="install" />
         <RemoveFile Id="LegacyTile150" Name="rps4-tile150x150.png" On="install" />
         <RemoveFile Id="LegacyTile71" Name="rps4-tile71x71.png" On="install" />

@@ -54,21 +54,21 @@ namespace RPS.Tests.Runtime {
         [Fact]
         public void ParseChecksumFile_FindsTheInstallerLine() {
             string other = new string('1', 64);
-            Assert.Equal(Hash, UpdateChecker.ParseChecksumFile(other + "  RPS4-portable.zip\n" + Hash + " *RPS4-setup.exe\n", "RPS4-setup.exe"));
-            Assert.Equal(Hash, UpdateChecker.ParseChecksumFile(Hash + "\r\n", "RPS4-setup.exe"));
-            Assert.Null(UpdateChecker.ParseChecksumFile(other + "  RPS4-portable.zip\n", "RPS4-setup.exe"));
-            Assert.Null(UpdateChecker.ParseChecksumFile("not a hash  RPS4-setup.exe", "RPS4-setup.exe"));
+            Assert.Equal(Hash, UpdateChecker.ParseChecksumFile(other + "  RPS5-portable.zip\n" + Hash + " *RPS5-setup.exe\n", "RPS5-setup.exe"));
+            Assert.Equal(Hash, UpdateChecker.ParseChecksumFile(Hash + "\r\n", "RPS5-setup.exe"));
+            Assert.Null(UpdateChecker.ParseChecksumFile(other + "  RPS5-portable.zip\n", "RPS5-setup.exe"));
+            Assert.Null(UpdateChecker.ParseChecksumFile("not a hash  RPS5-setup.exe", "RPS5-setup.exe"));
         }
 
         [Fact]
         public void SelectLatest_TakesNewestPublishedRelease_WithDigest() {
             string json = "[" + Release("v5.2.0-rc1", prerelease: true) + "," + Release("v6.0.0", draft: true) + ","
-                + Release("v5.1.0", assets: Asset("v5.1.0", "RPS4-5.1.0.exe", "sha256:" + Hash) + "," + Asset("v5.1.0", "RPS4-5.1.0.msi", "sha256:" + Hash)) + ","
+                + Release("v5.1.0", assets: Asset("v5.1.0", "RPS5-5.1.0.exe", "sha256:" + Hash) + "," + Asset("v5.1.0", "RPS5-5.1.0.msi", "sha256:" + Hash)) + ","
                 + Release("v5.0.1") + "]";
             UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, includePrereleases: false)!;
 
             Assert.Equal(new Version(5, 1, 0, 0), release.Version);
-            Assert.Equal("RPS4-5.1.0.msi", release.AssetName); // .msi preferred
+            Assert.Equal("RPS5-5.1.0.msi", release.AssetName); // .msi preferred
             Assert.Equal(Hash, release.Sha256);
             Assert.True(release.CanVerify);
             Assert.Equal("https://github.com/" + Repo + "/releases/tag/v5.1.0", release.PageUrl);
@@ -100,18 +100,18 @@ namespace RPS.Tests.Runtime {
 
         [Fact]
         public void ParseRelease_WithoutDigest_UsesChecksumAsset() {
-            string json = "[" + Release("v5.1.0", assets: Asset("v5.1.0", "RPS4-setup.exe") + "," + Asset("v5.1.0", "RPS4-setup.exe.sha256")) + "]";
+            string json = "[" + Release("v5.1.0", assets: Asset("v5.1.0", "RPS5-setup.exe") + "," + Asset("v5.1.0", "RPS5-setup.exe.sha256")) + "]";
             UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, false)!;
 
             Assert.True(release.HasInstaller);
             Assert.False(release.CanVerify); // until the checksum asset is read
-            Assert.EndsWith("/RPS4-setup.exe.sha256", release.ChecksumAssetUrl);
+            Assert.EndsWith("/RPS5-setup.exe.sha256", release.ChecksumAssetUrl);
         }
 
         [Fact]
         public void ParseRelease_IgnoresAssetsOutsideThisRepository() {
-            string json = "[" + Release("v5.1.0", assets: Asset("v5.1.0", "RPS4-setup.exe", "sha256:" + Hash, "https://example.com/RPS4-setup.exe") + ","
-                + Asset("v5.1.0", "RPS4-setup2.exe", "sha256:" + Hash, "http://github.com/" + Repo + "/releases/download/v5.1.0/RPS4-setup2.exe")) + "]";
+            string json = "[" + Release("v5.1.0", assets: Asset("v5.1.0", "RPS5-setup.exe", "sha256:" + Hash, "https://example.com/RPS5-setup.exe") + ","
+                + Asset("v5.1.0", "RPS5-setup2.exe", "sha256:" + Hash, "http://github.com/" + Repo + "/releases/download/v5.1.0/RPS5-setup2.exe")) + "]";
             UpdateRelease release = UpdateChecker.SelectLatest(json, Repo, false)!;
 
             Assert.Equal(new Version(5, 1, 0, 0), release.Version);
@@ -159,8 +159,8 @@ namespace RPS.Tests.Runtime {
                 }, TestContext.Current.CancellationToken);
                 string dir = Path.Combine(Path.GetTempPath(), "rps-download-" + Guid.NewGuid().ToString("N"));
                 try {
-                    string dest = Path.Combine(dir, "RPS4-setup.exe");
-                    var release = new UpdateRelease { Version = new Version(5, 1, 0, 0), AssetName = "RPS4-setup.exe", AssetUrl = prefix + "RPS4-setup.exe",
+                    string dest = Path.Combine(dir, "RPS5-setup.exe");
+                    var release = new UpdateRelease { Version = new Version(5, 1, 0, 0), AssetName = "RPS5-setup.exe", AssetUrl = prefix + "RPS5-setup.exe",
                         Sha256 = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant() };
                     int lastProgress = -1;
                     await UpdateChecker.DownloadAsync(release, dest, new SyncProgress(p => lastProgress = p), TestContext.Current.CancellationToken);

@@ -18,9 +18,9 @@ namespace RPS.Tests.Runtime {
 
         static string EffectsJsonPath() {
             string? dir = AppContext.BaseDirectory;
-            while (dir != null && !File.Exists(Path.Combine(dir, "RPS 4", "data", "js", "effects.json"))) dir = Path.GetDirectoryName(dir);
+            while (dir != null && !File.Exists(Path.Combine(dir, "RPS 5", "data", "js", "effects.json"))) dir = Path.GetDirectoryName(dir);
             Assert.NotNull(dir);
-            return Path.Combine(dir!, "RPS 4", "data", "js", "effects.json");
+            return Path.Combine(dir!, "RPS 5", "data", "js", "effects.json");
         }
 
         [Fact]

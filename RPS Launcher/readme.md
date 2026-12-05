@@ -2,7 +2,7 @@ Random Photo Screensaver Launcher
 =================================
 
 To avoid installing loads of random files in the Windows folder Random Photo 
-Screensaver 4 (RPS4) uses this launcher. It gets the installation folder from 
+Screensaver 5 (RPS5) uses this launcher. It gets the installation folder from 
 the registry entry:
 
 HKEY_CURRENT_USER\Software\abScreensavers.com\Random Photo Screensaver\installFolder

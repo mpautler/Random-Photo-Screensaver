@@ -1,20 +1,20 @@
-/RPS 4/bin/
-/RPS 4/obj/
-/RPS 4/data/AppData Local.lnk
-/RPS 4/RPS 4.csproj.user
+/RPS 5/bin/
+/RPS 5/obj/
+/RPS 5/data/AppData Local.lnk
+/RPS 5/RPS 5.csproj.user
 /*.suo
 .vs/
 
 /RPS Launcher/RPS Launcher/bin
 /RPS Launcher/RPS Launcher/obj
 /RPS Launcher/RPS Launcher/RPS Launcher.csproj.user
-/RPS 4/data/css/custom.monitor.css
+/RPS 5/data/css/custom.monitor.css
 
 /RPS.Tests/bin/
 /RPS.Tests/obj/
 /tools/CharacterizationRecorder/bin/
 /tools/CharacterizationRecorder/obj/
-/RPS 4/vendor/exiftool-*/
+/RPS 5/vendor/exiftool-*/
 
 # Installer build output
 /installer/bin/

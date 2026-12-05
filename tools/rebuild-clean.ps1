@@ -2,8 +2,8 @@
 # Run this if you get DLL lock errors
 
 Write-Host "Cleaning build artifacts..." -ForegroundColor Cyan
-Remove-Item -Path "RPS 4\bin" -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -Path "RPS 4\obj" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "RPS 5\bin" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "RPS 5\obj" -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path "RPS.Tests\bin" -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path "RPS.Tests\obj" -Recurse -Force -ErrorAction SilentlyContinue
 
@@ -15,7 +15,7 @@ dotnet build
 
 Write-Host ""
 Write-Host "Checking for SQLite DLLs in output..." -ForegroundColor Cyan
-$outputPath = "RPS 4\bin\Debug\net10.0-windows"
+$outputPath = "RPS 5\bin\Debug\net10.0-windows"
 if (Test-Path $outputPath) {
 	$sqliteDlls = Get-ChildItem -Path $outputPath -Filter "*.dll" | Where-Object { $_.Name -like "*sqlite*" -or $_.Name -like "*interop*" }
 	if ($sqliteDlls) {

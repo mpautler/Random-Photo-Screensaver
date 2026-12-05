@@ -280,7 +280,7 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
             foreach (string dev in Constants.devDataFolders) {
                 string devFolder = Path.GetFullPath(Path.Combine(Application.StartupPath, dev));
                 // Only the project's own data folder; an installed copy must not pick up an unrelated folder
-                if (File.Exists(Path.Combine(devFolder, "..", "RPS 4.csproj"))) candidates.Add(Path.Combine(devFolder, filename));
+                if (File.Exists(Path.Combine(devFolder, "..", "RPS 5.csproj"))) candidates.Add(Path.Combine(devFolder, filename));
             }
             candidates.Add(Path.Combine(Application.StartupPath, Constants.DataFolder, filename));
             candidates.Add(Path.Combine(Constants.getLocalAppDataFolder(), Constants.DataFolder, filename));
@@ -314,7 +314,7 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
         }
 
         /// <summary>
-        /// This version of RPS: RPS4's file version (AssemblyFileVersion). Read from the assembly itself, not
+        /// This version of RPS: RPS5's file version (AssemblyFileVersion). Read from the assembly itself, not
         /// Application.ProductVersion, which belongs to whichever executable is running (e.g. a test host).
         /// </summary>
         public static readonly Version AppVersion = ReadAppVersion();
