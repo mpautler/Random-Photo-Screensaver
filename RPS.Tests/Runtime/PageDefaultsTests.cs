@@ -46,8 +46,8 @@ namespace RPS.Tests.Runtime {
             Assert.Equal("1000", settings["rememberLast"]);
             Assert.Equal(false, settings["randomEveryPhotoOnce"]);
             Assert.Equal("", settings["quickFilterYears"]);
-            // Radio groups with several options marked checked: the last one, as the browser shows it
-            Assert.Equal("created", settings["sortBy"]);
+            Assert.Equal("folderTaken", settings["sortBy"]);
+            // A radio group with several options marked checked: the last one, as the browser shows it
             Assert.Equal("never", settings["wallpaperChange"]);
             Assert.Equal(defaults.Count, defaults.Select(x => (string)x[0]).Distinct().Count());
             Assert.True(defaults.Count > 80, "settings found on the page: " + defaults.Count);
