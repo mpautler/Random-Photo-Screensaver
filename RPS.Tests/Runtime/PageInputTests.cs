@@ -104,6 +104,22 @@ public class PageInputTests
         Assert.Matches("<textarea id=\"clockFormatM1\" class=\"clockFormat\">HH:mm:ss</textarea>", html);
     }
 
+    /// <summary>
+    /// Settings changed on the page opened with S in a running screensaver reach it through the input handlers that
+    /// initMonitors attaches. It must run once, also with one monitor (it used to be skipped there).
+    /// </summary>
+    [Fact]
+    public void InitMonitors_ConnectsInputsOnce()
+    {
+        string js = File.ReadAllText(Path.Combine(Path.GetDirectoryName(FindConfigHtml())!, "js", "config.js"));
+        int start = js.IndexOf("function initMonitors(count) {", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        int end = js.IndexOf("\nwindow.onload", start, StringComparison.Ordinal);
+        string body = js.Substring(start, end - start);
+        Assert.Matches(@"^function initMonitors\(count\) \{\s*if \(monitorsInitialised\) return;\s*monitorsInitialised = true;", body);
+        Assert.Contains("settingChanged(this);", body);
+    }
+
     private static string FindConfigHtml()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)

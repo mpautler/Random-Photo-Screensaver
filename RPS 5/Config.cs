@@ -339,11 +339,11 @@ namespace RPS {
         private void applyPersistantToPage(int nrMonitors) {
             if (this.persistant == null || this.browser == null || !this.browser.IsInitialized) return;
 
-            // Per-monitor controls (#M2...) are added by initMonitors, which loadPersistantConfig only calls if the
-            // page was already loaded (not when the settings were loaded first, e.g. pressing S in the screensaver)
-            if (Screen.AllScreens.Length > 1 && this.browser.ExecuteScript("document.getElementById('M2') === null") == "true") {
-                this.browser.InvokeScript("initMonitors", Convert.ToString(Screen.AllScreens.Length));
-            }
+            // initMonitors adds the per-monitor controls (#M2...) and connects the inputs to the settings, so changes
+            // reach a running screensaver. loadPersistantConfig only calls it if the page was already loaded (not when
+            // the settings were loaded first, e.g. pressing S in the screensaver), so call it here too, also with one
+            // monitor. It only runs once per page load.
+            this.browser.InvokeScript("initMonitors", Convert.ToString(Screen.AllScreens.Length));
 
             string pageDefaults = this.browser.ExecuteScript(ApplySettingsToPageScript + "(" +
                 JsonConvert.SerializeObject(this.persistant) + ", " + JsonConvert.SerializeObject(htmlDecodedStrings(this.persistant)) + ")");

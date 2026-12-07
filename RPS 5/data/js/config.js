@@ -1247,7 +1247,12 @@ function searchSettings(event) {
 	}
 }
 
+// Adds the Monitor 2+ sections and connects the page's inputs to the settings (settingChanged). Runs once per
+// page load, whichever of loadPersistantConfig and applyPersistantToPage calls it first.
+var monitorsInitialised = false;
 function initMonitors(count) {
+	if (monitorsInitialised) return;
+	monitorsInitialised = true;
 	if (count > 1) {
 		var m1 = $("#M1")[0];
 		var h = m1.outerHTML ;
