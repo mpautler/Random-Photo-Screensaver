@@ -229,6 +229,7 @@ namespace RPS {
         /// <param name="id">Position among the monitors showing photos (0 leads: sync, same image, panoramas).</param>
         /// <param name="screenNumber">The screen's number in Windows' order (1 = first screen); its settings are stored under it.</param>
         public Monitor(Rectangle Bounds, int id, int screenNumber, Screensaver screensaver): this(id, screensaver) {
+            this.screenBounds = Bounds;
             this.Bounds = Bounds;
             this.screenNumber = screenNumber;
             this.Text = "Monitor " + screenNumber + " " + AppSettings.Name;
@@ -240,6 +241,26 @@ namespace RPS {
         /// (see <see cref="MonitorDisplay"/>).
         /// </summary>
         public int screenNumber;
+
+        /// <summary>The screen this monitor covers in the screensaver (empty for the preview box).</summary>
+        private Rectangle screenBounds = Rectangle.Empty;
+
+        /// <summary>
+        /// Windows are created at the main display's scale. On a screen with another scale (e.g. 150% beside 100%),
+        /// Windows sends a DPI change and WinForms resizes the window by the scale difference, so it became larger than
+        /// the screen and the photo was off centre and cut off. Every resize goes through here, so keep it covering
+        /// exactly its screen.
+        /// </summary>
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified) {
+            if (this.screenBounds.IsEmpty) base.SetBoundsCore(x, y, width, height, specified);
+            else base.SetBoundsCore(this.screenBounds.X, this.screenBounds.Y, this.screenBounds.Width, this.screenBounds.Height, BoundsSpecified.All);
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e) {
+            base.OnDpiChanged(e);
+            // In case the new size was applied without SetBoundsCore
+            if (!this.screenBounds.IsEmpty && this.Bounds != this.screenBounds) this.Bounds = this.screenBounds;
+        }
 
         public Monitor(IntPtr previewHwnd, int id, Screensaver screensaver): this(id, screensaver) {
             SetParent(this.Handle, previewHwnd);

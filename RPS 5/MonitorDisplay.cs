@@ -45,15 +45,28 @@ namespace RPS {
     /// </summary>
     public sealed class BlackScreen : Form {
         readonly Screensaver screensaver;
+        readonly Rectangle screenBounds;
 
         public BlackScreen(Rectangle bounds, int screenNumber, Screensaver screensaver) {
             this.screensaver = screensaver;
+            this.screenBounds = bounds;
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.Manual;
             this.ShowInTaskbar = false;
             this.BackColor = Color.Black;
             this.Bounds = bounds;
             this.Text = "Screen " + screenNumber + " " + AppSettings.Name;
+        }
+
+        /// <summary>Stays covering its screen when Windows rescales it for that screen's scale (see Monitor.SetBoundsCore).</summary>
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified) {
+            if (this.screenBounds.IsEmpty) base.SetBoundsCore(x, y, width, height, specified);
+            else base.SetBoundsCore(this.screenBounds.X, this.screenBounds.Y, this.screenBounds.Width, this.screenBounds.Height, BoundsSpecified.All);
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e) {
+            base.OnDpiChanged(e);
+            if (this.Bounds != this.screenBounds) this.Bounds = this.screenBounds;
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData) {
