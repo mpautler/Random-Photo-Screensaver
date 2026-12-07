@@ -134,11 +134,14 @@
 					<div class="set">
 						<h3>Sort by</h3>
 						<div id="sortBy">
-							<label for="sortByPath"><input type="radio" id="sortByPath" name="sortBy" value="path" checked/> Path and filename</label>
+							<label for="sortByPath"><input type="radio" id="sortByPath" name="sortBy" value="path"/> Path and filename</label>
 							<label for="sortByCreation"><input type="radio" id="sortByCreation" name="sortBy" value="created" checked /> File creation date and time</label>
 							<label for="sortByChanged"><input type="radio" id="sortByChanged" name="sortBy" value="modified"/> File change date and time</label>
+							<label for="sortByTaken" class="tooltip" data-title="When the photo or video was taken, from its metadata. Files without one (or whose metadata hasn't been read yet) use their change date."><input type="radio" id="sortByTaken" name="sortBy" value="taken"/> Date taken</label>
+							<label for="sortByFolderTaken" class="tooltip" data-title="Each folder in the order its photos were taken, folders by name"><input type="radio" id="sortByFolderTaken" name="sortBy" value="folderTaken"/> Folder, then date taken</label>
 							<label for="sortBySize" title="For testing purposes only"><input type="radio" id="sortBySize" name="sortBy" value="size"/> Sort by filesize</label>
 						</div>
+						<div class="note">Sort by and Direction apply to Sequential order. With filters on, only the filtered photos are shown, in this order.</div>
 						<h3>Direction</h3>
 						<div id="sortDirection" class="inline">
 							<label for="sortDirectionAsc" title="Lowest to highest"><input type="radio" id="sortDirectionAsc" name="sortDirection" value="asc" checked/> A-Z</label>
@@ -514,6 +517,15 @@
 						<div id="M1" class="monitor multimonitor">
 							<h2>Monitor 1</h2>
 							<div class="set">
+								<div class="set radioGroup multiOnly">
+									<h3>Show on this monitor</h3>
+									<div id="displayM1">
+										<label for="displayPhotosM1"><input id="displayPhotosM1" type="radio" name="displayM1" value="photos" checked/>Photos</label>
+										<label for="displayBlackM1" class="tooltip" data-title="Covers this monitor with black while the screensaver runs"><input id="displayBlackM1" type="radio" name="displayM1" value="black"/>Black screen</label>
+										<label for="displayDesktopM1" class="tooltip" data-title="Leaves this monitor as it is: windows stay visible. Moving the mouse there still closes the screensaver (depending on mouse sensitivity)."><input id="displayDesktopM1" type="radio" name="displayM1" value="desktop"/>Nothing (desktop stays visible)</label>
+									</div>
+									<div class="note">Applies the next time the screensaver starts. If no monitor is set to Photos, monitor 1 shows photos.</div>
+								</div>
 								<div class="set">
 									<h3>Information</h3>
 									<label for="showFilenameM1" class="tooltip" data-title="Toggle with F key whilst screensaver is running. Show advanced settings to set which parts of the filepath to show."><input type="checkbox" id="showFilenameM1" checked /> Show filename</label><br/>

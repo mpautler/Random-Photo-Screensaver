@@ -54,9 +54,16 @@ namespace RPS {
                 {"created",         new ColumnInfo("DATETIME", new FilterInfo("created date", true, FilterInfo.VarType.date), true)},
                 {"modified",        new ColumnInfo("DATETIME", new FilterInfo("modified date", true, FilterInfo.VarType.date), true)},
                 {"size",            new ColumnInfo("INTEGER", new FilterInfo("size", true, FilterInfo.VarType.numeral), true)},
-                {"metainfoindexed", new ColumnInfo( "INTEGER DEFAULT 0", false, false)}
+                {"metainfoindexed", new ColumnInfo( "INTEGER DEFAULT 0", false, false)},
+                // Sequential order by date taken: Metadata.taken, else modified (see SortColumns.DateTaken)
+                {SortColumns.DateTaken, new ColumnInfo("TEXT", true, false)}
             }
         );
+
+        /// <summary>Indexes over several columns, for sequential order "Folder, then date taken".</summary>
+        public static readonly string[] FileNodesCompositeIndexes = {
+            "CREATE INDEX IF NOT EXISTS `FileNodes_parentpath_dateTaken` ON `FileNodes` (`parentpath`, `" + SortColumns.DateTaken + "`)",
+        };
 
        
 /*
@@ -79,15 +86,6 @@ PRAGMA page_size=4096;
 CREATE TABLE `FileNodes` (" + Constants.DictionaryToSQLColumnDefs(Constants.FileDatabaseColumns) + @"
         );";
         */
-        public const string FileDatabaseIndexes = @"
-CREATE UNIQUE INDEX FileNodes_Path ON FileNodes(path);
-CREATE INDEX FileNodes_Parentpath ON FileNodes(parentpath);
-CREATE INDEX FileNodes_Parentpath ON FileNodes(filename);
-CREATE INDEX FileNodes_Parentpath ON FileNodes(size);
-CREATE INDEX FileNodes_Created ON FileNodes(created);
-CREATE INDEX FileNodes_Modified ON FileNodes(modified);
-       ";
-
         public const string MetadataSQL = @"
 PRAGMA page_size=4096;
 CREATE TABLE `Metadata` (

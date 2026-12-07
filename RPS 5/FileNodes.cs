@@ -367,7 +367,11 @@ namespace RPS {
 
         public void processMetadata() {
             // Date taken for metadata read by an earlier version
-            if (this.fileDatabase.backfillDateTaken(this.bwCancelled) > 0) this.fileDatabase.resetIfChangedFilter();
+            if (this.fileDatabase.backfillDateTaken(this.bwCancelled) > 0) {
+                // ...and into the photo list for sequential order by date taken
+                this.fileDatabase.syncDateTaken(true);
+                this.fileDatabase.resetIfChangedFilter();
+            }
             if (this.bwCancelled() == true) return;
             this.nrUnprocessedMetadata = this.fileDatabase.nrMetadataImagesToProcess();
             DataRow dr;
@@ -629,6 +633,9 @@ namespace RPS {
             this.bwSender = sender;
             this.bwEvents = e;
             if (!this.screensaver.readOnly) {
+                // Date taken for photos listed by an earlier version (sequential order by date taken), before the
+                // folder scan, which can take long on a network share
+                if (this.fileDatabase.syncDateTaken(false) > 0) this.fileDatabase.resetIfChangedFilter();
                 this.swFileScan = new System.Diagnostics.Stopwatch();
                 this.swMetadata = new System.Diagnostics.Stopwatch();
                 // Folder purge done in main thread
