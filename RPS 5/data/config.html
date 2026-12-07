@@ -134,20 +134,26 @@
 					<div class="set">
 						<h3>Sort by</h3>
 						<div id="sortBy">
+							<label for="sortByFolderTaken" class="tooltip" data-title="Folders by name; within a folder, in the order the photos were taken"><input type="radio" id="sortByFolderTaken" name="sortBy" value="folderTaken" checked /> Folder, then date taken (recommended)</label>
+							<label for="sortByTaken" class="tooltip" data-title="When the photo or video was taken, across all folders"><input type="radio" id="sortByTaken" name="sortBy" value="taken"/> Date taken</label>
 							<label for="sortByPath"><input type="radio" id="sortByPath" name="sortBy" value="path"/> Path and filename</label>
-							<label for="sortByCreation"><input type="radio" id="sortByCreation" name="sortBy" value="created" checked /> File creation date and time</label>
-							<label for="sortByChanged"><input type="radio" id="sortByChanged" name="sortBy" value="modified"/> File change date and time</label>
-							<label for="sortByTaken" class="tooltip" data-title="When the photo or video was taken, from its metadata. Files without one (or whose metadata hasn't been read yet) use their change date."><input type="radio" id="sortByTaken" name="sortBy" value="taken"/> Date taken</label>
-							<label for="sortByFolderTaken" class="tooltip" data-title="Each folder in the order its photos were taken, folders by name"><input type="radio" id="sortByFolderTaken" name="sortBy" value="folderTaken"/> Folder, then date taken</label>
-							<label for="sortBySize" title="For testing purposes only"><input type="radio" id="sortBySize" name="sortBy" value="size"/> Sort by filesize</label>
+							<label for="sortByCreation" class="tooltip" data-title="When the file was created on this PC or drive: for copied photos, the date they were copied"><input type="radio" id="sortByCreation" name="sortBy" value="created"/> File creation date</label>
+							<label for="sortByChanged"><input type="radio" id="sortByChanged" name="sortBy" value="modified"/> File change date</label>
+							<label for="sortBySize"><input type="radio" id="sortBySize" name="sortBy" value="size"/> File size</label>
 						</div>
-						<div class="note">Sort by and Direction apply to Sequential order. With filters on, only the filtered photos are shown, in this order.</div>
+						<div class="note">
+							What this order is used for:<br/>
+							&bull; <b>Sequential:</b> the slideshow plays in this order. &larr;/&rarr; go to the previous/next photo.<br/>
+							&bull; <b>Random:</b> photos are still picked at random (&larr;/&rarr; go back and forward through them). <b>&uarr;/&darr;</b> show the photos before/after the one on screen in this order, e.g. the rest of its folder.<br/>
+							With filters on, only the filtered photos are included. Date taken comes from the photo's metadata; until that has been read (and for files without one) the file change date is used.
+						</div>
 						<h3>Direction</h3>
 						<div id="sortDirection" class="inline">
-							<label for="sortDirectionAsc" title="Lowest to highest"><input type="radio" id="sortDirectionAsc" name="sortDirection" value="asc" checked/> A-Z</label>
-							<label for="sortDirectionDesc" title="Highest to lowest"><input type="radio" id="sortDirectionDesc" name="sortDirection" value="desc"/> Z-A</label>
+							<label for="sortDirectionAsc"><input type="radio" id="sortDirectionAsc" name="sortDirection" value="asc" checked/> Oldest first / A&ndash;Z / smallest first</label>
+							<label for="sortDirectionDesc"><input type="radio" id="sortDirectionDesc" name="sortDirection" value="desc"/> Newest first / Z&ndash;A / largest first</label>
 						</div>
-						<div class="keywords">ascending descending reverse sort ordering sorting sort by</div>
+						<div class="note">With &quot;Folder, then date taken&quot;, the direction applies to both: folders Z&ndash;A and newest first within each.</div>
+						<div class="keywords">ascending descending reverse sort ordering sorting sort by up down arrow keys browse folder date taken</div>
 						<div class="clear"></div>
 					</div>
 					<div class="set">

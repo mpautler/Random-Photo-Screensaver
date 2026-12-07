@@ -160,14 +160,22 @@ public class SortByDateTakenTests
     }
 
     [Fact]
-    public void SettingsPage_OffersBothChoices_DefaultIsCreationDate()
+    public void SettingsPage_OffersBothChoices_DefaultIsFolderThenDateTaken()
     {
         string html = File.ReadAllText(FindConfigHtml());
         Assert.Contains("name=\"sortBy\" value=\"taken\"", html);
         Assert.Contains("name=\"sortBy\" value=\"folderTaken\"", html);
         // One default only (two were marked; the browser kept the last)
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "name=\"sortBy\" value=\"\\w+\" ?checked"));
-        Assert.Matches("name=\"sortBy\" value=\"created\" checked", html);
+        Assert.Matches("name=\"sortBy\" value=\"folderTaken\" checked", html);
+    }
+
+    [Fact]
+    public void SettingsDefault_IsFolderThenDateTaken_Ascending()
+    {
+        var defaults = PageDefaults.FromHtml(File.ReadAllText(FindConfigHtml()));
+        Assert.Contains(defaults, d => (string)d[0] == "sortBy" && (string)d[1] == "folderTaken");
+        Assert.Contains(defaults, d => (string)d[0] == "sortDirection" && (string)d[1] == "asc");
     }
 
     private static string FindConfigHtml()

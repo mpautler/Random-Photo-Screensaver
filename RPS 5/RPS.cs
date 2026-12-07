@@ -286,10 +286,16 @@ namespace RPS {
             }
         }
 
-        private void CleanUpOnException(object sender, UnhandledExceptionEventArgs args) {            Exception ex = (Exception)args.ExceptionObject;
+        /// <summary>
+        /// Logs an unhandled exception to crash.log. Registered first thing in Main, so errors while the screensaver
+        /// is still starting are logged too (before, those only reached the Windows event log).
+        /// </summary>
+        private static void CleanUpOnException(object sender, UnhandledExceptionEventArgs args) {
+            Screensaver running = Screensaver.running; // null while starting
+            Exception ex = (Exception)args.ExceptionObject;
 
             // Log detailed exception information
-            string errorMessage = $"[UnhandledException] {ex.GetType().Name}: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}" + this.ShowingForLog();
+            string errorMessage = $"[UnhandledException] {ex.GetType().Name}: {ex.Message}\n\nStack Trace:\n{ex.StackTrace}" + running?.ShowingForLog();
 
             if (ex.InnerException != null) {
                 errorMessage += $"\n\nInner Exception: {ex.InnerException.GetType().Name}: {ex.InnerException.Message}\n{ex.InnerException.StackTrace}";
@@ -306,24 +312,25 @@ namespace RPS {
             }
 
             // Show error to user if debugging or in config mode
-            if (System.Diagnostics.Debugger.IsAttached || this.action == Actions.Config) {
+            if (System.Diagnostics.Debugger.IsAttached || running?.action == Actions.Config) {
                 MessageBox.Show(errorMessage, "Unhandled Exception", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
 
             // Clean up file nodes
-            if (this.fileNodes != null) {
-                this.fileNodes.OnExitCleanUp();
-            }
+            running?.fileNodes?.OnExitCleanUp();
         }
 
         private void MonitorsAndConfigReady() {
-            this.recentlyShown.Capacity = RecentCapacity(this.config.hasPersistantKey("maxHistory") ? Convert.ToString(this.config.getPersistant("maxHistory")) : null, this.monitors.Length);
-            if (this.action != Actions.Preview) {
+            // In preview mode Main creates the monitor after this runs, so this.monitors is still null here (it
+            // crashed every preview)
+            this.recentlyShown.Capacity = RecentCapacity(this.config.hasPersistantKey("maxHistory") ? Convert.ToString(this.config.getPersistant("maxHistory")) : null, this.getNrMonitors());
+            if (this.action != Actions.Preview && this.monitors != null) {
                 for (int i = 0; i < this.monitors.Length; i++) {
+                    if (this.monitors[i] == null) continue;
                     if (this.config.hasPersistantKey("historyM" + (this.monitors[i].screenNumber - 1)) && this.config.hasPersistantKey("historyOffsetM" + (this.monitors[i].screenNumber - 1))) {
                         try {
                             List<long> history = JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + (this.monitors[i].screenNumber - 1))) ?? new List<long>();
-                            this.monitors[i].setHistory(history, Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + (this.monitors[i].screenNumber - 1))));
+                            this.monitors[i].setHistory(history);
                             // Remembered history keeps those photos from coming up again soon in this session
                             this.recentlyShown.AddRange(history);
                         } catch (Newtonsoft.Json.JsonSerializationException) {
@@ -1193,6 +1200,7 @@ namespace RPS {
             Application.SetCompatibleTextRenderingDefault(false);
             Application.ThreadException += Application_ThreadException;
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            AppDomain.CurrentDomain.UnhandledException += CleanUpOnException;
 
             hwnds = null;
             if (args.Length > 0) {
@@ -1259,7 +1267,6 @@ namespace RPS {
 
             Screensaver screensaver = new Screensaver(action, readOnly, hwnds);
             Screensaver.running = screensaver;
-            AppDomain.CurrentDomain.UnhandledException += new UnhandledExceptionEventHandler(screensaver.CleanUpOnException);
             switch (action) {
                 case Actions.Config:
                     Application.Run(screensaver);

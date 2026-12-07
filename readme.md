@@ -22,7 +22,7 @@ If you only want to use the screensaver download the latest executable from [abS
 **System Requirements:**
 - 64-bit Windows 10 or later (Windows 11 recommended)
 - Microsoft Edge WebView2 Runtime (included with Windows 11 and current Windows 10; setup links to it if it's missing)
-- No separate .NET install: the installer (`RPS5-5.0.0-x64.msi`) includes the .NET 10 runtime, and the small launcher uses the .NET Framework 4.8 that is part of Windows
+- No separate .NET install: the installer (`RPS5-<version>-x64.msi`) includes the .NET 10 runtime, and the small launcher uses the .NET Framework 4.8 that is part of Windows
 
 **Upgrading from RPS 4.x:** run the 5.0 installer over the existing install. It upgrades in place, keeps the screensaver selected in Windows, and keeps your settings and photo index. Saved extension lists that are still at the old defaults are updated to the formats 5.0 can show (see [Supported formats](#supported-formats)).
 
@@ -81,7 +81,7 @@ The following instructions are for compiling RPS from source in Microsoft Visual
 
 **Tests and installer** (from the repository folder):
 - Tests: `dotnet test --project RPS.Tests\RPS.Tests.csproj`
-- Installer: `dotnet build installer\RPS.Installer.wixproj -c Release` creates `installer\bin\Release\RPS5-5.0.0-x64.msi` (see `installer/README.md`)
+- Installer: `dotnet build installer\RPS.Installer.wixproj -c Release` creates `installer\bin\Release\RPS5-<version>-x64.msi` (see `installer/README.md`)
 
 History
 -------
