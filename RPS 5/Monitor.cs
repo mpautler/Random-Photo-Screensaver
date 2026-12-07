@@ -1045,10 +1045,12 @@ namespace RPS {
                 }
         }
 
-        public void setHistory(List<long> history, int offset) {
+        /// <summary>History remembered from the last session. Its step count (historyOffsetM*) isn't restored: the
+        /// first slide is a new random photo, and Up/Down count from that.</summary>
+        public void setHistory(List<long> history) {
             this.history = history;
             this.historyPointer = history.Count;
-            this.offset = offset;
+            this.offset = 0;
         }
 
         /// <summary>
@@ -1097,6 +1099,7 @@ namespace RPS {
             DataRow currentImage = this.currentImage;
             long seedImageId = this.seedImageId;
             int historyPointer = this.historyPointer;
+            bool movedInHistory = false;
 
             if (this.screensaver.config.getOrder() == Config.Order.Random) {
                 if (this.id == 0 || this.id > 0 && !panoramaShownPreviously) {
@@ -1114,9 +1117,11 @@ namespace RPS {
                     int requested = historyPointer;
                     if (SlideHistory.SkipMissing(this.history, ref historyPointer, -1, this.screensaver.fileNodes.imageExists)) {
                         if (historyPointer > requested) this.showInfoOnMonitor("You've reached the first image");
+                        // The random photo itself: Up/Down count from it again (as in nextImage)
                         long imageId = this.history[historyPointer];
-                        currentImage = this.screensaver.fileNodes.getImageById(imageId, this.offset);
+                        currentImage = this.screensaver.fileNodes.getImageById(imageId, 0);
                         seedImageId = imageId;
+                        movedInHistory = true;
                     } else {
                         // Nothing in the history can be shown: stay on the current photo
                         historyPointer = this.historyPointer;
@@ -1150,6 +1155,7 @@ namespace RPS {
                 this.currentImage = currentImage;
                 this.seedImageId = seedImageId;
                 this.historyPointer = historyPointer;
+                if (movedInHistory) this.offset = 0;
                 this.readMetadataImage();
                 return this.currentImage;
             } else {
@@ -1180,17 +1186,19 @@ namespace RPS {
                     this.historyPointer += step;
                     if (this.historyPointer < this.history.Count() &&
                         SlideHistory.SkipMissing(this.history, ref this.historyPointer, 1, this.screensaver.fileNodes.imageExists)) {
-                        this.currentImage = this.screensaver.fileNodes.getImageById(this.history[this.historyPointer], this.offset);
-                        if (this.currentImage != null) this.seedImageId = Convert.ToInt32(this.currentImage["id"]);
+                        // Each slide shows the random photo itself, and Up/Down count from it again. Before, the
+                        // step count stayed on (every later slide was that many photos past its random pick), and
+                        // here the start photo became the already-stepped one, so Down after Left/Right jumped.
+                        this.offset = 0;
+                        this.seedImageId = this.history[this.historyPointer];
+                        this.currentImage = this.screensaver.fileNodes.getImageById(this.seedImageId, 0);
                     } else {
                         this.historyPointer = this.history.Count();
+                        this.offset = 0;
                         this.currentImage = this.screensaver.fileNodes.getNextRandomImage();
                         if (this.currentImage != null) {
                             this.historyAdd(Convert.ToInt32(this.currentImage["id"]));
                             this.seedImageId = Convert.ToInt32(this.currentImage["id"]);
-                            if (this.offset != 0) {
-                                this.currentImage = this.screensaver.fileNodes.getImageById(this.seedImageId, this.offset);
-                            }
                         }
                     }
                 } else {
