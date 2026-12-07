@@ -99,10 +99,12 @@ namespace RPS {
                 // (about 1.2 s per slide for 130,000 photos). The slideshow reads the metadata text by id.
                 command = new SqliteCommand(FilterTableSQL(this.filterSQL), this.dbConnector.connection);
                 command.ExecuteNonQuery();
-                foreach (string column in new[] { "id", "path", "created", "modified", "size" }) {
+                foreach (string column in new[] { "id", "path", "created", "modified", "size", SortColumns.DateTaken }) {
                     command = new SqliteCommand("CREATE INDEX temp.Filter_" + column + " ON Filter(" + column + ");", this.dbConnector.connection);
                     command.ExecuteNonQuery();
                 }
+                command = new SqliteCommand("CREATE INDEX temp.Filter_folder_taken ON Filter(parentpath, " + SortColumns.DateTaken + ");", this.dbConnector.connection);
+                command.ExecuteNonQuery();
                 this.contentChanged();
                 sw.Stop();
                 //Debug.WriteLine("Applying filter: " + DBConnector.ToReadableString(command) + sw.ElapsedMilliseconds + "ms");
@@ -153,13 +155,14 @@ namespace RPS {
                     (DateTime)dt.Rows[0]["modified"] != fi.LastWriteTime ||
                     (long)dt.Rows[0]["size"] != fi.Length) 
                 {
-                    command = new SqliteCommand("UPDATE `FileNodes` SET `created` = @created, `filename` = @filename, `modified` = @modified, `size` = @size, `metainfoindexed` = 0 WHERE `id` = @id", this.dbConnector.connection);
+                    // The metadata is read again; until then the date taken is the file's modified date
+                    command = new SqliteCommand("UPDATE `FileNodes` SET `created` = @created, `filename` = @filename, `modified` = @modified, `" + SortColumns.DateTaken + "` = @modified, `size` = @size, `metainfoindexed` = 0 WHERE `id` = @id", this.dbConnector.connection);
                     command.Parameters.AddWithValue("@id", (long)dt.Rows[0]["id"]);
                     executeNonQuery = true;
                 }
             } else {
-                command = new SqliteCommand("INSERT INTO FileNodes (`path`, `parentpath`, `filename`, `created`, `modified`, `size`) " +
-                                                           "VALUES (@path,  @parentpath,  @filename,  @created,  @modified,  @size) ", this.dbConnector.connection);
+                command = new SqliteCommand("INSERT INTO FileNodes (`path`, `parentpath`, `filename`, `created`, `modified`, `" + SortColumns.DateTaken + "`, `size`) " +
+                                                           "VALUES (@path,  @parentpath,  @filename,  @created,  @modified,  @modified,  @size) ", this.dbConnector.connection);
                 command.Parameters.AddWithValue("@path", fi.FullName);
                 // Add trailing slash so we can filter on complete paths ('c:\test\' won't match 'c:\testing\')
                 command.Parameters.AddWithValue("@parentpath", Utils.addTrailingSlash(fi.DirectoryName));
@@ -187,10 +190,9 @@ namespace RPS {
         public DataRow getFirstImage(string orderBy, SortOrder direction, long offset) {
             string tableName = this.filterReady();
             SqliteCommand command;
-            if (orderBy == null) orderBy = "created";
             if (direction == null) direction = new SortOrder(SortOrder.Direction.ASC);
-            command = new SqliteCommand("SELECT * FROM `" + tableName + "` ORDER BY " + orderBy + " " + direction.ToString() + ", id " + direction.ToString() + " LIMIT 1 OFFSET " + Math.Abs(offset) + ";", this.dbConnector.connection);
-            command.Parameters.AddWithValue("@orderBy", orderBy);
+            string[] columns = SortColumns.For(orderBy, "created");
+            command = new SqliteCommand("SELECT * FROM `" + tableName + "` ORDER BY " + SortColumns.OrderBy(columns, direction) + " LIMIT 1 OFFSET " + Math.Abs(offset) + ";", this.dbConnector.connection);
             return DBConnector.executeReaderFirstDataRow(command);
         }
 
@@ -210,7 +212,7 @@ namespace RPS {
                     return this.getFirstImage(sortByColumn, sortByDirection);
                 }
             } else {
-                if (sortByColumn == null) sortByColumn = "path";
+                string[] columns = SortColumns.For(sortByColumn);
                 if (sortByDirection == null) sortByDirection = new SortOrder(SortOrder.Direction.ASC);
                 string than = "<";
 
@@ -223,11 +225,8 @@ namespace RPS {
                     sortByDirection.setASC();
                 }
 
-                string sqlValue = "(SELECT " + sortByColumn + " FROM `" + tableName + "` WHERE `" + tableName + "`.id = @id)";
-
-                string sql = "FROM `" + tableName + "` WHERE (" + sortByColumn + " " + than + " " + sqlValue + ") " +
-                             " OR ((" + sortByColumn + " = " + sqlValue + " AND id " + than + " @id)) " +
-                             "ORDER BY " + sortByColumn + " " + sortByDirection.ToString() + ", id " + sortByDirection.ToString();
+                string sql = "FROM `" + tableName + "` WHERE " + SortColumns.After(tableName, columns, than) + " " +
+                             "ORDER BY " + SortColumns.OrderBy(columns, sortByDirection);
 
                 command = new SqliteCommand(@"SELECT * " + sql + " LIMIT 1 OFFSET " + (Math.Abs(offset)-1) + ";", this.dbConnector.connection);
                 command.Parameters.AddWithValue("@id", id);
@@ -242,7 +241,7 @@ namespace RPS {
                         if (this.nrImagesFilter() > 0) {
                             offset = offset % this.nrImagesFilter();
                         }
-                        dr = getFirstImage(sortByColumn, sortByDirection, offset);
+                        dr = getFirstImage(sortByColumn ?? "path", sortByDirection, offset);
                     }
                 }
             }
@@ -684,6 +683,31 @@ namespace RPS {
             return total;
         }
 
+        /// <summary>
+        /// Copies the date taken from the metadata into the photo list for sequential order (see
+        /// <see cref="SortColumns.DateTaken"/>): for photos listed before the column existed, or with
+        /// <paramref name="refresh"/> also for those still at their modified date (after the date taken was filled in
+        /// for metadata read by an earlier version). Returns the number of photos updated.
+        /// </summary>
+        public int syncDateTaken(bool refresh) {
+            if (this.readOnly) return 0;
+            int n = SyncDateTaken(this.dbConnector.connection, "mdb.Metadata", refresh);
+            if (n > 0) this.filterOutOfDate += Constants.reloadFilters;
+            return n;
+        }
+
+        internal static int SyncDateTaken(SqliteConnection connection, string metadataTable, bool refresh) {
+            string column = "`" + SortColumns.DateTaken + "`";
+            string sql = "UPDATE `FileNodes` SET " + column + " = COALESCE((SELECT NULLIF(m.`taken`,'') FROM " + metadataTable + " m WHERE m.id = `FileNodes`.id), `modified`) " +
+                         "WHERE " + column + " IS NULL" + (refresh ? " OR " + column + " = `modified`" : "");
+            try {
+                using (var command = new SqliteCommand(sql, connection)) return command.ExecuteNonQuery();
+            } catch (SqliteException se) {
+                Debug.WriteLine("syncDateTaken " + se.Message);
+                return 0;
+            }
+        }
+
         public bool addMetadataToDB(long id, string metadata) {
             if (this.readOnly) return false;
             try {
@@ -701,8 +725,9 @@ namespace RPS {
                 command.Parameters.AddWithValue("@taken", MetadataDates.FromMetadata(metadata));
                 command.ExecuteNonQuery();
             
-                command = new SqliteCommand("UPDATE `FileNodes` SET `metainfoindexed` = 1 WHERE id = @id;", this.dbConnector.connection);
+                command = new SqliteCommand("UPDATE `FileNodes` SET `metainfoindexed` = 1, `" + SortColumns.DateTaken + "` = COALESCE(NULLIF(@taken,''), `modified`) WHERE id = @id;", this.dbConnector.connection);
                 command.Parameters.AddWithValue("@id", id);
+                command.Parameters.AddWithValue("@taken", MetadataDates.FromMetadata(metadata));
                 command.ExecuteNonQuery();
                 this.filterOutOfDate+=5;
             } catch (SqliteException se) {

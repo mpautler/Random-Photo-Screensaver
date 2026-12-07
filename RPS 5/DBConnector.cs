@@ -261,7 +261,32 @@ namespace RPS {
                     }
                 }
             }
+            CreateIndexes(this.tableDefinition, filePersists);
             return filePersists;
+        }
+
+        /// <summary>
+        /// Creates the indexes of the columns marked as indexed. They were listed in a script that was never run (and
+        /// gave three indexes the same name), so only the unique path index existed and every step of a sequential
+        /// order read the whole photo list. Creating an index takes about a second for 130,000 photos, once.
+        /// </summary>
+        internal static void CreateIndexes(DBTableDefinition definition, SqliteConnection connection) {
+            foreach (string sql in IndexSQL(definition)) {
+                try {
+                    using (var command = new SqliteCommand(sql, connection)) command.ExecuteNonQuery();
+                } catch (SqliteException se) {
+                    // Locked by another RPS: it creates them
+                    Debug.WriteLine("CreateIndexes " + se.Message);
+                }
+            }
+        }
+
+        internal static List<string> IndexSQL(DBTableDefinition definition) {
+            var list = definition.columns.Where(c => c.Value.index && !c.Value.unique)
+                .Select(c => "CREATE INDEX IF NOT EXISTS `" + definition.tablename + "_" + c.Key + "` ON `" + definition.tablename + "` (`" + c.Key + "`)")
+                .ToList();
+            if (definition.tablename == "FileNodes") list.AddRange(Constants.FileNodesCompositeIndexes);
+            return list;
         }
 
         static void ShowLocked(string filename) {
