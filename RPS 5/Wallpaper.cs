@@ -57,6 +57,35 @@ namespace RPS {
             return MediaFormats.WallpaperImageExtensions.Contains(Path.GetExtension(path ?? ""));
         }
 
+        private const int ExifOrientationTag = 0x0112;
+
+        /// <summary>How to turn an image with this EXIF orientation (1-8) upright. Phones save portrait photos
+        /// landscape with orientation 6 or 8; browsers apply it, System.Drawing doesn't.</summary>
+        internal static RotateFlipType RotateFlipForOrientation(int orientation) {
+            switch (orientation) {
+                case 2: return RotateFlipType.RotateNoneFlipX;
+                case 3: return RotateFlipType.Rotate180FlipNone;
+                case 4: return RotateFlipType.RotateNoneFlipY;
+                case 5: return RotateFlipType.Rotate90FlipX;
+                case 6: return RotateFlipType.Rotate90FlipNone;
+                case 7: return RotateFlipType.Rotate270FlipX;
+                case 8: return RotateFlipType.Rotate270FlipNone;
+                default: return RotateFlipType.RotateNoneFlipNone;
+            }
+        }
+
+        /// <summary>Turns the image upright as its EXIF orientation says, like the screensaver shows it.</summary>
+        internal static void ApplyExifOrientation(Image image) {
+            if (Array.IndexOf(image.PropertyIdList, ExifOrientationTag) < 0) return;
+            byte[] value = image.GetPropertyItem(ExifOrientationTag)?.Value;
+            if (value == null || value.Length < 2) return;
+            int orientation = BitConverter.ToUInt16(value, 0); // System.Drawing gives property values little-endian
+            RotateFlipType rotateFlip = RotateFlipForOrientation(orientation);
+            if (rotateFlip == RotateFlipType.RotateNoneFlipNone) return;
+            image.RotateFlip(rotateFlip);
+            image.RemovePropertyItem(ExifOrientationTag);
+        }
+
         public void generateWallpaperFromSQL(string sql) {
             string[] paths = new string[Screen.AllScreens.Length];
             // Run SQL limit = 10 * Screen.AllScreens.Length;
@@ -142,6 +171,7 @@ namespace RPS {
                     Image image = null;
                     try {
                         image = Image.FromFile(paths[i]);
+                        ApplyExifOrientation(image);
                         readSuccess = true;
                     } catch (OutOfMemoryException) {
                         this.showInfo(i, "Out of memory reading '" + paths[i] + "' for wallpaper");
@@ -194,6 +224,7 @@ namespace RPS {
                             g.DrawString(path, font, new SolidBrush(Color.Black), bounds.Left + 1, bounds.Top + 1);
                             g.DrawString(path, font, new SolidBrush(Color.White), bounds.Left, bounds.Top);
                         }
+                        image.Dispose(); // Image.FromFile keeps the photo open until disposed
                     }
                 }
             }
