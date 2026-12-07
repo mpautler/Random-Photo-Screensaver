@@ -7,7 +7,7 @@ Enhanced error handling has been added to catch and log `KeyNotFoundException` a
 
 ### 1. Config.cs - Enhanced getPersistant Methods
 
-**Location**: `RPS 4/Config.cs`
+**Location**: `RPS 5/Config.cs`
 
 #### getPersistant(string key)
 - Added detailed error messages showing which key was not found
@@ -27,7 +27,7 @@ Configuration key not found: 'unknownKey'. Available keys: order, transition, ..
 
 ### 2. RPS.cs - Global Exception Handlers
 
-**Location**: `RPS 4/RPS.cs`
+**Location**: `RPS 5/RPS.cs`
 
 #### Application_ThreadException (New)
 Catches UI thread exceptions (Windows Forms events, button clicks, etc.)
@@ -127,7 +127,7 @@ if (this.config.hasPersistantKey("newFeature")) {
 ## Testing Error Handling
 
 ### To Test Exception Logging
-1. Launch in config mode: `RPS4.exe /c`
+1. Launch in config mode: `RPS5.exe /c`
 2. Trigger an error (or artificially throw one)
 3. Check:
    - Debug Output window (Visual Studio)
@@ -164,7 +164,7 @@ if (this.config.hasPersistantKey("newFeature")) {
 - [ ] Add more detailed context in error messages (which monitor, which mode, etc.)
 
 ## Related Files
-- `RPS 4/Config.cs` - Configuration management and getPersistant methods
-- `RPS 4/RPS.cs` - Global exception handlers and Main entry point
-- `RPS 4/Constants.cs` - Configuration key definitions
+- `RPS 5/Config.cs` - Configuration management and getPersistant methods
+- `RPS 5/RPS.cs` - Global exception handlers and Main entry point
+- `RPS 5/Constants.cs` - Configuration key definitions
 - `crash.log` - Runtime error log file

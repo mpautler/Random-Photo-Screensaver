@@ -6,8 +6,8 @@
 dotnet build installer\RPS.Installer.wixproj -c Release
 ```
 
-Output: `installer\bin\Release\RPS4-<version>-x64.msi`, with the version taken from `AssemblyFileVersion` in
-`RPS 4\Properties\AssemblyInfo.cs`. To release, bump that version, build, and attach the `.msi` to a GitHub release
+Output: `installer\bin\Release\RPS5-<version>-x64.msi`, with the version taken from `AssemblyFileVersion` in
+`RPS 5\Properties\AssemblyInfo.cs`. To release, bump that version, build, and attach the `.msi` to a GitHub release
 tagged `v<version>`; the app's update check finds it there and verifies its SHA-256.
 
 ## What it installs
@@ -15,7 +15,7 @@ tagged `v<version>`; the app's update check finds it there and verifies its SHA-
 | Where | What |
 |---|---|
 | `C:\Program Files\abscreensavers.com\Random Photo Screensaver\` (or the existing install folder) | The app, published self-contained for win-x86 (.NET 10 included, no runtime to install), its pages (`data`) and ExifTool (`vendor`) |
-| `C:\Windows\Random Photo Screensaver.scr` | The launcher (.NET Framework 4.8, part of Windows 10/11). Windows runs it as the screensaver; it reads `installFolder` and starts `RPS4.exe` |
+| `C:\Windows\Random Photo Screensaver.scr` | The launcher (.NET Framework 4.8, part of Windows 10/11). Windows runs it as the screensaver; it reads `installFolder` and starts `RPS5.exe` |
 | `HKLM\Software\abScreensavers.com\Random Photo Screensaver\installFolder` | Install folder, read by the launcher and by the next version of this installer |
 | Start menu, `Random Photo Screensaver` | Run, Configure, Randomise desktop background, Enable / Disable screensaver |
 
@@ -50,4 +50,4 @@ Later versions of this MSI upgrade it with `MajorUpgrade` (same `UpgradeCode`), 
 - There are no setup dialogs (only progress), and `Manufacturer` is a placeholder until branding and licensing are
   decided.
 - Verified: upgrade of an installed 4.5 on a second PC (log: install folder found, old files and the old uninstall
-  entry removed, `RPS4.exe`, `exiftool.exe` and the launcher replaced).
+  entry removed, `RPS5.exe`, `exiftool.exe` and the launcher replaced).

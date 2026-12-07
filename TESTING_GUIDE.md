@@ -5,7 +5,7 @@
 ### Option 1: Visual Studio (Recommended)
 
 1. **Set Command-Line Arguments**:
-   - Right-click on `RPS 4` project → **Properties**
+   - Right-click on `RPS 5` project → **Properties**
    - Go to **Debug** → **General**
    - Find **Command line arguments** and enter: `/c`
    - Click **Save**
@@ -18,12 +18,12 @@
 
 1. **Build the project**:
    ```powershell
-   dotnet build "RPS 4\RPS 4.csproj" --configuration Debug
+   dotnet build "RPS 5\RPS 5.csproj" --configuration Debug
    ```
 
 2. **Run in Config mode**:
    ```powershell
-   & "RPS 4\bin\Debug\net10.0-windows\RPS4.exe" /c
+   & "RPS 5\bin\Debug\net10.0-windows\RPS5.exe" /c
    ```
 
 ### Option 3: PowerShell Script
@@ -31,11 +31,11 @@
 Create a test script `test-config.ps1`:
 ```powershell
 # Build the project
-dotnet build "RPS 4\RPS 4.csproj" --configuration Debug
+dotnet build "RPS 5\RPS 5.csproj" --configuration Debug
 
 if ($LASTEXITCODE -eq 0) {
 	# Run in config mode
-	& "RPS 4\bin\Debug\net10.0-windows\RPS4.exe" /c
+	& "RPS 5\bin\Debug\net10.0-windows\RPS5.exe" /c
 } else {
 	Write-Error "Build failed"
 }
@@ -100,7 +100,7 @@ if (Test-Path $webview2Path) {
 ### Known Limitations
 - All modes (`/c`, `/s`, `/p`, `/w`) use WebView2; nothing uses the IE `WebBrowser` control any more.
 - Only formats Chromium decodes are shown; see "Supported formats" in `readme.md` (the lists are in
-  `RPS 4/MediaFormats.cs`). Others (`.avi`, `.wmv`, `.mpg`, `.tif`, JPEG XR `.wmp`, HEVC without hardware support)
+  `RPS 5/MediaFormats.cs`). Others (`.avi`, `.wmv`, `.mpg`, `.tif`, JPEG XR `.wmp`, HEVC without hardware support)
   are skipped with a "format not supported" message, and the settings page warns when the extension lists include them.
 
 ## Troubleshooting
@@ -163,8 +163,8 @@ Run in Debug mode (F5) and check the Output window:
 
 ### Check Initialization
 Add breakpoints in:
-- `Config_Load` (RPS 4\Config.cs, line ~86)
-- `WebView_NavigationCompleted` (RPS 4\Config.cs, line ~821)
+- `Config_Load` (RPS 5\Config.cs, line ~86)
+- `WebView_NavigationCompleted` (RPS 5\Config.cs, line ~821)
 
 ## Expected Behavior
 
@@ -174,7 +174,7 @@ When you run `/c`, you should see:
 2. **Config Window Opens**: ~800x700 window titled "Configuration Random Photo Screensaver™"
 3. **HTML Renders**: WebView2 shows the config interface
 4. **Navigation Bar**: Tabs: Folders, Slideshow, Filters, Media, Metadata, etc.
-5. **Version Display**: Shows "RPS 4.x" (without IE version - that's been removed)
+5. **Version Display**: Shows "RPS 5.x" (without IE version - that's been removed)
 
 ## Next Steps After Testing
 
@@ -195,7 +195,7 @@ Config Mode Test:
 □ Tabs are clickable
 □ "Add Folder" button works (tests JS→C# bridge)
 □ Settings save and reload
-□ Version shows "RPS 4.x" (no IE version)
+□ Version shows "RPS 5.x" (no IE version)
 □ No console errors (if DevTools enabled)
 ```
 

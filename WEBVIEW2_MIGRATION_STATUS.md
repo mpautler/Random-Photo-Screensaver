@@ -246,6 +246,71 @@ NAS drive.
   - Removed the IE8 notes/classes, the "update to Internet Explorer 8" alert, `progid:` CSS filters, the unused
     `polyfill.js`, and an uncalled `saveFilter()` that referred to a host method that never existed (the Save
     filter button saves through the page and the normal settings save).
+- **Random order and history (2026-12-05):** `RandomOrder.cs`.
+  - Filtered list (`Filter` temp table) keeps the index columns and width/height/area, not the metadata text, and is
+    indexed (id and sort columns). 130k files: per slide ~1 ms (was ~1.2 s: 723 ms random pick + 467 ms row lookup);
+    rebuilding 1.4 s (was 2.6 s). Random picks by position with a cached count (~1 ms; `ORDER BY RANDOM()` was 16 ms).
+  - Random picks avoid photos in the recent history of any monitor, including remembered history (window: all
+    remembered showings, at most half the photos). "Show every photo once before repeating" (`randomEveryPhotoOnce`)
+    deals a shuffled deck; shown ids are kept in `store.sqlite` table `Shown`, so a round continues after a restart.
+  - Previous/Next skip history entries that can't be shown now (deleted, re-indexed, outside the filter; they showed
+    the first photo before). Entries are skipped, not removed, so they come back when the filter is off; with nothing
+    showable before, Previous stays on the current photo. The remembered history is the newest entries, not those up
+    to the current position. "Remember last" default 10 -> 1,000
+    (saved settings still at 10 are raised).
+  - Verified in `/s` on 20 test photos: all 20 once across a restart then "All 20 ... starting over"; with the option
+    off, 11 slides without a repeat; Previous steps back correctly. Keyboard check: Left back through remembered
+    history skips a re-indexed entry and stops at the oldest with "You've reached the first image"; Right retraces
+    it, then deals only photos not yet shown this round; Up/Down offset returns to the same photo; with a filter,
+    every slide stays inside it and out-of-filter history is skipped but kept.
+- **Quick filters and date taken (2026-12-05):** `MetadataDates.cs`.
+  - `Metadata.taken` (date taken: DateTimeOriginal, else CreateDate, MediaCreateDate, TrackCreateDate; `''` if none,
+    e.g. cameras without a clock writing 0000:00:00) is stored when metadata is read. Metadata read by an earlier
+    version is filled in from the stored text at the start of the background metadata pass, in batches of 1,000,
+    without running ExifTool again. 130k files with ~5 KB metadata each: 25 s once, plus 1 s for index
+    `Metadata_id_taken` (id, taken), which makes the year counts 0.25 s (1.1 s reading the metadata rows).
+  - `DBConnector` adds a missing column with `ALTER TABLE ADD COLUMN`; it used to drop and recreate the table (losing
+    every row). The table is still recreated if it doesn't exist or the column can't be added. Characterization
+    baseline `DBConnector.missingColumn/afterOpen` changed from rows=0 to rows=1 accordingly.
+  - Filters tab: Years multi-select drop-down (years in the library with counts, `jsGetYearCounts`; read-only from
+    the database files when the settings open without the screensaver) and 12 month checkboxes, each with a "Hide
+    selected ... instead" switch. Saved as `quickFilterYears`, `quickFilterMonths` ("2019,2020", "06,07") and
+    `quickFilterYearsHide`/`quickFilterMonthsHide`. `jsQuickFilterSql` builds the SQL on
+    `COALESCE(NULLIF(taken,''), modified)`: OR within a group, AND across groups and with the custom lines.
+    A change turns "Use filters" on and applies straight away.
+  - Fixed: date lines in custom filters compared the text date with an unquoted number (`created > 2015-01-01` is
+    `> 2013`, matching everything); they now compare the year/month/day prefix as text. Unticking "Use filters" now
+    clears the filter (the handler tested a property jQuery objects don't have, so it always re-applied).
+  - Filter list build with a year + month filter on 130k files: 1.0 s (width filter for comparison: 1.3 s).
+  - Verified: indexing stores date taken (EXIF and none); a database without the column is backfilled with the same
+    values and gets the index; the drop-down lists 2021 (2), 2020 (1), 2019 (2), 2018 (1); selections save and come
+    back on reopening; `/s` with years 2019 shows only the 2019 photos (date taken 2019, or no date taken and
+    modified 2019, not a photo taken 2020 but modified 2019), and with June only the June photos.
+- **Crash on large videos (2026-12-05):** `PhotoServer` answered a video's `Range: bytes=0-` with the whole rest of
+  the file; WebView2 keeps the response in RPS's 32-bit process, so a large video ran it out of memory (reproduced: a
+  1.2 GB video, 17 MB -> 407 MB in 6 s, then exit 0xE0000008, Chromium's out-of-memory code; on the test PC this
+  showed as a black screen and `SEHException` with no stack trace in crash.log). Range responses are now at most 4 MB
+  (`MaxRangeBytes`); the player asks for the rest. Verified: 2.5 GB video, RPS stays at 23 MB; a 70 MB 12 s video
+  plays to the end (about 17 pieces) and loops. crash.log entries now name the file each monitor was showing.
+  The `NullReferenceException` entries in `onPageLoaded` (12/4, 6:24-6:46 PM) predate the early-preview-close fix.
+- **Settings never saved, outside `/c` (2026-12-05):** `PageDefaults.cs`. The legacy app loaded config.html hidden in
+  every mode, so a setting never saved got its page default in `/s` too. Without the page, reading such a setting threw
+  `KeyNotFoundException` (caught and logged), so the action silently did nothing; reported: Delete did nothing on a
+  PC whose settings had no `deleteKey`. `loadPersistantConfig` now adds config.html's defaults (read from the file,
+  same rules as `ApplySettingsToPageScript`) in every mode. Checked against the defaults the browser computes from the
+  same page: all 94 match (two radio groups mark several options checked; the last wins, as in the browser).
+- **Soft delete (2026-12-05):** `Retirer.cs`. Delete key options: `deleteAction` = `recycle` (Recycle Bin, as before) or
+  `retire` (move into `retireZipName`, default `_retired.zip`, in the file's folder); `deleteKeyConfirmation` is now
+  honoured (it was ignored, also in the original). Retiring runs on a background queue, one file at a time:
+  check the folder can be written (test file), write a new zip next to the old one (old entries copied, then the file,
+  hashed while copied), read it back and compare the entry (count, length, SHA-256), swap it in (`File.Replace`, or
+  rename-aside fallback for shares without it), then delete the original and remove it from the index. The old zip is
+  never changed in place; a failure leaves both as they were and is shown on the monitor. Exit waits up to 10 s for a
+  retire in progress. Also fixed: the Recycle Bin worker used its retry count as the monitor number.
+  Verified in `/s`: two photos retired (zip entries same size, files and index rows gone, messages shown); with write
+  permission denied the photo stays and "No permission to change files in ..." is shown; "Confirm Soft Delete" with
+  the confirm option on. 16 tests (damaged zip, locked file, original that can't be removed, denied folder, queue).
+  Each retire rewrites the folder's zip, so retiring into a zip that already holds many large videos takes longer.
 - **Still to check:** `/c` with two monitors after the settings-page fix (the second pass ran on one display), and
   preview inside the real Screen Saver Settings dialog.
 

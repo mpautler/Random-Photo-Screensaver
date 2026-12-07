@@ -60,8 +60,8 @@ window.chrome.webview.hostObjects.monitor.saveDebug();
 ```
 
 ## Files Modified
-- `RPS 4/Monitor.cs` - Removed `[ComVisible(true)]`, updated `Monitor_Load`
-- `RPS 4/MonitorHostObject.cs` - New COM-visible host object class
+- `RPS 5/Monitor.cs` - Removed `[ComVisible(true)]`, updated `Monitor_Load`
+- `RPS 5/MonitorHostObject.cs` - New COM-visible host object class
 
 ## Testing
 - ✅ Build succeeds

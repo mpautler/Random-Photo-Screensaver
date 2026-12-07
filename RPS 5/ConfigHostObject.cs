@@ -77,6 +77,16 @@ namespace RPS
             return _config.jsGetFilterColumns();
         }
 
+        public string jsGetYearCounts()
+        {
+            return _config.jsGetYearCounts();
+        }
+
+        public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom)
+        {
+            return _config.jsQuickFilterSql(years, yearsHide, months, monthsHide, custom);
+        }
+
         public void jsOpenProgramAppDataFolder()
         {
             _config.jsOpenProgramAppDataFolder();

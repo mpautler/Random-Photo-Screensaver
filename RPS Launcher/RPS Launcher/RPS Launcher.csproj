@@ -7,10 +7,10 @@
     <TargetFramework>net48</TargetFramework>
     <OutputType>WinExe</OutputType>
     <RootNamespace>RPS_Launcher</RootNamespace>
-    <AssemblyName>RPS4</AssemblyName>
+    <AssemblyName>RPS5</AssemblyName>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationIcon>rps4.ico</ApplicationIcon>
+    <ApplicationIcon>rps5.ico</ApplicationIcon>
     <ApplicationManifest>App.manifest</ApplicationManifest>
     <StartupObject>RPS_Launcher.Program</StartupObject>
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -19,7 +19,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="rps4.ico" />
+    <Content Include="rps5.ico" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Properties\Settings.Designer.cs">

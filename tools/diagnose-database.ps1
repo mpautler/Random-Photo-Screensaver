@@ -13,7 +13,7 @@ Write-Host "File size: $((Get-Item $dbPath).Length) bytes" -ForegroundColor Cyan
 Write-Host ""
 
 # Load SQLite assembly
-Add-Type -Path "RPS 4\bin\Debug\net10.0-windows\System.Data.SQLite.dll"
+Add-Type -Path "RPS 5\bin\Debug\net10.0-windows\System.Data.SQLite.dll"
 
 try {
 	$connectionString = "Data Source=$dbPath;Version=3;"

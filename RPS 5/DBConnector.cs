@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
@@ -231,33 +232,49 @@ namespace RPS {
                     throw;
                 }
                 DataTable dt = SqliteCompat.Load(sqlReader);
-                bool createTable = false;
-                foreach(KeyValuePair<string, ColumnInfo> column in this.tableDefinition.columns) {
-                    if (dt.Rows.Count == 0) createTable = true;
-                    else {
-                        DataRow[] found = dt.Select("`name` = '" + column.Key + "'");
-                        if (found == null || found.Length == 0) {
-                            createTable = true;
-                        }
-                    }
-                    if (createTable) {
-                        sqlCommand = new SqliteCommand(this.tableDefinition.CreateTableSQL(), filePersists);
+                sqlReader.Close();
+                // A column added in a newer version is added to the existing table, keeping its rows (the metadata of
+                // a large library takes hours to read again). The table is only recreated if it doesn't exist or a
+                // column can't be added (for example a key column).
+                bool createTable = dt.Rows.Count == 0;
+                if (!createTable) {
+                    foreach (string missing in MissingColumns(this.tableDefinition, dt)) {
                         try {
-                            sqlCommand.ExecuteNonQuery();
+                            new SqliteCommand(this.tableDefinition.AddColumnSQL(missing), filePersists).ExecuteNonQuery();
                         } catch (SqliteException se) {
                             if (se.SqliteErrorCode == DatabaseIsLocked) {
-                                Cursor.Show();
-                                MessageBox.Show("The database file '" + filename + "' is locked" + Environment.NewLine + "Unlock database and try again.", "Database file locked", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                                Application.Exit();
+                                ShowLocked(filename);
+                                throw;
                             }
-                            throw; // Re-throw without losing stack trace
+                            createTable = true;
+                            break;
                         }
-                        return filePersists;
                     }
                 }
-
+                if (createTable) {
+                    sqlCommand = new SqliteCommand(this.tableDefinition.CreateTableSQL(), filePersists);
+                    try {
+                        sqlCommand.ExecuteNonQuery();
+                    } catch (SqliteException se) {
+                        if (se.SqliteErrorCode == DatabaseIsLocked) ShowLocked(filename);
+                        throw; // Re-throw without losing stack trace
+                    }
+                }
             }
             return filePersists;
+        }
+
+        static void ShowLocked(string filename) {
+            Cursor.Show();
+            MessageBox.Show("The database file '" + filename + "' is locked" + Environment.NewLine + "Unlock database and try again.", "Database file locked", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Application.Exit();
+        }
+
+        /// <summary>Columns of the definition that are not in the existing table (rows of PRAGMA TABLE_INFO).</summary>
+        internal static List<string> MissingColumns(DBTableDefinition definition, DataTable tableInfo) {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DataRow row in tableInfo.Rows) existing.Add(Convert.ToString(row["name"]));
+            return definition.columns.Keys.Where(c => !existing.Contains(c)).ToList();
         }
 
         protected void loadDBFromFile() {

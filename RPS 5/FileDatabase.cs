@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
@@ -23,9 +23,22 @@ namespace RPS {
         public bool readOnly = false;
         string filterSQL = null;
 
+        // Photos in the current table (FileNodes or Filter); -1 when it has to be counted again
+        long cachedCount = -1;
+        string cachedCountTable = null;
+        // Changes when the photos in the current table may have changed, so the shuffle deck is dealt again
+        long contentVersion = 0;
+        long deckVersion = -1;
+        string deckTable = null;
+        readonly ShuffleDeck deck = new ShuffleDeck();
+        // Photos shown in this round of "show every photo once"; saved with store.sqlite (table Shown)
+        readonly HashSet<long> shown = new HashSet<long>();
+        static readonly Random random = new Random();
+
         public FileDatabase(bool readOnly) {
             this.readOnly = readOnly;
             this.dbConnector = new DBConnector(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.FileNodesDefinition);
+            this.loadShown();
 
             // Connect to metadata regardless so it can be switched on whilst running
             string mdbPath = Constants.selectProgramAppDataFolder(Constants.MetadataFileName);
@@ -60,6 +73,13 @@ namespace RPS {
 
         public void clearFilter() {
             this.useFilter = false;
+            this.contentChanged();
+        }
+
+        /// <summary>The photos in the index (or the filtered list) changed: count again and re-deal the shuffle.</summary>
+        void contentChanged() {
+            this.cachedCount = -1;
+            this.contentVersion++;
         }
         public string filterReady() {
             return this.filterReady(false);
@@ -71,21 +91,32 @@ namespace RPS {
                 SqliteCommand command;
                 System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
                 sw.Start();
-                // Potential optimisation: Only use filter if Metadata used?
                 command = new SqliteCommand("DROP TABLE IF EXISTS Filter;", this.dbConnector.connection);
                 command.ExecuteNonQuery();
-                if (this.filterSQL == null) {
-                    command = new SqliteCommand("CREATE TEMP TABLE Filter AS SELECT * FROM `FileNodes` LEFT JOIN mdb.Metadata USING (id)", this.dbConnector.connection);
-                } else {
-                    command = new SqliteCommand("CREATE TEMP TABLE Filter AS SELECT * FROM `FileNodes` LEFT JOIN mdb.Metadata USING (id) WHERE " + this.filterSQL, this.dbConnector.connection);
-                }
+                // The filter can test any column, including the metadata text (`all`), but the list only keeps the
+                // index columns and the small metadata ones. Copying the metadata text (kilobytes per photo) made the
+                // list hundreds of MB for a large library, and without an index every slide read all of it
+                // (about 1.2 s per slide for 130,000 photos). The slideshow reads the metadata text by id.
+                command = new SqliteCommand(FilterTableSQL(this.filterSQL), this.dbConnector.connection);
                 command.ExecuteNonQuery();
+                foreach (string column in new[] { "id", "path", "created", "modified", "size" }) {
+                    command = new SqliteCommand("CREATE INDEX temp.Filter_" + column + " ON Filter(" + column + ");", this.dbConnector.connection);
+                    command.ExecuteNonQuery();
+                }
+                this.contentChanged();
                 sw.Stop();
                 //Debug.WriteLine("Applying filter: " + DBConnector.ToReadableString(command) + sw.ElapsedMilliseconds + "ms");
 
                 this.filterOutOfDate = 0;
             }
             return "Filter";
+        }
+
+        /// <summary>SQL creating the filtered list: index columns plus width/height/area, filtered on any column.</summary>
+        internal static string FilterTableSQL(string filterSQL) {
+            string sql = "CREATE TEMP TABLE Filter AS SELECT `FileNodes`.*, mdb.Metadata.width, mdb.Metadata.height, mdb.Metadata.area " +
+                         "FROM `FileNodes` LEFT JOIN mdb.Metadata USING (id)";
+            return string.IsNullOrWhiteSpace(filterSQL) ? sql : sql + " WHERE " + filterSQL;
         }
 
         public DataTable runSQLByPassFilter(string subQuery) {
@@ -145,6 +176,7 @@ namespace RPS {
                 sw.Stop();
                 //Debug.WriteLine(DBConnector.ToReadableString(command) + " " + sw.ElapsedMilliseconds + "ms");
                 this.filterOutOfDate++;
+                if (dt.Rows.Count == 0) this.contentChanged();
             }
         }
 
@@ -218,18 +250,97 @@ namespace RPS {
         }
 
         public DataRow getRandomImage(long offset) {
-            /***
-             *  Single query "SELECT * FROM `Filter` ORDER BY RANDOM() LIMIT 1;" takes approximately 1000ms 
-             *  Two separate queries take approximately 100ms (combined)
-             *  
-             * TODO optimise?
-             * Test Select "SELECT id, path, ..., ... FROM `Filter` ORDER BY RANDOM() LIMIT 1;" ~ 450ms - 500ms
-             ***/
+            long? id = this.randomId();
+            if (id == null) return null;
+            return getImageById(id.Value, offset);
+        }
+
+        /// <summary>
+        /// A random photo by position, using the cached count: about 1 ms for 130,000 photos.
+        /// ORDER BY RANDOM() computed a random number for every photo (16 ms; 700 ms with a filter).
+        /// </summary>
+        public long? randomId() {
             string tableName = this.filterReady();
-            SqliteCommand command = new SqliteCommand("SELECT id FROM `" + tableName + "` ORDER BY RANDOM() LIMIT 1;", this.dbConnector.connection);
-            DataRow dr = DBConnector.executeReaderFirstDataRow(command);
-            if (dr == null) return null;
-            return getImageById(Convert.ToInt32(dr["id"]), offset);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                long count = this.nrImagesFilter();
+                if (count <= 0) return null;
+                SqliteCommand command = new SqliteCommand("SELECT id FROM `" + tableName + "` LIMIT 1 OFFSET @offset;", this.dbConnector.connection);
+                command.Parameters.AddWithValue("@offset", random.NextInt64(count));
+                DataRow dr = DBConnector.executeReaderFirstDataRow(command);
+                if (dr != null) return Convert.ToInt64(dr["id"]);
+                this.cachedCount = -1; // photos removed since counting: count again
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The next photo in random order. Photos among the recent showings (this session's history and the history
+        /// remembered from earlier sessions) are avoided. With <paramref name="everyPhotoOnce"/>, every photo is shown
+        /// once before any is repeated; the round's progress is kept in store.sqlite, so it continues after a restart.
+        /// <paramref name="newRound"/> is set when all photos were shown and a new round started.
+        /// </summary>
+        public long? nextRandomId(bool everyPhotoOnce, RecentlyShown recent, out bool newRound) {
+            newRound = false;
+            string tableName = this.filterReady();
+            if (!everyPhotoOnce) {
+                long window = recent.WindowFor(Math.Max(0, this.nrImagesFilter()));
+                long? id = null;
+                // A photo outside the window is found within a few tries: the window is at most half the photos
+                for (int tries = 0; tries < 20; tries++) {
+                    id = this.randomId();
+                    if (id == null || !recent.ShownWithin(id.Value, window)) break;
+                }
+                return id;
+            }
+            if (this.deckVersion != this.contentVersion || this.deckTable != tableName || this.deck.Remaining == 0) {
+                List<long> available = this.allIds(tableName);
+                if (available.Count == 0) return null;
+                if (!this.deck.Deal(available, this.shown, random)) {
+                    // Every photo was shown: forget this round (only for these photos, in case a filter is on)
+                    new SqliteCommand("DELETE FROM Shown WHERE id IN (SELECT id FROM `" + tableName + "`);", this.dbConnector.connection).ExecuteNonQuery();
+                    this.shown.ExceptWith(available);
+                    long window = recent.WindowFor(available.Count);
+                    this.deck.NewRound(available, id => recent.ShownWithin(id, window), random);
+                    newRound = true;
+                }
+                this.deckVersion = this.contentVersion;
+                this.deckTable = tableName;
+            }
+            long? next = this.deck.Next();
+            if (next != null) this.markShown(next.Value);
+            return next;
+        }
+
+        List<long> allIds(string tableName) {
+            var ids = new List<long>();
+            using (var command = new SqliteCommand("SELECT id FROM `" + tableName + "`;", this.dbConnector.connection))
+            using (var reader = command.ExecuteReader()) {
+                while (reader.Read()) ids.Add(reader.GetInt64(0));
+            }
+            return ids;
+        }
+
+        void loadShown() {
+            this.dbConnector.ExecuteNonQuery("CREATE TABLE IF NOT EXISTS Shown (id INTEGER PRIMARY KEY);");
+            this.shown.UnionWith(this.allIds("Shown"));
+        }
+
+        void markShown(long id) {
+            if (!this.shown.Add(id)) return;
+            var command = new SqliteCommand("INSERT OR IGNORE INTO Shown (id) VALUES (@id);", this.dbConnector.connection);
+            command.Parameters.AddWithValue("@id", id);
+            command.ExecuteNonQuery();
+        }
+
+        /// <summary>Photos shown in the current round of "show every photo once", and photos left in it.</summary>
+        public int shownThisRound { get { return this.shown.Count; } }
+
+        /// <summary>Whether the photo is in the current list (index, or filtered list); no fallback to another photo.</summary>
+        public bool imageExists(long id) {
+            string tableName = this.filterReady();
+            var command = new SqliteCommand("SELECT 1 FROM `" + tableName + "` WHERE id = @id LIMIT 1;", this.dbConnector.connection);
+            command.Parameters.AddWithValue("@id", id);
+            return command.ExecuteScalar() != null;
         }
 
         public long getIdFromPath(string path) {
@@ -252,6 +363,7 @@ namespace RPS {
             SqliteCommand command = new SqliteCommand("DELETE FROM `FileNodes` WHERE id = @id;", this.dbConnector.connection);
             command.Parameters.AddWithValue("@id", id);
             int r = command.ExecuteNonQuery();
+            if (r > 0) this.contentChanged();
             command = new SqliteCommand("DELETE FROM `Metadata` WHERE id = @id;", this.metaDataDbConnector.connection);
             command.Parameters.AddWithValue("@id", id);
             try { 
@@ -270,6 +382,7 @@ namespace RPS {
             try {
                 command = new SqliteCommand("DELETE FROM `FileNodes`; VACUUM;", this.dbConnector.connection);
                 command.ExecuteNonQuery();
+                this.contentChanged();
                 command = new SqliteCommand("DELETE FROM `Metadata`; VACUUM;", this.metaDataDbConnector.connection);
                 command.ExecuteNonQuery();
             } catch (Exception e) {
@@ -319,6 +432,7 @@ namespace RPS {
             Debug.WriteLine(command.CommandText);
             try {
                 r += command.ExecuteNonQuery();
+                if (r > 0) this.contentChanged();
             } catch (Exception) {
                 return -1;
             }
@@ -337,6 +451,7 @@ namespace RPS {
             //Debug.WriteLine(command.CommandText);
             try {
                 r += command.ExecuteNonQuery();
+                if (r > 0) this.contentChanged();
             } catch (Exception) {
                 return -1;
             }
@@ -372,10 +487,13 @@ namespace RPS {
 
         public int nrImagesFilter() {
             string tableName = this.filterReady();
+            if (this.cachedCount >= 0 && this.cachedCountTable == tableName) return (int)this.cachedCount;
             SqliteCommand command = new SqliteCommand("SELECT COUNT(id) FROM `" + tableName + "`;", this.dbConnector.connection);
             DataRow dr = DBConnector.executeReaderFirstDataRow(command);
-            if (dr != null) return Convert.ToInt32(dr[0]);
-            else return -1;
+            if (dr == null) return -1;
+            this.cachedCount = Convert.ToInt64(dr[0]);
+            this.cachedCountTable = tableName;
+            return (int)this.cachedCount;
         }
 
         public int nrMetadataImagesToProcess() {
@@ -448,6 +566,124 @@ namespace RPS {
             return true;
         }
 
+        /// <summary>Number of photos per year (date taken, else modified date), newest year first.</summary>
+        public List<KeyValuePair<string, long>> yearCounts() {
+            return YearCounts(this.dbConnector.connection, "mdb.Metadata");
+        }
+
+        /// <summary>Year counts from the database files, for the settings window opened without the screensaver running.</summary>
+        public static List<KeyValuePair<string, long>> YearCountsFromFiles(string storePath, string metaPath) {
+            if (!File.Exists(storePath)) return new List<KeyValuePair<string, long>>();
+            using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString())) {
+                c.Open();
+                string metaTable = null;
+                if (File.Exists(metaPath)) {
+                    using (var attach = new SqliteCommand("ATTACH DATABASE @path AS mdb", c)) {
+                        // Opened read-only like the main database
+                        attach.Parameters.AddWithValue("@path", metaPath);
+                        try { attach.ExecuteNonQuery(); metaTable = "mdb.Metadata"; } catch (SqliteException) { }
+                    }
+                }
+                return YearCounts(c, metaTable);
+            }
+        }
+
+        internal static List<KeyValuePair<string, long>> YearCounts(SqliteConnection c, string metaTable) {
+            var result = new List<KeyValuePair<string, long>>();
+            string sql;
+            if (metaTable != null && HasColumn(c, metaTable, "taken")) {
+                sql = MetadataDates.YearCountsSql(metaTable, HasIndex(c, metaTable, MetadataDates.TakenIndex));
+            } else {
+                // Metadata not read yet, or by an earlier version: modified date only
+                sql = "SELECT substr(`modified`,1,4) AS y, COUNT(*) AS n FROM `FileNodes` GROUP BY y ORDER BY y DESC";
+            }
+            using (var command = new SqliteCommand(sql, c))
+            using (var reader = command.ExecuteReader()) {
+                while (reader.Read()) {
+                    if (reader.IsDBNull(0)) continue;
+                    string year = reader.GetString(0);
+                    if (year.Length == 4) result.Add(new KeyValuePair<string, long>(year, reader.GetInt64(1)));
+                }
+            }
+            return result;
+        }
+
+        static bool HasIndex(SqliteConnection c, string table, string index) {
+            int dot = table.IndexOf('.');
+            string schema = dot > 0 ? table.Substring(0, dot) + "." : "";
+            try {
+                using (var command = new SqliteCommand("SELECT COUNT(*) FROM " + schema + "sqlite_master WHERE type = 'index' AND name = @name", c)) {
+                    command.Parameters.AddWithValue("@name", index);
+                    return Convert.ToInt64(command.ExecuteScalar()) > 0;
+                }
+            } catch (SqliteException) {
+                return false;
+            }
+        }
+
+        static bool HasColumn(SqliteConnection c, string table, string column) {
+            int dot = table.IndexOf('.');
+            string schema = dot > 0 ? table.Substring(0, dot) + "." : "";
+            string name = dot > 0 ? table.Substring(dot + 1) : table;
+            try {
+                using (var command = new SqliteCommand("PRAGMA " + schema + "table_info(" + name.Trim('`') + ")", c))
+                using (var reader = command.ExecuteReader()) {
+                    while (reader.Read()) if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            } catch (SqliteException) { }
+            return false;
+        }
+
+        /// <summary>
+        /// Fills in "date taken" for metadata read before the column existed, from the metadata text already stored
+        /// (ExifTool isn't run again). Done in batches; returns the number of rows filled in.
+        /// </summary>
+        public int backfillDateTaken(Func<bool> cancelled) {
+            if (this.readOnly) return 0;
+            return BackfillDateTaken(this.metaDataDbConnector.connection, "`Metadata`", cancelled, () => this.toggleMetadataTransaction(), () => {
+                this.filterOutOfDate += 5;
+            });
+        }
+
+        internal static int BackfillDateTaken(SqliteConnection connection, string table, Func<bool> cancelled, Action commitBatch, Action batchDone) {
+            int total = 0;
+            const int batchSize = 1000;
+            long lastId = long.MinValue;
+            try {
+                while (!cancelled()) {
+                    var rows = new List<(long id, string taken)>();
+                    using (var select = new SqliteCommand("SELECT id, `all` FROM " + table + " WHERE `taken` IS NULL AND id > @last ORDER BY id LIMIT " + batchSize, connection)) {
+                        select.Parameters.AddWithValue("@last", lastId);
+                        using (var reader = select.ExecuteReader()) {
+                            while (reader.Read()) {
+                                long id = reader.GetInt64(0);
+                                rows.Add((id, MetadataDates.FromMetadata(reader.IsDBNull(1) ? null : reader.GetString(1))));
+                                lastId = id;
+                            }
+                        }
+                    }
+                    if (rows.Count == 0) break;
+                    commitBatch();
+                    using (var update = new SqliteCommand("UPDATE " + table + " SET `taken` = @taken WHERE id = @id", connection)) {
+                        var pTaken = update.Parameters.Add("@taken", SqliteType.Text);
+                        var pId = update.Parameters.Add("@id", SqliteType.Integer);
+                        foreach (var row in rows) {
+                            pTaken.Value = row.taken;
+                            pId.Value = row.id;
+                            update.ExecuteNonQuery();
+                        }
+                    }
+                    total += rows.Count;
+                    batchDone();
+                }
+                commitBatch();
+                if (!cancelled()) new SqliteCommand(MetadataDates.TakenIndexSql(""), connection).ExecuteNonQuery();
+            } catch (SqliteException se) {
+                Debug.WriteLine("backfillDateTaken " + se.Message);
+            }
+            return total;
+        }
+
         public bool addMetadataToDB(long id, string metadata) {
             if (this.readOnly) return false;
             try {
@@ -456,12 +692,13 @@ namespace RPS {
                 if (mt.metadata.ContainsKey("imagewidth")) width = Convert.ToInt32(mt.metadata["imagewidth"]);
                 if (mt.metadata.ContainsKey("imageheight")) height = Convert.ToInt32(mt.metadata["imageheight"]);
                 area = width * height;
-                SqliteCommand command = new SqliteCommand("INSERT OR REPLACE INTO `Metadata` (`id`, `all`, `width`, `height`, `area`) VALUES (@id, @metadata, @width, @height, @area);", this.metaDataDbConnector.connection);
+                SqliteCommand command = new SqliteCommand("INSERT OR REPLACE INTO `Metadata` (`id`, `all`, `width`, `height`, `area`, `taken`) VALUES (@id, @metadata, @width, @height, @area, @taken);", this.metaDataDbConnector.connection);
                 command.Parameters.AddWithValue("@id", id);
-                command.Parameters.AddWithValue("@metadata", metadata);
+                command.Parameters.AddWithValue("@metadata", (object)metadata ?? DBNull.Value);
                 command.Parameters.AddWithValue("@width", width);
                 command.Parameters.AddWithValue("@height", height);
                 command.Parameters.AddWithValue("@area", area);
+                command.Parameters.AddWithValue("@taken", MetadataDates.FromMetadata(metadata));
                 command.ExecuteNonQuery();
             
                 command = new SqliteCommand("UPDATE `FileNodes` SET `metainfoindexed` = 1 WHERE id = @id;", this.dbConnector.connection);

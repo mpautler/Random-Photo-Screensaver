@@ -183,10 +183,11 @@
 					<div class="set advanced">
 						<div class="set">
 							<h3>History</h3>
-							<label for="rememberLast">Remember <input type="number" id="rememberLast" value="10"/> last images for next session</label><br/>
-							<label for="maxHistory" class="tooltip" data-title="Unlimited max history size will eventually result in out of memory error.">Maximum random history size (?)</label><br/>
+							<label for="randomEveryPhotoOnce" class="tooltip" data-title="Random order shows each photo and video once, in a new random order every round. Progress is kept when the screensaver closes. With a filter on, a round covers the filtered photos."><input type="checkbox" id="randomEveryPhotoOnce"/> Show every photo once before repeating (?)</label><br/>
+							<label for="rememberLast" class="tooltip" data-title="Previous works across sessions for these images, and random order avoids showing them again soon. 10,000 adds about 70 KB per monitor to the settings.">Remember <input type="number" id="rememberLast" value="1000"/> last images for next session (?)</label><br/>
+							<label for="maxHistory" class="tooltip" data-title="Images per monitor that Previous can go back to; random order also avoids repeating them (at most half the library). 100,000 uses under 1 MB per monitor. 0 is unlimited.">Maximum random history size (?)</label><br/>
 							<input type="number" id="maxHistory" value="10000"/><br/>
-							<div class="keywords">previous old</div>
+							<div class="keywords">previous old repeat repeats shuffle once random history</div>
 						</div>
 						<div class="set">
 							<h3>Debug</h3>
@@ -202,6 +203,42 @@
 					<h1>Filters</h1>
 					<label for="useFilter"><input type="checkbox" id="useFilter"/> Use filters</label>
 					<a id="applyFilter" class="button" href="#">Apply filter</a> <a id="clearFilter" class="button" href="#">Clear filter</a>
+					<h2>Quick filters</h2>
+					<div id="quickFilters">
+						<div class="quickGroup">
+							<label class="quickLabel">Years</label>
+							<div id="yearPicker" class="multiSelect">
+								<a href="#" id="yearPickerButton" class="multiSelectButton" title="Select one or more years"><span class="text">All years</span><span class="arrow">&#9662;</span></a>
+								<div id="yearPickerPanel" class="multiSelectPanel">
+									<div class="multiSelectActions"><a href="#" id="yearPickerClear">Clear</a></div>
+									<div id="yearPickerList" class="multiSelectList"></div>
+								</div>
+							</div>
+							<label for="quickFilterYearsHide" class="quickHide" title="Show every year except the selected ones"><input type="checkbox" id="quickFilterYearsHide"/> Hide selected years instead</label>
+							<input type="hidden" id="quickFilterYears" value=""/>
+						</div>
+						<div class="quickGroup">
+							<label class="quickLabel">Months</label>
+							<div id="quickMonths">
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="01"/> Jan</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="02"/> Feb</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="03"/> Mar</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="04"/> Apr</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="05"/> May</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="06"/> Jun</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="07"/> Jul</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="08"/> Aug</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="09"/> Sep</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="10"/> Oct</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="11"/> Nov</label>
+							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="12"/> Dec</label>
+							</div>
+							<label for="quickFilterMonthsHide" class="quickHide" title="Show every month except the selected ones"><input type="checkbox" id="quickFilterMonthsHide"/> Hide selected months instead</label>
+							<input type="hidden" id="quickFilterMonths" value=""/>
+						</div>
+						<div class="note">Years and months use the date the photo or video was taken (from its metadata), or the file's modified date when it has none. Selecting several years or months shows any of them; years, months and the custom filter below are combined (a photo must match all of them). Leave a group empty to not filter on it. Changes apply straight away.</div>
+					</div>
+					<h2>Custom filter</h2>
 					<div class="note">Note: after making changes to Current filter below, click 'Apply filter' button above to test/use filter.</div>
 					<div class="clear"></div>
 					<label for="filter">Current filter</label>
@@ -264,6 +301,8 @@
 								<li><strong>filenames</strong> filename (including extension)</li>
 								<li><strong>created</strong> created date</li>
 								<li><strong>modified</strong> modified date</li>
+								<li><strong>date taken</strong> date the photo or video was taken (from its metadata), else the modified date</li>
+								<li>Dates compare by year, month or day: <strong>2019</strong>, <strong>2019-06</strong> or <strong>2019-06-15</strong></li>
 								<li><strong>metadata</strong> all metadata of media; each line contains metadata name tab (\t) metadata value</li>
 								<li><strong>size</strong> file size</li>
 								<li><strong>width</strong> width of the media in pixels</li>
@@ -532,8 +571,18 @@
 					<label for="externalEditor" class="tooltip" data-title="Custom editor to use to open current image(s) (Ctrl + E).">Custom editor (?)</label><br/>
 					<div class="browseFile"><input type="text" id="externalEditor" data-filter="Executable files (*.exe)|*.exe" value="" /><a id="externalEditorBrowse" class="button" href="#">Browse</a></div>
 
-					<label for="deleteKey" class="tooltip" data-title="Place selected monitors photos into recycling bin on Delete key"><input type="checkbox" id="deleteKey" checked/> Enable delete key</label><br/>
-					<label for="deleteKeyConfirmation" class="tooltip" data-title="Ask for confirmation on delete"><input type="checkbox" id="deleteKeyConfirmation"  checked/> Show confirm delete dialog</label>
+					<label for="deleteKey" class="tooltip" data-title="Delete key removes the photo or video shown on the selected monitor(s)"><input type="checkbox" id="deleteKey" checked/> Enable delete key</label>
+					<div id="deleteKeyOptions" class="subOptions">
+						<label for="deleteToRecycleBin" class="tooltip" data-title="Move the file to the Recycle Bin"><input type="radio" id="deleteToRecycleBin" name="deleteAction" value="recycle" checked/> Move to the Recycle Bin</label>
+						<label for="deleteToZip" class="tooltip" data-title="Move the file into a zip file in its own folder. It is no longer shown, and unzipping the zip in that folder brings it back. The original is only removed after its copy in the zip has been checked."><input type="radio" id="deleteToZip" name="deleteAction" value="retire"/> Soft delete: move into a zip file in the photo's folder (?)</label>
+						<div class="deleteToZip retireZip">
+							<label for="retireZipName" class="tooltip" data-title="Name of the zip file created in each folder; files from that folder are added to it">Zip file name (?)</label>
+							<input type="text" id="retireZipName" value="_retired.zip"/>
+							<div id="retireZipNameWarning" class="note important" style="display: none"></div>
+							<div class="note">One zip per folder, so files can be unzipped back where they were. Runs in the background; you'll see a message if the folder can't be written to.</div>
+						</div>
+						<label for="deleteKeyConfirmation" class="tooltip" data-title="Ask before deleting or moving the file"><input type="checkbox" id="deleteKeyConfirmation"  checked/> Show confirm dialog</label>
+					</div>
 
 					<h2>Mouse settings</h2>
 					<label for="mouseSensitivity">Exit on mouse movement</label>
@@ -636,7 +685,7 @@
 					<h1>Credits</h1>
 					<p>Random Photo Screensaver has been developed by <a href="http://www.abscreensavers.com/contact">Marijn Kampf, www.abscreensavers.com</a></p>
 
-					<p>The following libraries and programs have been used in the making of or ship with RPS4:</p>
+					<p>The following libraries and programs have been used in the making of or ship with RPS5:</p>
 
 					<ul class="task-list">
 					<li>

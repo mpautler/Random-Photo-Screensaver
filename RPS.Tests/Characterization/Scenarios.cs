@@ -3,7 +3,7 @@
 // This file is compiled into TWO programs:
 //   * tools/CharacterizationRecorder  (net472, references the ORIGINAL RPS4.exe at commit ed592b2)
 //     -> runs every scenario and writes RPS.Tests/Characterization/baseline.json
-//   * RPS.Tests                       (net10.0-windows, references the CURRENT RPS 4 project)
+//   * RPS.Tests                       (net10.0-windows, references the CURRENT RPS 5 project)
 //     -> runs every scenario and compares each result with baseline.json
 //
 // Keep it compatible with both: no implicit usings, no nullable annotations, no APIs missing from net472.

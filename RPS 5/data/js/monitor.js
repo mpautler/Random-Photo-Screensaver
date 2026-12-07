@@ -353,14 +353,15 @@ function showImage(source, displayPath, settings) {
 			html = getVideoHTML5(source, settings);
 		break;
 	}
-	card = $("<div class='card stretch'>" + html + "</div>").hide();
+	var card = $("<div class='card stretch'>" + html + "</div>").hide();
+	var seq = ++showImageSeq;
 	$("#rolodex").append(card);
 	if (settings.mediatype == "video") getVideoHTML5OnLoaded(source, settings);
 
 	// Fix video pausing after show animation completes
 	if (settings.mediatype == "video") $("video",card).on(videoFixEvents.join(" "), function (e) { }).one("suspend pause",function(){this.play()})
 	var effect = "";
-	effectCSS = "";
+	var effectCSS = "";
 	if (settings.animated == "true" && settings.effect != undefined) {
 		effect = JSON.parse(settings.effect);
 		if (effect.effect == "panzoom") {
@@ -377,22 +378,43 @@ function showImage(source, displayPath, settings) {
 			effect.effect = "fade";
 		}
 	}
+	// Start the transition once the photo is loaded and decoded, so the previous photo stays on screen until then
+	// (the transition used to start straight away: an empty card, with the image's shadow as a grey dot in the
+	// middle, until a large photo had loaded). Videos start as before.
+	var images = settings.mediatype == "image" ? $("img", card).get() : [];
+	var loaded = Promise.all(images.map(function (img) {
+		return img.decode ? img.decode().catch(function () { }) : Promise.resolve(); // a photo that fails still shows (mediaFailed)
+	}));
+	var giveUp = new Promise(function (resolve) { setTimeout(resolve, maxImageWaitMs); });
+	Promise.race([loaded, giveUp]).then(function () { revealCard(card, seq, effect, effectCSS, settings); });
+}
+
+// Each showImage call; a photo that finishes loading after a newer one was shown (keys pressed quickly) is dropped
+var showImageSeq = 0;
+// Show the next card anyway if its photo hasn't loaded by then
+var maxImageWaitMs = 15000;
+
+function revealCard(card, seq, effect, effectCSS, settings) {
+	if (seq < $("#rolodex").data("shownSeq")) {
+		card.remove();
+		return;
+	}
+	$("#rolodex").data("shownSeq", seq);
 	try {
 		$("#panzoom")[0].innerHTML = effectCSS;
 	} catch(e) { }
 
-	// ToDo: Wait for images to finish rendering before start show
-	$("#rolodex").waitForImages().done(function(source, settings) {
+	(function() {
 		if (settings.animated == "true" && settings.effect != undefined) card.show(effect);
 		else card.show("fade", 250);
-		while($("#rolodex .card").length > 2) {
-			first = $("#rolodex .card").first();
-			first.hide();
-			first.remove();
-		}
+		// Keep only the photo on screen now (shown under the transition); older cards and photos still loading
+		// from earlier key presses go. Cards loading for later key presses stay.
+		// (descendants, not siblings: some jQuery UI effects wrap the card while they run)
+		var cards = $("#rolodex .card"), older = cards.slice(0, cards.index(card)), current = older.filter(":visible").last();
+		older.not(current).remove();
 
-		if ($("#rolodex .card").length > 1) {
-			first = $("#rolodex .card").first();
+		if (current.length) {
+			first = current;
 			if ($(first.get(0).childNodes[0]).hasClass("video")) {
 				if(typeof first.get(0).childNodes[0].pause === 'function') {
 					//Pausing doesn't work, video sound is continued on showImage exit
@@ -411,7 +433,7 @@ function showImage(source, displayPath, settings) {
 		if (settings["pano"] != undefined && settings["pano"] == true) {
 	//				window.prompt("Copy to clipboard: Ctrl+C, Enter", html);
 		}
-	}(source, settings));
+	})();
 }
 
 function resize() {

@@ -1000,6 +1000,7 @@ namespace RPS {
 
         public void historyAdd(long id) {
             this.history.Add(id);
+            this.screensaver.recentlyShown.Add(id);
             long max = Convert.ToInt32(this.screensaver.config.getPersistant("maxHistory"));
             if (max > 0) while (this.history.Count() > max) {
                     // Decrease historyPointer first to be on the safe side
@@ -1014,13 +1015,12 @@ namespace RPS {
             this.offset = offset;
         }
 
+        /// <summary>
+        /// The last entries to remember for the next session. Before, only entries up to the current position were
+        /// kept, so stepping back with Previous before exiting lost the newer ones.
+        /// </summary>
         public List<long> historyLastEntries(int count) {
-            int start;
-            start = this.historyPointer - count +1;
-            if (start < 0) start = 0;
-            if (this.history.Count < start + count) count = this.history.Count - start;
-            if (count < 0) return new List<long>();
-            return this.history.GetRange(start, count);
+            return SlideHistory.LastEntries(this.history, count);
         }
 /*
         public int getPanoramaOffset() {
@@ -1073,11 +1073,19 @@ namespace RPS {
                         historyPointer = this.history.Count-1;
                         this.showInfoOnMonitor("You've reached the last image");
                     }
-                    long imageId = -1;
-                    if (this.history.Count > 0)
-                        imageId = this.history[historyPointer];
-                    currentImage = this.screensaver.fileNodes.getImageById(imageId, this.offset);
-                    seedImageId = imageId;
+                    // Skip photos that can't be shown now (deleted, re-indexed or outside the filter); before, they
+                    // showed the first photo of the library instead
+                    int requested = historyPointer;
+                    if (SlideHistory.SkipMissing(this.history, ref historyPointer, -1, this.screensaver.fileNodes.imageExists)) {
+                        if (historyPointer > requested) this.showInfoOnMonitor("You've reached the first image");
+                        long imageId = this.history[historyPointer];
+                        currentImage = this.screensaver.fileNodes.getImageById(imageId, this.offset);
+                        seedImageId = imageId;
+                    } else {
+                        // Nothing in the history can be shown: stay on the current photo
+                        historyPointer = this.historyPointer;
+                        this.showInfoOnMonitor("You've reached the first image");
+                    }
                 }
                 isMonitor0PanoramaImage(true);
             } else {
@@ -1134,12 +1142,13 @@ namespace RPS {
                 if (this.screensaver.fileNodes == null) return null;
                 if (this.screensaver.config.getOrder() == Config.Order.Random) {
                     this.historyPointer += step;
-                    if (this.historyPointer < this.history.Count()) {
+                    if (this.historyPointer < this.history.Count() &&
+                        SlideHistory.SkipMissing(this.history, ref this.historyPointer, 1, this.screensaver.fileNodes.imageExists)) {
                         this.currentImage = this.screensaver.fileNodes.getImageById(this.history[this.historyPointer], this.offset);
                         if (this.currentImage != null) this.seedImageId = Convert.ToInt32(this.currentImage["id"]);
                     } else {
                         this.historyPointer = this.history.Count();
-                        this.currentImage = this.screensaver.fileNodes.getRandomImage();
+                        this.currentImage = this.screensaver.fileNodes.getNextRandomImage();
                         if (this.currentImage != null) {
                             this.historyAdd(Convert.ToInt32(this.currentImage["id"]));
                             this.seedImageId = Convert.ToInt32(this.currentImage["id"]);

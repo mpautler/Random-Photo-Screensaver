@@ -357,11 +357,18 @@ namespace RPS {
             return metadata;
         }
 
+        public List<KeyValuePair<string, long>> yearCounts() {
+            return this.fileDatabase.yearCounts();
+        }
+
         public bool addMetadataToDB(long imageId, string meta) {
             return this.fileDatabase.addMetadataToDB(imageId, meta);
         }
 
         public void processMetadata() {
+            // Date taken for metadata read by an earlier version
+            if (this.fileDatabase.backfillDateTaken(this.bwCancelled) > 0) this.fileDatabase.resetIfChangedFilter();
+            if (this.bwCancelled() == true) return;
             this.nrUnprocessedMetadata = this.fileDatabase.nrMetadataImagesToProcess();
             DataRow dr;
             dr = this.fileDatabase.nextMetadataLessImage();
@@ -556,6 +563,25 @@ namespace RPS {
 
         public DataRow getRandomImage(long offset) {
             return fileDatabase.getRandomImage(offset);
+        }
+
+        /// <summary>
+        /// The next slide in random order: avoids recently shown photos, and with "Show every photo once before
+        /// repeating" deals every photo once per round.
+        /// </summary>
+        public DataRow getNextRandomImage() {
+            bool everyPhotoOnce = this.config.hasPersistantKey("randomEveryPhotoOnce") && this.config.getPersistantBool("randomEveryPhotoOnce");
+            long? id = this.fileDatabase.nextRandomId(everyPhotoOnce, this.screensaver.recentlyShown, out bool newRound);
+            if (id == null) return null;
+            if (newRound) {
+                this.screensaver.showInfoOnMonitors(String.Format("All {0:##,#} photos and videos shown, starting over", this.fileDatabase.nrImagesFilter()));
+            }
+            return this.fileDatabase.getImageById(id.Value, 0);
+        }
+
+        /// <summary>Whether the photo is still in the index (and in the filter, if one is on).</summary>
+        public bool imageExists(long id) {
+            return this.fileDatabase.imageExists(id);
         }
 
         public string getMetadataById(long id) {

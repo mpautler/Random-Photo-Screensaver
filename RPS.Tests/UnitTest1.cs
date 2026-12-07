@@ -18,6 +18,6 @@ public class SmokeTests
         // Verify we can load the RPS assembly
         var assembly = typeof(RPS.Screensaver).Assembly;
         Assert.NotNull(assembly);
-        Assert.Contains("RPS4", assembly.FullName);
+        Assert.Contains("RPS5", assembly.FullName);
     }
 }

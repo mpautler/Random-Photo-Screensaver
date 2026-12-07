@@ -76,6 +76,19 @@ namespace RPS {
             return true;
         }
 
+        /// <summary>
+        /// Most bytes sent for one range request. Videos ask for "bytes=0-" (everything); WebView2 keeps the response
+        /// in RPS's own (32-bit) process, so answering with a whole large video ran it out of memory and RPS crashed
+        /// (1.2 GB video: 400 MB after 6 s, then Chromium's out-of-memory exit 0xE0000008). Video players ask for the
+        /// rest in further range requests.
+        /// </summary>
+        public const long MaxRangeBytes = 4 * 1024 * 1024;
+
+        /// <summary>The range limited to <see cref="MaxRangeBytes"/> from its start.</summary>
+        public static long LimitRangeEnd(long start, long end) {
+            return Math.Min(end, start + MaxRangeBytes - 1);
+        }
+
         /// <summary>Starts answering requests for UrlFor URLs in this WebView.</summary>
         public static void Register(CoreWebView2 core) {
             core.AddWebResourceRequestedFilter("https://" + Host + "/*", CoreWebView2WebResourceContext.All);
@@ -94,6 +107,7 @@ namespace RPS {
                 // The pages are on other virtual hosts (rps-monitorN.local), so allow script reads (fetch, canvas) as well
                 string headers = "Content-Type: " + ContentTypeFor(path) + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *";
                 if (TryParseRange(range, length, out long start, out long end)) {
+                    end = LimitRangeEnd(start, end);
                     stream.Seek(start, SeekOrigin.Begin);
                     headers += "\r\nContent-Range: bytes " + start + "-" + end + "/" + length + "\r\nContent-Length: " + (end - start + 1);
                     return environment.CreateWebResourceResponse(new RangeStream(stream, end - start + 1), 206, "Partial Content", headers);

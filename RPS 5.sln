@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.6.11819.183 stable
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RPS 4", "RPS 4\RPS 4.csproj", "{9F6AC8E9-D912-4772-A1EF-F5A5ACB8D45D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RPS 5", "RPS 5\RPS 5.csproj", "{9F6AC8E9-D912-4772-A1EF-F5A5ACB8D45D}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
