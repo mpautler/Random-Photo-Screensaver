@@ -435,6 +435,7 @@ namespace RPS {
             { "showIndexProgress", "true" },
             { "clock", "none" },
             { "clockFormat", "HH:mm:ss" },
+            { "display", MonitorDisplay.Photos },
         };
 
         /// <summary>
@@ -580,8 +581,8 @@ namespace RPS {
                 if (filtersJson != null) this.persistant["filters"] = filtersJson;
                 if (this.screensaver.action != Screensaver.Actions.Config) {
                     for (int i = 0; i < this.screensaver.monitors.Length; i++) {
-                        this.persistant["historyM" + Convert.ToString(i)] = JsonConvert.SerializeObject(this.screensaver.monitors[i].historyLastEntries(Convert.ToInt32(this.getPersistant("rememberLast"))));
-                        this.persistant["historyOffsetM" + Convert.ToString(i)] = Convert.ToString(this.screensaver.monitors[i].offset);
+                        this.persistant["historyM" + (this.screensaver.monitors[i].screenNumber - 1)] = JsonConvert.SerializeObject(this.screensaver.monitors[i].historyLastEntries(Convert.ToInt32(this.getPersistant("rememberLast"))));
+                        this.persistant["historyOffsetM" + (this.screensaver.monitors[i].screenNumber - 1)] = Convert.ToString(this.screensaver.monitors[i].offset);
                     }
                 }
 

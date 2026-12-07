@@ -514,6 +514,15 @@
 						<div id="M1" class="monitor multimonitor">
 							<h2>Monitor 1</h2>
 							<div class="set">
+								<div class="set radioGroup multiOnly">
+									<h3>Show on this monitor</h3>
+									<div id="displayM1">
+										<label for="displayPhotosM1"><input id="displayPhotosM1" type="radio" name="displayM1" value="photos" checked/>Photos</label>
+										<label for="displayBlackM1" class="tooltip" data-title="Covers this monitor with black while the screensaver runs"><input id="displayBlackM1" type="radio" name="displayM1" value="black"/>Black screen</label>
+										<label for="displayDesktopM1" class="tooltip" data-title="Leaves this monitor as it is: windows stay visible. Moving the mouse there still closes the screensaver (depending on mouse sensitivity)."><input id="displayDesktopM1" type="radio" name="displayM1" value="desktop"/>Nothing (desktop stays visible)</label>
+									</div>
+									<div class="note">Applies the next time the screensaver starts. If no monitor is set to Photos, monitor 1 shows photos.</div>
+								</div>
 								<div class="set">
 									<h3>Information</h3>
 									<label for="showFilenameM1" class="tooltip" data-title="Toggle with F key whilst screensaver is running. Show advanced settings to set which parts of the filepath to show."><input type="checkbox" id="showFilenameM1" checked /> Show filename</label><br/>

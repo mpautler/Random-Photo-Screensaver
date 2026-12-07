@@ -86,6 +86,7 @@ namespace RPS {
 
             this.screensaver = screensaver;
             this.id = id;
+            this.screenNumber = id + 1;
             this.Text = "Monitor " + Convert.ToString(this.id+1) + " " + AppSettings.Name;
             this.history = new List<long>();
 
@@ -222,9 +223,23 @@ namespace RPS {
             }
         }
 
-        public Monitor(Rectangle Bounds, int id, Screensaver screensaver): this(id, screensaver) {
-            this.Bounds = Bounds;
+        public Monitor(Rectangle Bounds, int id, Screensaver screensaver): this(Bounds, id, id + 1, screensaver) {
         }
+
+        /// <param name="id">Position among the monitors showing photos (0 leads: sync, same image, panoramas).</param>
+        /// <param name="screenNumber">The screen's number in Windows' order (1 = first screen); its settings are stored under it.</param>
+        public Monitor(Rectangle Bounds, int id, int screenNumber, Screensaver screensaver): this(id, screensaver) {
+            this.Bounds = Bounds;
+            this.screenNumber = screenNumber;
+            this.Text = "Monitor " + screenNumber + " " + AppSettings.Name;
+        }
+
+        /// <summary>
+        /// The screen this monitor shows photos on, 1 for Windows' first screen. Per-monitor settings (clockM2, historyM1,
+        /// ...) and the number shown by I and 1-9 use it. It differs from id + 1 when a screen before it shows no photos
+        /// (see <see cref="MonitorDisplay"/>).
+        /// </summary>
+        public int screenNumber;
 
         public Monitor(IntPtr previewHwnd, int id, Screensaver screensaver): this(id, screensaver) {
             SetParent(this.Handle, previewHwnd);
@@ -263,19 +278,19 @@ namespace RPS {
 
         public void defaultShowHide() {
             this.PostScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
-            this.PostScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + (this.id + 1))) });
-            this.PostScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + (this.id + 1))) });
+            this.PostScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + this.screenNumber)) });
+            this.PostScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + this.screenNumber)) });
             this.PostScript("toggle", new string[] { "#filename .root", Convert.ToString(this.screensaver.config.getPersistantBool("showPathRoot")) });
             this.PostScript("toggle", new string[] { "#filename .subfolders", Convert.ToString(this.screensaver.config.getPersistantBool("showPathSubfolders")) });
             this.PostScript("toggle", new string[] { "#filename .filename", Convert.ToString(this.screensaver.config.getPersistantBool("showPathFilename")) });
             this.PostScript("toggle", new string[] { "#filename .extension", Convert.ToString(this.screensaver.config.getPersistantBool("showPathExtension")) });
-            this.PostScript("toggle", new string[] { "#indexprogress", Convert.ToString(this.screensaver.config.getPersistantBool("showIndexProgressM" + (this.id + 1))) });
+            this.PostScript("toggle", new string[] { "#indexprogress", Convert.ToString(this.screensaver.config.getPersistantBool("showIndexProgressM" + this.screenNumber)) });
 
-            string clockType = this.screensaver.config.getPersistantString("clockM" + (this.id + 1));
+            string clockType = this.screensaver.config.getPersistantString("clockM" + this.screenNumber);
             if (clockType == null) clockType = "none";
             this.PostScript("toggle", new string[] { "#clock", Convert.ToString(!clockType.Equals("none")) });
             this.PostScript("setClockType", new string[] { clockType });
-            this.PostScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + (this.id + 1)) });
+            this.PostScript("setClockFormat", new string[] { this.screensaver.config.getPersistantString("clockFormatM" + this.screenNumber) });
         }
 
         /// <summary>
@@ -364,7 +379,7 @@ namespace RPS {
             if (this.webView.Source != null && this.webView.Source.Segments.Last().Equals(Constants.MonitorHtmlFile)) {
                 Debug.WriteLine($"[Monitor {this.id}] Correct document loaded: {Constants.MonitorHtmlFile}");
 
-                string classes = "monitor" + (this.id + 1);
+                string classes = "monitor" + this.screenNumber;
                 if (this.screensaver.monitors.Length > 1) classes += " multimonitor";
                 if (this.screensaver.readOnly) classes += " readonly";
                 Debug.WriteLine($"[Monitor {this.id}] Setting body classes: {classes}");
@@ -373,7 +388,7 @@ namespace RPS {
                 this.screensaver.config.SetWebViewBodyClasses(this.browser, this.screensaver.action, classes);
 
                 // Set identify element
-                browser.PostRaw("var e = document.getElementById(\"identify\"); if (e) e.innerText = " + JsonConvert.SerializeObject(Convert.ToString(this.id + 1)) + ";");
+                browser.PostRaw("var e = document.getElementById(\"identify\"); if (e) e.innerText = " + JsonConvert.SerializeObject(Convert.ToString(this.screenNumber)) + ";");
 
                 // Focus webView to ensure key strokes are captured
                 this.webView.Focus();
@@ -901,7 +916,7 @@ namespace RPS {
         }
 
         public string saveDebug() {
-            string filename = "_M" + (this.id + 1) + "_" + DateTime.Now.ToString("yyyyMMddhhmmss") + ".html";
+            string filename = "_M" + this.screenNumber + "_" + DateTime.Now.ToString("yyyyMMddhhmmss") + ".html";
             string path = this.webView.Source.LocalPath.Replace(Constants.MonitorHtmlFile, filename);
             try {
                 string log;

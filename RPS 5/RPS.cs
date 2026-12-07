@@ -115,7 +115,7 @@ namespace RPS {
             if (this.action == Actions.Test || this.action == Actions.Preview) {
                 nrMonitors = hwnds.Length;
             } else {
-                nrMonitors = Screen.AllScreens.Length;
+                nrMonitors = ScreenBounds().Length;
             }
             return nrMonitors;
         }
@@ -188,9 +188,23 @@ namespace RPS {
                             this.monitors[i].Show();
                         }
                     } else {
-                        this.monitors = new Monitor[Screen.AllScreens.Length];
-                        foreach (Screen screen in Screen.AllScreens) {
-                            this.monitors[i] = new Monitor(screen.Bounds, i, this);
+                        // Photos only on the screens set to show them (Monitors tab); the others get a black window or none
+                        Rectangle[] screens = ScreenBounds();
+                        string[] plan = this.displayPlan(screens.Length);
+                        this.monitors = new Monitor[plan.Count(d => d == MonitorDisplay.Photos)];
+                        for (int s = 0; s < screens.Length; s++) {
+                            if (plan[s] == MonitorDisplay.Black) {
+                                var black = new BlackScreen(screens[s], s + 1, this);
+                                this.blackScreens.Add(black);
+                                black.Show();
+                            } else if (plan[s] == MonitorDisplay.Desktop) {
+                                this.desktopScreens.Add(screens[s]);
+                            }
+                        }
+                        this.watchDesktopScreens();
+                        for (int s = 0; s < screens.Length; s++) {
+                            if (plan[s] != MonitorDisplay.Photos) continue;
+                            this.monitors[i] = new Monitor(screens[s], i, s + 1, this);
                             // WebView2: Keyboard events are handled differently - events are handled in WebView2 via JavaScript
                             // this.monitors[i].browser.PreviewKeyDown += new System.Windows.Forms.PreviewKeyDownEventHandler(this.PreviewKeyDown);
                             this.monitors[i].PreviewKeyDown += new System.Windows.Forms.PreviewKeyDownEventHandler(this.PreviewKeyDown);
@@ -206,6 +220,52 @@ namespace RPS {
                     this.MonitorsAndConfigReady();
                 }
             }
+        }
+
+        /// <summary>Black windows on screens set to show no photos.</summary>
+        private readonly List<BlackScreen> blackScreens = new List<BlackScreen>();
+        /// <summary>Screens left showing the desktop (no RPS window there).</summary>
+        private readonly List<Rectangle> desktopScreens = new List<Rectangle>();
+        private System.Windows.Forms.Timer desktopMouseTimer;
+
+        /// <summary>
+        /// Each screen's bounds in Windows' order. Debug builds can split the first screen into two halves
+        /// (environment variable RPS_SPLIT_SCREEN=1) to try multi-monitor settings on one monitor.
+        /// </summary>
+        private static Rectangle[] ScreenBounds() {
+            Rectangle[] bounds = Screen.AllScreens.Select(s => s.Bounds).ToArray();
+            #if (DEBUG)
+            if (Environment.GetEnvironmentVariable("RPS_SPLIT_SCREEN") == "1" && bounds.Length == 1) {
+                Rectangle b = bounds[0];
+                int half = b.Width / 2;
+                bounds = new[] { new Rectangle(b.X, b.Y, half, b.Height), new Rectangle(b.X + half, b.Y, b.Width - half, b.Height) };
+            }
+            #endif
+            return bounds;
+        }
+
+        /// <summary>What each screen shows, from the Monitors tab (see <see cref="MonitorDisplay.Plan"/>).</summary>
+        private string[] displayPlan(int nrScreens) {
+            var settings = new string[nrScreens];
+            for (int s = 0; s < nrScreens; s++) {
+                string key = "displayM" + (s + 1);
+                settings[s] = this.config.hasPersistantKey(key) ? this.config.getPersistantString(key) : null;
+            }
+            return MonitorDisplay.Plan(settings);
+        }
+
+        /// <summary>
+        /// No RPS window receives the mouse over a screen left showing the desktop, so check the pointer there and treat
+        /// a move like one over a monitor (exits, depending on the mouse sensitivity setting).
+        /// </summary>
+        private void watchDesktopScreens() {
+            if (this.desktopScreens.Count == 0) return;
+            this.desktopMouseTimer = new System.Windows.Forms.Timer { Interval = 200 };
+            this.desktopMouseTimer.Tick += (sender, e) => {
+                Point p = Control.MousePosition;
+                if (this.desktopScreens.Exists(r => r.Contains(p))) this.MouseMove(this, new MouseEventArgs(MouseButtons.None, 0, p.X, p.Y, 0));
+            };
+            this.desktopMouseTimer.Start();
         }
 
         /// <summary>The screensaver of this process, for the crash log.</summary>
@@ -260,10 +320,10 @@ namespace RPS {
             this.recentlyShown.Capacity = RecentCapacity(this.config.hasPersistantKey("maxHistory") ? Convert.ToString(this.config.getPersistant("maxHistory")) : null, this.monitors.Length);
             if (this.action != Actions.Preview) {
                 for (int i = 0; i < this.monitors.Length; i++) {
-                    if (this.config.hasPersistantKey("historyM" + Convert.ToString(i)) && this.config.hasPersistantKey("historyOffsetM" + Convert.ToString(i))) {
+                    if (this.config.hasPersistantKey("historyM" + (this.monitors[i].screenNumber - 1)) && this.config.hasPersistantKey("historyOffsetM" + (this.monitors[i].screenNumber - 1))) {
                         try {
-                            List<long> history = JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + Convert.ToString(i))) ?? new List<long>();
-                            this.monitors[i].setHistory(history, Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + Convert.ToString(i))));
+                            List<long> history = JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + (this.monitors[i].screenNumber - 1))) ?? new List<long>();
+                            this.monitors[i].setHistory(history, Convert.ToInt32((string)this.config.getPersistant("historyOffsetM" + (this.monitors[i].screenNumber - 1))));
                             // Remembered history keeps those photos from coming up again soon in this session
                             this.recentlyShown.AddRange(history);
                         } catch (Newtonsoft.Json.JsonSerializationException) {
@@ -674,9 +734,9 @@ namespace RPS {
                         case Keys.NumPad7:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    bool showFilename = !this.config.getPersistantBool("showFilenameM" + (i + 1));
+                                    bool showFilename = !this.config.getPersistantBool("showFilenameM" + this.monitors[i].screenNumber);
                                     this.monitors[i].PostScript("toggle", "#filename", Convert.ToString(showFilename));
-                                    this.config.setPersistant("showFilenameM" + (i + 1), Convert.ToString(showFilename).ToLower());
+                                    this.config.setPersistant("showFilenameM" + this.monitors[i].screenNumber, Convert.ToString(showFilename).ToLower());
                                 }
                             }
                         break;
@@ -710,9 +770,9 @@ namespace RPS {
                         case Keys.N:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    bool showMetadata = !this.config.getPersistantBool("showQuickMetadataM" + (i + 1));
+                                    bool showMetadata = !this.config.getPersistantBool("showQuickMetadataM" + this.monitors[i].screenNumber);
                                     this.monitors[i].PostScript("toggle", "#quickMetadata", Convert.ToString(showMetadata));
-                                    this.config.setPersistant("showQuickMetadataM" + (i + 1), Convert.ToString(showMetadata).ToLower());
+                                    this.config.setPersistant("showQuickMetadataM" + this.monitors[i].screenNumber, Convert.ToString(showMetadata).ToLower());
                                 }
                             }
                         break;
@@ -759,25 +819,25 @@ namespace RPS {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
                                     string display = "true";
                                     string clockType = "current";
-                                    switch(Convert.ToString(this.config.getPersistant("clockM" + (i + 1)))) {
+                                    switch(Convert.ToString(this.config.getPersistant("clockM" + this.monitors[i].screenNumber))) {
                                         case "none":
-                                            this.config.setPersistant("currentClockM" + (i + 1), "checked");
+                                            this.config.setPersistant("currentClockM" + this.monitors[i].screenNumber, "checked");
                                             clockType = "current";
                                         break;
                                         case "current":
-                                            this.config.setPersistant("elapsedClockM" + (i + 1), "checked");
+                                            this.config.setPersistant("elapsedClockM" + this.monitors[i].screenNumber, "checked");
                                             clockType = "elapsed";
                                         break;
                                         case "elapsed":
-                                            this.config.setPersistant("noClockM" + (i + 1), "checked");
+                                            this.config.setPersistant("noClockM" + this.monitors[i].screenNumber, "checked");
                                             clockType = "none";
                                             display = "false";
                                         break;
                                     }
-                                    this.config.setPersistant("clockM" + (i + 1), clockType);
+                                    this.config.setPersistant("clockM" + this.monitors[i].screenNumber, clockType);
                                     this.monitors[i].PostScript("setClockType", new string[] { clockType  });
                                     this.monitors[i].PostScript("toggle", new string[] { "#clock", display });
-                                    this.monitors[i].PostScript("setClockFormat", new string[] { this.config.getPersistantString("clockFormatM" + (i + 1)) });
+                                    this.monitors[i].PostScript("setClockFormat", new string[] { this.config.getPersistantString("clockFormatM" + this.monitors[i].screenNumber) });
                                 }
                             }
                         break;
@@ -826,8 +886,9 @@ namespace RPS {
                         case Keys.D1:case Keys.D2:case Keys.D3:
                         case Keys.D4:case Keys.D5:case Keys.D6:
                         case Keys.D7:case Keys.D8:case Keys.D9:
-                            int monitorId = e.KeyValue-49;
-                            if (monitorId < this.monitors.Length) {
+                            // The key is the screen's number; screens that show no photos have no monitor to select
+                            int monitorId = Array.FindIndex(this.monitors, m => m != null && m.screenNumber == e.KeyValue - 48);
+                            if (monitorId >= 0) {
                                 this.currentMonitor = monitorId;
                                 this.monitors[monitorId].PostScript("identify");
                                 this.monitors[monitorId].showInfoOnMonitor("Offset (" + this.monitors[monitorId].offset + ")");
