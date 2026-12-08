@@ -37,10 +37,7 @@ namespace RPS
             try
             {
                 // Create custom environment for WebView2 to avoid permission issues in screensaver mode
-                var userDataFolder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "RandomPhotoScreensaver", 
-                    "WebView2");
+                var userDataFolder = Constants.getUserCacheFolder("WebView2");
 
                 Debug.WriteLine($"WebView2 UserDataFolder: {userDataFolder}");
                 Directory.CreateDirectory(userDataFolder);

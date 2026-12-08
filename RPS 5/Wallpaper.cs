@@ -54,7 +54,8 @@ namespace RPS {
 
         /// <summary>The wallpaper is drawn with System.Drawing, which reads fewer formats than the screensaver shows.</summary>
         internal static bool canUseForWallpaper(string path) {
-            return MediaFormats.WallpaperImageExtensions.Contains(Path.GetExtension(path ?? ""));
+            string ext = Path.GetExtension(path ?? "");
+            return MediaFormats.WallpaperImageExtensions.Contains(ext) || MediaFormats.ConvertedImageExtensions.Contains(ext);
         }
 
         private const int ExifOrientationTag = 0x0112;
@@ -170,7 +171,8 @@ namespace RPS {
                     bool readSuccess = false;
                     Image image = null;
                     try {
-                        image = Image.FromFile(paths[i]);
+                        // System.Drawing can't read HEIC (also when named .jpg): use its JPEG copy
+                        image = Image.FromFile(HeifImages.DisplayPath(paths[i]) ?? paths[i]);
                         ApplyExifOrientation(image);
                         readSuccess = true;
                     } catch (OutOfMemoryException) {

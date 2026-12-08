@@ -233,7 +233,25 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
             return Path.Combine(Constants.getLocalAppDataFolder(), Constants.DownloadFolder);
         }
 
+        /// <summary>
+        /// RPS_DATA_FOLDER: keep the settings, databases, logs and caches in this one folder instead of AppData and
+        /// ProgramData. The end-to-end tests run the program this way so they never touch the real settings.
+        /// </summary>
+        public static string DataFolderOverride {
+            get {
+                string folder = Environment.GetEnvironmentVariable("RPS_DATA_FOLDER");
+                return string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
+            }
+        }
+
+        /// <summary>Folder for files kept per user (caches, WebView2 data); the data folder override if set.</summary>
+        public static string getUserCacheFolder(string name) {
+            if (DataFolderOverride != null) return Path.Combine(DataFolderOverride, name);
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RandomPhotoScreensaver", name);
+        }
+
         public static string getLocalAppDataFolder() {
+            if (DataFolderOverride != null) return DataFolderOverride;
             return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 AppSettings.Name
@@ -241,6 +259,7 @@ CREATE UNIQUE INDEX `keys` ON `Setting` (`key` ASC);
         }
 
         public static string getProgramDataFolder() {
+            if (DataFolderOverride != null) return DataFolderOverride;
             return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                 AppSettings.Name

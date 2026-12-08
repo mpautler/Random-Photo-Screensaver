@@ -219,6 +219,9 @@ namespace RPS {
         }
 
         public string jsGetFilters() {
+            // Throws (to the page) rather than returning null before the settings are loaded: null means none saved,
+            // and the page would then save its empty list over the saved filters
+            if (this.persistant == null) throw new InvalidOperationException("Settings not loaded yet");
             try {
                 return this.getPersistantString("filters");
             } catch (System.Collections.Generic.KeyNotFoundException) {
@@ -307,7 +310,10 @@ namespace RPS {
     function has(key) { return key && Object.prototype.hasOwnProperty.call(settings, key) && settings[key] !== null; }
     function isTrue(v) { return v === true || /^(true|1)$/i.test(String(v)); }
     var defaults = [];
+    // The filter editor's lines belong to the filters setting, not one setting per box
+    function editor(e) { return e.closest && e.closest('#filterLines'); }
     document.querySelectorAll('input').forEach(function(e) {
+        if (editor(e)) return;
         var type = (e.getAttribute('type') || '').toLowerCase();
         if (type === 'radio') {
             if (has(e.name)) { if (String(settings[e.name]) === e.value) e.checked = true; }
@@ -325,6 +331,7 @@ namespace RPS {
         else if (e.id) defaults.push([e.id, e.value, 'textarea']);
     });
     document.querySelectorAll('select').forEach(function(e) {
+        if (editor(e)) return;
         if (has(e.id)) e.value = String(settings[e.id]);
         else if (e.id) defaults.push([e.id, e.value, 'select']);
     });
@@ -493,6 +500,7 @@ namespace RPS {
                 if (!this.persistant.ContainsKey("filterNrLines")) this.persistant["filterNrLines"] = 0;
                 MediaFormats.UpgradeExtensionSettings(this.persistant);
                 SlideHistory.UpgradeHistorySettings(this.persistant);
+                QuickMetadataItems.UpgradeSettings(this.persistant); // before the page defaults: keeps a custom template
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
                 addPageDefaults(this.persistant);
 
@@ -520,11 +528,7 @@ namespace RPS {
 
                 // Continue with remaining initialization
                 if (!this.persistant.ContainsKey("rawFolder") || this.persistant["rawFolder"] == null || Convert.ToString(this.persistant["rawFolder"]).Trim().Length == 0) {
-                    string path = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 
-                        AppSettings.Name,
-                        Constants.RawCacheFolder
-                    );
+                    string path = Path.Combine(Constants.getLocalAppDataFolder(), Constants.RawCacheFolder);
 
                     if (!this.persistant.ContainsKey("rawFolder")) {
                         this.persistant.Add("rawFolder", path);

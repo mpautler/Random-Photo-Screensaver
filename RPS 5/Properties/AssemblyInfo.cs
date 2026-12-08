@@ -15,6 +15,6 @@ using System.Runtime.InteropServices;
 
 [assembly: Guid("6c3caceb-44bf-439d-b76b-28eb01eac528")]
 
-// The installer and the update check read AssemblyFileVersion; keep it at the release version (5.0.1.0 = v5.0.1)
+// The installer and the update check read AssemblyFileVersion; keep it at the release version (5.1.0.0 = v5.1.0)
 [assembly: AssemblyVersion("0.0.0.0")]
-[assembly: AssemblyFileVersion("5.0.1.0")]
+[assembly: AssemblyFileVersion("5.1.0.0")]

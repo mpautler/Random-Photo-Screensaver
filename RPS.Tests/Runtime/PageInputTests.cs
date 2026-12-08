@@ -120,6 +120,32 @@ public class PageInputTests
         Assert.Contains("settingChanged(this);", body);
     }
 
+    static string FunctionBody(string js, string signature)
+    {
+        int start = js.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature + " not found");
+        int end = js.IndexOf("\n}", start, StringComparison.Ordinal);
+        return js.Substring(start, end - start);
+    }
+
+    /// <summary>
+    /// The saved filters are read when the settings are loaded, which is after the page has loaded: read in
+    /// window.onload they came back empty, and closing the window then saved the empty list over them (the filter
+    /// name, an ordinary setting, was kept).
+    /// </summary>
+    [Fact]
+    public void Filters_LoadWithTheSettings_AndAreNotSavedUnlessLoaded()
+    {
+        string js = File.ReadAllText(Path.Combine(Path.GetDirectoryName(FindConfigHtml())!, "js", "config.js"));
+        Assert.Contains("initFilters();", FunctionBody(js, "function persistantConfigLoaded() {"));
+        Assert.Contains("if (typeof(window.external.jsGetFilters) === \"undefined\") initFilters();", FunctionBody(js, "window.onload = function() {"));
+        string save = FunctionBody(js, "function getJsonFilters() {");
+        Assert.Matches(@"^function getJsonFilters\(\) \{\s*if \(!filters\.loaded\) return null;", save);
+        Assert.Contains("filters.loaded = true;", FunctionBody(js, "function initFilters() {"));
+        // The match is read by the column's type, not by which list is visible (none is on another tab)
+        Assert.DoesNotContain(":visible", FunctionBody(js, "FilterLine.prototype.getEditorValues = function(id) {"));
+    }
+
     private static string FindConfigHtml()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)

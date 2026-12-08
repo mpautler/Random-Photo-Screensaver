@@ -19,6 +19,14 @@ namespace RPS {
         };
 
         /// <summary>
+        /// Image formats shown from a JPEG copy made with the Windows decoder (HeifImages). HEIC photos are recognised
+        /// by their content, so those named .jpg are converted too.
+        /// </summary>
+        public static readonly IReadOnlyCollection<string> ConvertedImageExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            ".heic", ".heif",
+        };
+
+        /// <summary>
         /// Video formats WebView2 plays: H.264 in .mp4/.m4v/.mov, VP8/VP9/AV1 in .webm, Theora in .ogv.
         /// HEVC (H.265, e.g. newer iPhone videos) only plays where the GPU and the Windows HEVC extension support it.
         /// </summary>
@@ -31,13 +39,13 @@ namespace RPS {
             ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".tif", ".tiff", ".ico",
         };
 
-        public const string DefaultImageExtensions = ".jpg .jpeg .png .gif .bmp .webp .avif .svg";
+        public const string DefaultImageExtensions = ".jpg .jpeg .png .gif .bmp .webp .avif .svg .heic .heif";
         public const string DefaultVideoExtensions = ".mp4 .m4v .mov .webm .ogv";
 
         /// <summary>Defaults of earlier versions, replaced by the new defaults when found unchanged in saved settings.</summary>
         internal static readonly IReadOnlyDictionary<string, string[]> OldDefaults = new Dictionary<string, string[]> {
-            // RPS 4 (IE) and the first WebView2 builds
-            { "imageExtensions", new[] { ".gif .png .jpeg .jpg .bmp .wmp .svg", ".gif .png .jpeg .jpg .bmp .svg" } },
+            // RPS 4 (IE), the first WebView2 builds, and 5.0.0-5.0.1 (before HEIC)
+            { "imageExtensions", new[] { ".gif .png .jpeg .jpg .bmp .wmp .svg", ".gif .png .jpeg .jpg .bmp .svg", ".jpg .jpeg .png .gif .bmp .webp .avif .svg" } },
             { "videoExtensions", new[] { ".avi .wmv .mov .mp4 .mpeg .mpg" } },
         };
 
@@ -70,7 +78,7 @@ namespace RPS {
         /// <summary>Extensions in the list that WebView2 can't show (for the settings page and diagnostics).</summary>
         public static List<string> UnsupportedExtensions(string? list, bool video) {
             var supported = video ? BrowserVideoExtensions : BrowserImageExtensions;
-            return ParseList(list).Where(e => !supported.Contains(e)).OrderBy(e => e, StringComparer.Ordinal).ToList();
+            return ParseList(list).Where(e => !supported.Contains(e) && (video || !ConvertedImageExtensions.Contains(e))).OrderBy(e => e, StringComparer.Ordinal).ToList();
         }
 
         /// <summary>
