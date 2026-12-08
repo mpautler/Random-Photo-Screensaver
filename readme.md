@@ -36,7 +36,8 @@ Photos and videos are shown by the Microsoft Edge WebView2 (Chromium) browser en
 
 | | Shown | Not shown |
 |---|---|---|
-| Images | `.jpg` `.jpeg` `.jfif` `.png` `.gif` (animated too) `.bmp` `.webp` `.avif` `.svg` `.ico` | `.tif`/`.tiff`, JPEG XR (`.wmp`/`.jxr`), `.heic` |
+| Images | `.jpg` `.jpeg` `.jfif` `.png` `.gif` (animated too) `.bmp` `.webp` `.avif` `.svg` `.ico` | `.tif`/`.tiff`, JPEG XR (`.wmp`/`.jxr`) |
+| HEIC photos (`.heic` `.heif`, also when named `.jpg`) | through the Windows HEIF decoder, which caches a JPEG copy | without the "HEIF Image Extensions" and "HEVC Video Extensions" (Microsoft Store); then skipped with a message |
 | RAW photos | through a RAW converter (Settings > Media), which caches a JPEG copy | without a converter |
 | Videos | `.mp4` `.m4v` `.mov` (H.264), `.webm` (VP8/VP9/AV1), `.ogv` | `.avi`, `.wmv`, `.mpg`/`.mpeg`, `.mkv`, `.3gp` |
 
@@ -122,6 +123,10 @@ History
         - New transitions Explode and Grow, and a Motion setting (slow-down, overshoot, elastic, bounce) for every transition
         - One installer: no separate .NET install, upgrades 4.x in place and keeps settings and photo index
         - The update check works from the slideshow too (U key), and "install now" runs the new MSI installer
+- **5.1**
+    - Quick metadata items (Settings > Metadata): tick what to show on the slides (date taken, location, GPS, camera, lens, exposure, title, keywords, rating, copyright, dimensions, file size, video length) and pick a date format; a custom ExifTool template still works
+    - HEIC photos from phones are shown, also when they are named `.jpg`
+    - Filters keep their criteria between runs (#12); a file that can't be shown no longer leaves its "Skipped" message on every later slide
 
 Design rationale
 ----------------
