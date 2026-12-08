@@ -87,7 +87,9 @@ namespace RPS {
                     // loop 
                     String metaKeyWithoutSpaces = metaKey.Replace(" ", ""); // Ignore spaces as they where allowed in RPS 4 beta and RC
                     if (this.metadata.ContainsKey(metaKeyWithoutSpaces)) {
-                        output += tagCode.Replace("{" + metaKey + "}", this.metadata[metaKeyWithoutSpaces]);
+                        // The template is HTML; the value is the photo's own text (captions, keywords): encode it so it
+                        // can't add markup or script to the slide
+                        output += tagCode.Replace("{" + metaKey + "}", QuickMetadataItems.EncodeHtml(this.metadata[metaKeyWithoutSpaces], true));
                     }
                     pos = groupMatch.Index + groupMatch.Length;
                 }

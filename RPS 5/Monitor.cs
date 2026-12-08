@@ -31,6 +31,10 @@ namespace RPS {
 
         public string info = "";
         private string priorityInfo = "";
+        /// <summary>The message on screen was shown without fading, so the next slide clears it.</summary>
+        private bool infoPersistent = false;
+        /// <summary>The file the current slide was loaded from: the photo, or its converted copy (RAW, HEIC).</summary>
+        private string shownFile;
 
         // Random photo history
         public List<long> history;
@@ -465,6 +469,7 @@ namespace RPS {
             } else {
                 previousInfo = this.info;
                 this.info = info;
+                this.infoPersistent = !fade && !string.IsNullOrEmpty(info);
                 this.browser.PostScript("showInfo", info, Convert.ToString(fade));
             }
             return previousInfo;
@@ -733,8 +738,16 @@ namespace RPS {
                     }
                 }
                 if (rawMetadata != null && rawMetadata != "") {
-                    this.quickMetadata = new MetadataTemplate(rawMetadata, Utils.HtmlDecode(this.screensaver.config.getPersistantString("quickMetadata")));
-                    this.imageSettings["metadata"] = this.quickMetadata.fillTemplate();
+                    Config config = this.screensaver.config;
+                    this.quickMetadata = new MetadataTemplate(rawMetadata, Utils.HtmlDecode(config.getPersistantString("quickMetadata")));
+                    string Setting(string key) => config.hasPersistantKey(key) ? config.getPersistantString(key) : null;
+                    if (Setting("quickMetadataMode") == "template") {
+                        this.imageSettings["metadata"] = this.quickMetadata.fillTemplate();
+                    } else {
+                        // The items ticked on the Metadata tab (QuickMetadataItems)
+                        var items = QuickMetadataItems.Selected(key => config.hasPersistantKey(key) ? config.getPersistantBool(key) : (bool?)null);
+                        this.imageSettings["metadata"] = QuickMetadataItems.Format(this.quickMetadata.metadata, items, Setting("quickMetadataDateFormat"));
+                    }
                 }
                 this.imageSettings["mediatype"] = "image";
                 if (MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")), Convert.ToString(this.currentImage["path"]))) {
@@ -915,10 +928,14 @@ namespace RPS {
                                 this.imageSettings["effect"] = null;
                             }
                         }
-                        this.showInfoOnMonitor(this.info, false, true);
+                        // A message left up without fading ("Converting from RAW...", "Randomising") goes with the slide.
+                        // Messages that fade are not shown again: re-showing the last one put e.g. "Skipped 'x.jpg'"
+                        // back up on every slide.
+                        if (this.infoPersistent) this.showInfoOnMonitor("", false, true);
                         try {
                             // Convert file path to virtual host URL for WebView2
-                            string imageUrl = ConvertFilePathToVirtualUrl(Convert.ToString(e.Result));
+                            this.shownFile = Convert.ToString(e.Result);
+                            string imageUrl = ConvertFilePathToVirtualUrl(this.shownFile);
                             string displayPath = Convert.ToString(this.currentImage["path"]);
 
                             Debug.WriteLine($"[Monitor {this.id}] Calling showImage with URL: {imageUrl}");
@@ -1257,7 +1274,10 @@ namespace RPS {
             if (this.IsDisposed || this.currentImage == null) return;
             string path = Convert.ToString(this.currentImage["path"]);
             // Ignore late errors for media that is no longer the current item
-            if (!string.Equals(PhotoServer.PathFromUrl(source), path, StringComparison.OrdinalIgnoreCase)) return;
+            // (the file shown may be a converted copy: RAW, HEIC)
+            string failedFile = PhotoServer.PathFromUrl(source);
+            if (!string.Equals(failedFile, path, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(failedFile, this.shownFile, StringComparison.OrdinalIgnoreCase)) return;
             if (++this.skippedMedia > MaxSkippedMedia) {
                 this.showInfoOnMonitor("Can't display '" + Path.GetFileName(path) + "' (format not supported)");
                 return;

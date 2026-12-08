@@ -369,7 +369,7 @@
 							<h2>Advanced settings</h2>
 							<div class="set">
 								<h3>Image extensions</h3>
-								<input type="text" id="imageExtensions" value=".jpg .jpeg .png .gif .bmp .webp .avif .svg" />
+								<input type="text" id="imageExtensions" value=".jpg .jpeg .png .gif .bmp .webp .avif .svg .heic .heif" />
 
 								<h3>Video extensions</h3>
 								<input type="text" id="videoExtensions" value=".mp4 .m4v .mov .webm .ogv" />
@@ -422,15 +422,62 @@
 					<div class="set">
 						<!--input type="checkbox" id="indexMetadata"/> <label for="indexMetadata">Index metadata</label-->
 						<h2>Quick metadata</h2>
-						<textarea id="quickMetadata" wrap="off"><#{ExposureTime} | #><#{FNumber} | #><#{ISO} | #><#{FocalLength}#></textarea>
-						<!--input type="text" id="quickMetadata" value="<#{ExposureTime} | #><#{FNumber} | #><#{ISO} | #><#{FocalLength}#>"/-->
-						<div class="notes">See <a class="external" target="_top" href="http://www.sno.phy.queensu.ca/~phil/exiftool/TagNames/">ExifTool TagNames</a> for EXIF/IPTC and other meta tag names that may be used.<br/>
-						Press Ctrl + C when screensaver is running to copy available meta tag names and metadata to clipboard (close configuration screen first).</div>
-
-						TODO MK Change link below to link to Monitor screen
-
-						<div class="note">You can toggle the metadata using the M key whilst RPS is running. '<a class="goToTab" data-highlight="#ignoreMouseLine, #mouseSensitivity" href="#input">Ignore mouse clicks</a>' in 'Keyboard and mouse' tab to allow control of videos<!--/a--></div>
-						<div class="keywords">metadata iptc xmp exif</div>
+						<div class="note">Shown on the slides with the photo's information (bottom of the screen). Items a photo doesn't have are left out. Turn it on or off per monitor on the <a class="goToTab" data-highlight="#showQuickMetadataM1" href="#monitors">Monitors</a> tab, or with the N key while the screensaver runs.</div>
+						<div id="quickMetadataMode" class="radioGroup subOptions">
+							<label for="quickMetadataModeItems"><input type="radio" name="quickMetadataMode" id="quickMetadataModeItems" value="items" checked /> Show these items</label>
+							<div class="subOption quickMetadataModeItems quickMetadataItems">
+								<div class="quickMetadataGroup">
+									<h3>When and where</h3>
+									<label for="quickMetadataItemDateTaken"><input type="checkbox" id="quickMetadataItemDateTaken" checked /> Date taken</label>
+									<label for="quickMetadataDateFormat" class="indent">Date format
+										<select id="quickMetadataDateFormat">
+											<option value="medium" selected>20 Dec 2024, 6:38 AM</option>
+											<option value="date">20 Dec 2024</option>
+											<option value="long">Friday 20 December 2024</option>
+											<option value="monthYear">December 2024</option>
+											<option value="iso">2024-12-20 06:38</option>
+										</select>
+									</label>
+									<label for="quickMetadataItemLocation" class="tooltip" data-title="City and country, when written into the photo (IPTC/XMP). Photos with only GPS coordinates have no place name."><input type="checkbox" id="quickMetadataItemLocation" /> Location (city, country)</label>
+									<label for="quickMetadataItemGps"><input type="checkbox" id="quickMetadataItemGps" /> GPS coordinates</label>
+								</div>
+								<div class="quickMetadataGroup">
+									<h3>Camera</h3>
+									<label for="quickMetadataItemCamera"><input type="checkbox" id="quickMetadataItemCamera" /> Camera</label>
+									<label for="quickMetadataItemLens"><input type="checkbox" id="quickMetadataItemLens" /> Lens</label>
+								</div>
+								<div class="quickMetadataGroup">
+									<h3>Exposure</h3>
+									<label for="quickMetadataItemShutter"><input type="checkbox" id="quickMetadataItemShutter" checked /> Shutter speed</label>
+									<label for="quickMetadataItemAperture"><input type="checkbox" id="quickMetadataItemAperture" checked /> Aperture</label>
+									<label for="quickMetadataItemIso"><input type="checkbox" id="quickMetadataItemIso" checked /> ISO</label>
+									<label for="quickMetadataItemFocalLength"><input type="checkbox" id="quickMetadataItemFocalLength" checked /> Focal length</label>
+									<label for="quickMetadataItemExposureCompensation"><input type="checkbox" id="quickMetadataItemExposureCompensation" /> Exposure compensation</label>
+									<label for="quickMetadataItemFlash" class="tooltip" data-title="Shown only when the flash fired"><input type="checkbox" id="quickMetadataItemFlash" /> Flash fired</label>
+								</div>
+								<div class="quickMetadataGroup">
+									<h3>Description</h3>
+									<label for="quickMetadataItemTitle"><input type="checkbox" id="quickMetadataItemTitle" /> Title / caption</label>
+									<label for="quickMetadataItemKeywords"><input type="checkbox" id="quickMetadataItemKeywords" /> Keywords / tags</label>
+									<label for="quickMetadataItemRating"><input type="checkbox" id="quickMetadataItemRating" /> Rating (stars)</label>
+									<label for="quickMetadataItemCopyright"><input type="checkbox" id="quickMetadataItemCopyright" /> Artist / copyright</label>
+								</div>
+								<div class="quickMetadataGroup">
+									<h3>File</h3>
+									<label for="quickMetadataItemDimensions"><input type="checkbox" id="quickMetadataItemDimensions" /> Dimensions / megapixels</label>
+									<label for="quickMetadataItemFileSize"><input type="checkbox" id="quickMetadataItemFileSize" /> File size</label>
+									<label for="quickMetadataItemDuration"><input type="checkbox" id="quickMetadataItemDuration" /> Video length</label>
+								</div>
+								<div class="clear"></div>
+							</div>
+							<label for="quickMetadataModeTemplate"><input type="radio" name="quickMetadataMode" id="quickMetadataModeTemplate" value="template" /> Custom template (advanced)</label>
+							<div class="subOption quickMetadataModeTemplate">
+								<textarea id="quickMetadata" wrap="off"><#{ExposureTime} | #><#{FNumber} | #><#{ISO} | #><#{FocalLength}#></textarea>
+								<div class="notes">{TagName} is replaced by the photo's value; a &lt;# ... #&gt; group is left out when the photo doesn't have its tag. See <a class="external" target="_top" href="https://exiftool.org/TagNames/">ExifTool TagNames</a> for EXIF/IPTC and other tag names.<br/>
+								Press Ctrl + C when screensaver is running to copy available meta tag names and metadata to clipboard (close configuration screen first).</div>
+							</div>
+						</div>
+						<div class="keywords">metadata iptc xmp exif date taken camera lens exposure shutter aperture iso focal flash location gps caption title keywords tags rating copyright dimensions size duration</div>
 					</div>
 
 					<div class="set">

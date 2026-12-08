@@ -177,6 +177,23 @@ label[for=wallpaperSourceFilter] {
 	height: 4em;
 }
 
+/* Quick metadata items: one column per group */
+.quickMetadataItems .quickMetadataGroup {
+	float: left;
+	min-width: 13em;
+	margin: 0 2em 1em 0;
+}
+.quickMetadataItems .quickMetadataGroup h3 {
+	margin-top: 0.5em;
+}
+.quickMetadataItems label {
+	display: block;
+	white-space: nowrap;
+}
+.quickMetadataItems label.indent {
+	margin-left: 1.8em;
+}
+
 .keywords {
 	display: none;
 }

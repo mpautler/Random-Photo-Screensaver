@@ -61,29 +61,45 @@ function initFilters() {
 	if (typeof(window.external.jsGetFilters)=== "undefined") {
 		data = JSON.parse('{"filters":[{"name":"~currentFilter~","filterLines":[{"clude":"include","column":"path","match":"contains","value":"jenni","connect":"and"},{"clude":"exclude","column":"path","match":"contains","value":"marijn","connect":"and"}]},{"name":"Marijn and Jenni","filterLines":[{"clude":"include","column":"path","match":"contains","value":"jenni","connect":"and"},{"clude":"exclude","column":"path","match":"contains","value":"marijn","connect":"and"}]},{"name":"Panoramas","filterLines":[{"clude":"include","column":"filename","match":"contains","value":"pano","connect":"and"}]},{"name":"Small files","filterLines":[{"clude":"include","column":"size","match":"less","value":"100000","connect":"and"}]},{"name":"Wallpaper","filterLines":[{"clude":"include","column":"filename","match":"contains","value":"-","connect":"and"}]}],"currentFilter":0,"editorCount":1,"columns":{"id":{"type":"INTEGER PRIMARY KEY AUTOINCREMENT","filterInfo":{"name":"","searchable":false,"varType":0},"index":true,"unique":true,"searchable":false},"path":{"type":"TEXT UNIQUE","filterInfo":{"name":"paths","searchable":true,"varType":0},"index":true,"unique":true,"searchable":false},"parentpath":{"type":"TEXT","filterInfo":{"name":"parent paths","searchable":true,"varType":0},"index":true,"unique":false,"searchable":false},"filename":{"type":"TEXT","filterInfo":{"name":"filenames","searchable":true,"varType":0},"index":true,"unique":false,"searchable":false},"created":{"type":"DATETIME","filterInfo":{"name":"created date","searchable":true,"varType":2},"index":true,"unique":false,"searchable":false},"modified":{"type":"DATETIME","filterInfo":{"name":"modified date","searchable":true,"varType":2},"index":true,"unique":false,"searchable":false},"size":{"type":"INTEGER","filterInfo":{"name":"size","searchable":true,"varType":1},"index":true,"unique":false,"searchable":false},"metainfoindexed":{"type":"INTEGER DEFAULT 0","filterInfo":{"name":"","searchable":false,"varType":0},"index":false,"unique":false,"searchable":false},"all":{"type":"TEXT","filterInfo":{"name":"metadata","searchable":true,"varType":0},"index":false,"unique":false,"searchable":false},"width":{"type":"TEXT","filterInfo":{"name":"width","searchable":true,"varType":1},"index":false,"unique":false,"searchable":false},"height":{"type":"TEXT","filterInfo":{"name":"height","searchable":true,"varType":1},"index":false,"unique":false,"searchable":false},"area":{"type":"DATETIME","filterInfo":{"name":"area","searchable":true,"varType":1},"index":false,"unique":false,"searchable":false}}}');
 	} else {
-		//prompt("json", window.external.jsGetFilters());
+		// Called from persistantConfigLoaded: the settings are loaded after the page (window.onload ran too early and
+		// got nothing, so the filters were lost and the empty list was saved over them on close)
+		var stored;
 		try {
-			data = JSON.parse(window.external.jsGetFilters());
+			stored = window.external.jsGetFilters();
 		} catch(e) {
+			return false; // settings not readable: filters.loaded stays false so they aren't saved over
 		}
+		if (stored != null && stored !== "") {
+			try {
+				data = JSON.parse(stored);
+			} catch(e) {
+				data = null;
+			}
+		}
+		if (data == null) data = { filters: [] }; // never saved (or unreadable): start empty
 	}
 	// Create filter object from data
 	try {
-		filters.filters = data.filters;
+		filters.filters = Array.isArray(data.filters) ? data.filters : [];
+		if (filters.findKey(NaturalText.currentFilter) == undefined) filters.add(new Filter(NaturalText.currentFilter, []));
 		filters.edit(NaturalText.currentFilter);
 		filters.showFilterList();
 	} catch(e) {
 	}
+	filters.loaded = true;
+	return true;
 }
 
 FilterLine.prototype.getEditorValues = function(id) {
 	this.clude = $("#clude_" + id).first().val();
 	this.column = $("#column_" + id).val();
 
-	if ($("#match_text_" + id).is(':visible')) {
-		this.match = $("#match_text_" + id).val();
-	} else {
+	// By the column's type (the line's setText/setNumeral class), not by which list is visible: on another tab neither
+	// is, and saving on close stored the match as null
+	if ($("#l_" + id).hasClass("setNumeral")) {
 		this.match = $("#match_numeral_" + id).val();
+	} else {
+		this.match = $("#match_text_" + id).val();
 	}
 
 	this.value = $("#value_" + id).val();
@@ -97,9 +113,12 @@ function getSqlFilter(filterName) {
 	return filters.asSql(filters.filters[key]);
 }
 
+/** The filters to save; null (keep the saved ones) if they were never loaded into the page. */
 function getJsonFilters() {
+	if (!filters.loaded) return null;
 	filters.saveCurrentFilter(NaturalText.currentFilter);
-	return JSON.stringify(filters);
+	// The column list is the program's, not a setting: don't store it
+	return JSON.stringify({ filters: filters.filters, currentFilter: filters.currentFilter, editorCount: filters.editorCount, columns: false });
 }
 
 Filters.prototype.asText = function(filter) {
@@ -812,8 +831,8 @@ function checkRawConverter() {
 /**
  * Called from RPS
  **/
-// Formats WebView2 shows; keep in step with MediaFormats.cs
-var supportedImageExtensions = [".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".webp", ".avif", ".svg", ".ico"];
+// Formats WebView2 shows, and HEIC/HEIF (shown from a JPEG copy); keep in step with MediaFormats.cs
+var supportedImageExtensions = [".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".webp", ".avif", ".svg", ".ico", ".heic", ".heif"];
 var supportedVideoExtensions = [".mp4", ".m4v", ".mov", ".webm", ".ogv"];
 
 // Warns about extensions in the image/video lists that can't be shown (files with them are skipped)
@@ -842,6 +861,7 @@ function persistantConfigLoaded() {
 	$(".subOptions").each(function() {
 		$(this).change();
 	});
+	initFilters();
 	filters.setFilterListValue($("#wallpaperSourceFilterValue").val());
 	updateQuickFilterDisplay();
 	updateDeleteKeyOptions();
@@ -1315,12 +1335,13 @@ function initMonitors(count) {
 
 	// Assign change / keyups after monitors are initialised.
 	// Quick filter checkboxes are saved through their hidden input (quickFilterYears/quickFilterMonths)
-	$("input,textarea,select").not(".quickMonth, .yearOption").change(function() {
+	// Filter editor lines are saved in the filters setting, not one setting per box
+	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input").change(function() {
 		settingChanged(this);
 	});
 
 	// ToDo: Test whether this slows down text entry?
-	$("input[type=text],textarea").keyup(function() {
+	$("input[type=text],textarea").not("#filterLines :input").keyup(function() {
 		settingChanged(this);
 	});
 
@@ -1337,7 +1358,8 @@ function initMonitors(count) {
 
 window.onload = function() {
 	document.getElementById("search").onkeyup = searchSettings;
-	initFilters();
+	// In the program the filters load with the settings (persistantConfigLoaded); in a plain browser use the sample
+	if (typeof(window.external.jsGetFilters) === "undefined") initFilters();
 	// Init preview with ?m=# monitors
 	if (typeof(window.external.InvokeScriptOnMonitor)=== "undefined") {
 		var params = getQueryStrings();

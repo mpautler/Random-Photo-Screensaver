@@ -486,6 +486,11 @@ namespace RPS {
                 //this.screensaver.monitors[monitor].showInfoOnMonitor("");
                 return cachedFilename;
             }
+            // HEIC photos (also when named .jpg) are shown from a JPEG copy; null if not HEIC or no decoder
+            if (Convert.ToString(settings["mediatype"]) != "video") {
+                string heifJpeg = HeifImages.DisplayPath(filename);
+                if (heifJpeg != null) return heifJpeg;
+            }
             return filename;
         }
 

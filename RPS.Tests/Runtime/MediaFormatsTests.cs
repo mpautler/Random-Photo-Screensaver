@@ -47,6 +47,7 @@ namespace RPS.Tests.Runtime {
         [Theory]
         [InlineData("imageExtensions", ".gif .png .jpeg .jpg .bmp .wmp .svg", MediaFormats.DefaultImageExtensions)]
         [InlineData("imageExtensions", ".gif .png .jpeg .jpg .bmp .svg", MediaFormats.DefaultImageExtensions)]
+        [InlineData("imageExtensions", ".jpg .jpeg .png .gif .bmp .webp .avif .svg", MediaFormats.DefaultImageExtensions)] // 5.0: HEIC added
         [InlineData("videoExtensions", ".avi .wmv .mov .mp4 .mpeg .mpg", MediaFormats.DefaultVideoExtensions)]
         [InlineData("videoExtensions", " .AVI .wmv  .mov .mp4 .mpeg .mpg ", MediaFormats.DefaultVideoExtensions)]
         // Changed by the user: kept, also when it lists formats that can't be shown
