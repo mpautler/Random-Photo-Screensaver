@@ -1068,6 +1068,17 @@ namespace RPS {
             }
         }
 
+        /// <summary>"(.NET 10.0.1, WebView2 143.0.3650.80, x64)" for the Credits tab</summary>
+        private static string getRuntimeDescription() {
+            string webView2;
+            try {
+                webView2 = CoreWebView2Environment.GetAvailableBrowserVersionString() ?? "not found";
+            } catch (Exception) {
+                webView2 = "not found";
+            }
+            return $"(.NET {Environment.Version}, WebView2 {webView2}, {(Environment.Is64BitProcess ? "x64" : "x86")})";
+        }
+
         public void setInnerHTML(string id, string html) {
             WebView2Element he = this.getElementById(id);
             if (he != null) {
@@ -1187,6 +1198,8 @@ namespace RPS {
 
                 if (!this.configInitialised) {
                     this.setInnerHTML("version", Constants.getNiceVersion());
+                    this.setInnerHTML("creditsVersion", Constants.AppVersion.ToString());
+                    this.setInnerHTML("creditsRuntime", WebUtility.HtmlEncode(getRuntimeDescription()));
                     // Removed versionIE display (IE-specific)
                     this.browser.InvokeScript("initFancyTreeFolder");
                     this.browser.InvokeScript("initFancyTreeTransitions");
