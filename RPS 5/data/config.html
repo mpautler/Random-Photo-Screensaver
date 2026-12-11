@@ -29,9 +29,8 @@
 	<div id="navigation">
 		<h1>RPS <span id="version">4.#</span></h1>
 		<ul id="tabs">
-			<li class="current" data-tab="tabFolders"><a href="#">Folders</a></li>
+			<li class="current" data-tab="tabFolders" title="Folders to show photos from, and filters"><a href="#">Photos</a></li>
 			<li data-tab="tabSlideshow" title="Slide show speed, ordering and transition effects"><a href="#">Slideshow</a></li>
-			<li data-tab="tabFilters"><a href="#">Filters</a></li>
 			<li data-tab="tabMedia"><a href="#">Media</a></li>
 			<li data-tab="tabMetadata"><a href="#">Metadata</a></li>
 			<li data-tab="tabWallpaper"><a href="#">Wallpaper</a></li>
@@ -47,7 +46,17 @@
 		<form>
 			<ul id="tabs-content">
 				<li class="set" id="tabFolders">
-					<h1>Folders</h1>
+					<h1>Photos</h1>
+					<div id="photosSummary" class="photosSummary" style="display: none"></div>
+					<div class="note photosHelp">Choose the folders to show photos from, then narrow them down with filters if you like.
+						<ul>
+							<li><strong>Exclude a folder</strong> (right-click it in the tree, or "Exclude subfolders") to stop it being scanned at all: faster, and it is left out of the wallpaper too.</li>
+							<li><strong>Filters</strong> hide photos that are still in the index: by year, month, path, date or metadata. Switch them on and off at any time.</li>
+						</ul>
+					</div>
+					<div class="sectionLinks"><a href="#foldersSection">Folders</a> &middot; <a href="#quickFiltersSection">Quick filters</a> &middot; <a href="#customFilterSection">Custom filter</a></div>
+
+					<h2 id="foldersSection">Folders</h2>
 					<div class="foldersTree">
 						<div id="tree">
 							<label class="tooltip" data-title="Right click on folder to exclude/include subfolders with that name.">Select folders (?)</label>
@@ -79,7 +88,15 @@
 					<div class="row">
 						<a class="expandSelected button" href="#">Show selected folders</a>
 						<a class="toggleTreeTextareas button" href="#" data-toggle="Back to treeview">Show folder list (for copy and paste)</a>
-						<span class="tooltip" data-title="To add network drives click 'Show folder list' button and copy and paste network paths.">Network drives (?)</span>
+					</div>
+					<div class="set networkFolder">
+						<label for="networkFolderPath">Add a network folder</label>
+						<input type="text" id="networkFolderPath" placeholder="\\computer\share\folder" spellcheck="false" autocomplete="off"/>
+						<a id="addNetworkFolder" class="button" href="#">Add</a>
+						<a id="browseFolder" class="button" href="#" title="Pick a folder, on this computer or the network">Browse&hellip;</a>
+						<div id="networkFolderResult" class="note" style="display: none"></div>
+						<div class="note">For a NAS or a folder shared by another computer, for example <code>\\nas\photos</code> or <code>\\192.168.1.20\photos\2024</code>. If it needs a user name and password, open it once in File Explorer and tick 'Remember my credentials': the screensaver uses the same sign-in.</div>
+						<div class="keywords">network nas share shared unc smb mapped drive server add browse</div>
 					</div>
 					<div class="set">
 						<input type="checkbox" id="excludeAllSubfolders"/> <label for="excludeAllSubfolders" class="inline">Exclude all subfolders</label>
@@ -95,6 +112,122 @@
 						<div class="note">Media database will be re-indexed after making changes to hidden files/folders settings.</div>
 						<input type="checkbox" id="ignoreHiddenFiles" checked /> <label for="ignoreHiddenFiles" class="tooltip inline" data-title="Files with system attribute hidden set are not shown.">Ignore hidden files (?)</label><br/>
 						<input type="checkbox" id="ignoreHiddenFolders" checked/> <label for="ignoreHiddenFolders"  class="tooltip inline" data-title="Folders with system attribute hidden set are not shown.">Ignore hidden folders (?)</label>
+					</div>
+
+					<div class="set filtersSection" id="filtersSection">
+						<h2>Filters</h2>
+						<label for="useFilter"><input type="checkbox" id="useFilter"/> Use filters</label>
+						<a id="applyFilter" class="button" href="#">Apply filter</a> <a id="clearFilter" class="button" href="#">Clear filter</a>
+						<h3 id="quickFiltersSection">Quick filters</h3>
+						<div id="quickFilters">
+							<div class="quickGroup">
+								<label class="quickLabel">Years</label>
+								<div id="yearPicker" class="multiSelect">
+									<a href="#" id="yearPickerButton" class="multiSelectButton" title="Select one or more years"><span class="text">All years</span><span class="arrow">&#9662;</span></a>
+									<div id="yearPickerPanel" class="multiSelectPanel">
+										<div class="multiSelectActions"><a href="#" id="yearPickerClear">Clear</a></div>
+										<div id="yearPickerList" class="multiSelectList"></div>
+									</div>
+								</div>
+								<label for="quickFilterYearsHide" class="quickHide" title="Show every year except the selected ones"><input type="checkbox" id="quickFilterYearsHide"/> Hide selected years instead</label>
+								<input type="hidden" id="quickFilterYears" value=""/>
+							</div>
+							<div class="quickGroup">
+								<label class="quickLabel">Months</label>
+								<div id="quickMonths">
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="01"/> Jan</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="02"/> Feb</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="03"/> Mar</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="04"/> Apr</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="05"/> May</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="06"/> Jun</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="07"/> Jul</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="08"/> Aug</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="09"/> Sep</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="10"/> Oct</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="11"/> Nov</label>
+								<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="12"/> Dec</label>
+								</div>
+								<label for="quickFilterMonthsHide" class="quickHide" title="Show every month except the selected ones"><input type="checkbox" id="quickFilterMonthsHide"/> Hide selected months instead</label>
+								<input type="hidden" id="quickFilterMonths" value=""/>
+							</div>
+							<div class="note">Years and months use the date the photo or video was taken (from its metadata), or the file's modified date when it has none. Selecting several years or months shows any of them; years, months and the custom filter below are combined (a photo must match all of them). Leave a group empty to not filter on it. Changes apply straight away.</div>
+						</div>
+						<h3 id="customFilterSection">Custom filter</h3>
+						<div class="note">Note: after making changes to Current filter below, click 'Apply filter' button above to test/use filter.</div>
+						<div class="note">Only one custom filter is used at a time: the one in the editor below. To leave out several paths, add an <em>Exclude</em> line for each and join them with <strong>and</strong> (joined with <em>or</em>, almost every photo matches).</div>
+						<div class="keywords">filter filters exclude include year month</div>
+						<div class="clear"></div>
+						<label for="filter">Current filter</label>
+						<div id="filterLines" class="filterLines">
+							<!--div class="filterLine">
+								<div class="line">
+									<select id="clude_1">
+										<option value="0" selected>Include</option>
+										<option value="1">Exclude</option>
+									</select>
+									<select id="column_1" class="columns text">
+										<option value="path" class="text" selected>Path</option>
+										<option value="parentpath" class="text">Parent path</option>
+										<option value="filename" class="text">Filename</option>
+										<option value="Created" class="date">Created</option>
+									</select>
+									<select id="match_1" class="match text">
+										<option value="begin" class="text" selected>Begins with</option>
+										<option value="parentpath" class="text">Ends with</option>
+										<option value="filename" class="text">Containing</option>
+									</select>
+									<input type="text" id="value_1" value="Value" class="value"/>
+									<a class="remove_line button" title="Delete dimension" href="#">X</a>
+								</div>
+								<div class="connect">
+									<label for="connect_and_1"><input type="radio" id="connect_and_1" name="connect_1" value="and" checked/> and</label>
+									<label for="connect_or_1"><input type="radio" id="connect_or_1" name="connect_1" value="or"/> or</label>
+								</div>
+							</div-->
+						</div>
+						<div class="filterLines">
+							<div id="add_filter" class="filterLine">
+								<div class="line">
+								<a id="add_filter_dimension" class="button" title="Add a dimension" href="#">Add filter dimension</a>
+								</div>
+							</div>
+						</div>
+						<div class="filterSaving">
+							<label for="filterName">Filter name: </label><input type="text" id="filterName" value="Filter"/> <a id="saveFilter" class="button" href="#">Save filter</a>
+						</div>
+						<div id="filterHeading">
+							<div class="filter heading">
+								<div class="name">Filter name</div>
+								<div class="content">Filter content</div>
+							</div>
+						</div>
+						<div id="filters">
+						</div>
+
+						<div class="advanced">
+							<label>The following SQL is used (display only)</label>
+							<input readonly disabled type="text" id="filter" value="`all` LIKE &quot;%Exposure Time	1/100&quot; || x'0d' || x'0a' || &quot;%&quot;;"/>
+							<input type="text" id="filterNrLines" value="0"/>
+							<div class="clear"><br/>
+								The following dimensions can be used in filters:
+								<ul>
+									<li><strong>[database column]</strong> [description]</li>
+									<li><strong>paths</strong> full path (folder and filename)</li>
+									<li><strong>parent paths</strong> folder path only</li>
+									<li><strong>filenames</strong> filename (including extension)</li>
+									<li><strong>created</strong> created date</li>
+									<li><strong>modified</strong> modified date</li>
+									<li><strong>date taken</strong> date the photo or video was taken (from its metadata), else the modified date</li>
+									<li>Dates compare by year, month or day: <strong>2019</strong>, <strong>2019-06</strong> or <strong>2019-06-15</strong></li>
+									<li><strong>metadata</strong> all metadata of media; each line contains metadata name tab (\t) metadata value</li>
+									<li><strong>size</strong> file size</li>
+									<li><strong>width</strong> width of the media in pixels</li>
+									<li><strong>height</strong> height of the media in pixels</li>
+									<li><strong>area</strong> pixel width x height of the media</li>
+								</ul>
+							</div>
+						</div>
 					</div>
 				</li>
 
@@ -208,119 +341,6 @@
 
 				</li>
 
-				<li class="set" id="tabFilters">
-					<h1>Filters</h1>
-					<label for="useFilter"><input type="checkbox" id="useFilter"/> Use filters</label>
-					<a id="applyFilter" class="button" href="#">Apply filter</a> <a id="clearFilter" class="button" href="#">Clear filter</a>
-					<h2>Quick filters</h2>
-					<div id="quickFilters">
-						<div class="quickGroup">
-							<label class="quickLabel">Years</label>
-							<div id="yearPicker" class="multiSelect">
-								<a href="#" id="yearPickerButton" class="multiSelectButton" title="Select one or more years"><span class="text">All years</span><span class="arrow">&#9662;</span></a>
-								<div id="yearPickerPanel" class="multiSelectPanel">
-									<div class="multiSelectActions"><a href="#" id="yearPickerClear">Clear</a></div>
-									<div id="yearPickerList" class="multiSelectList"></div>
-								</div>
-							</div>
-							<label for="quickFilterYearsHide" class="quickHide" title="Show every year except the selected ones"><input type="checkbox" id="quickFilterYearsHide"/> Hide selected years instead</label>
-							<input type="hidden" id="quickFilterYears" value=""/>
-						</div>
-						<div class="quickGroup">
-							<label class="quickLabel">Months</label>
-							<div id="quickMonths">
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="01"/> Jan</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="02"/> Feb</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="03"/> Mar</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="04"/> Apr</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="05"/> May</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="06"/> Jun</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="07"/> Jul</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="08"/> Aug</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="09"/> Sep</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="10"/> Oct</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="11"/> Nov</label>
-							<label class="quickMonthLabel"><input type="checkbox" class="quickMonth" value="12"/> Dec</label>
-							</div>
-							<label for="quickFilterMonthsHide" class="quickHide" title="Show every month except the selected ones"><input type="checkbox" id="quickFilterMonthsHide"/> Hide selected months instead</label>
-							<input type="hidden" id="quickFilterMonths" value=""/>
-						</div>
-						<div class="note">Years and months use the date the photo or video was taken (from its metadata), or the file's modified date when it has none. Selecting several years or months shows any of them; years, months and the custom filter below are combined (a photo must match all of them). Leave a group empty to not filter on it. Changes apply straight away.</div>
-					</div>
-					<h2>Custom filter</h2>
-					<div class="note">Note: after making changes to Current filter below, click 'Apply filter' button above to test/use filter.</div>
-					<div class="clear"></div>
-					<label for="filter">Current filter</label>
-					<div id="filterLines" class="filterLines">
-						<!--div class="filterLine">
-							<div class="line">
-								<select id="clude_1">
-									<option value="0" selected>Include</option>
-									<option value="1">Exclude</option>
-								</select>
-								<select id="column_1" class="columns text">
-									<option value="path" class="text" selected>Path</option>
-									<option value="parentpath" class="text">Parent path</option>
-									<option value="filename" class="text">Filename</option>
-									<option value="Created" class="date">Created</option>
-								</select>
-								<select id="match_1" class="match text">
-									<option value="begin" class="text" selected>Begins with</option>
-									<option value="parentpath" class="text">Ends with</option>
-									<option value="filename" class="text">Containing</option>
-								</select>
-								<input type="text" id="value_1" value="Value" class="value"/>
-								<a class="remove_line button" title="Delete dimension" href="#">X</a>
-							</div>
-							<div class="connect">
-								<label for="connect_and_1"><input type="radio" id="connect_and_1" name="connect_1" value="and" checked/> and</label>
-								<label for="connect_or_1"><input type="radio" id="connect_or_1" name="connect_1" value="or"/> or</label>
-							</div>
-						</div-->
-					</div>
-					<div class="filterLines">
-						<div id="add_filter" class="filterLine">
-							<div class="line">
-							<a id="add_filter_dimension" class="button" title="Add a dimension" href="#">Add filter dimension</a>
-							</div>
-						</div>
-					</div>
-					<div class="filterSaving">
-						<label for="filterName">Filter name: </label><input type="text" id="filterName" value="Filter"/> <a id="saveFilter" class="button" href="#">Save filter</a>
-					</div>
-					<div id="filterHeading">
-						<div class="filter heading">
-							<div class="name">Filter name</div>
-							<div class="content">Filter content</div>
-						</div>
-					</div>
-					<div id="filters">
-					</div>
-
-					<div class="advanced">
-						<label>The following SQL is used (display only)</label>
-						<input readonly disabled type="text" id="filter" value="`all` LIKE &quot;%Exposure Time	1/100&quot; || x'0d' || x'0a' || &quot;%&quot;;"/>
-						<input type="text" id="filterNrLines" value="0"/>
-						<div class="clear"><br/>
-							The following dimensions can be used in filters:
-							<ul>
-								<li><strong>[database column]</strong> [description]</li>
-								<li><strong>paths</strong> full path (folder and filename)</li>
-								<li><strong>parent paths</strong> folder path only</li>
-								<li><strong>filenames</strong> filename (including extension)</li>
-								<li><strong>created</strong> created date</li>
-								<li><strong>modified</strong> modified date</li>
-								<li><strong>date taken</strong> date the photo or video was taken (from its metadata), else the modified date</li>
-								<li>Dates compare by year, month or day: <strong>2019</strong>, <strong>2019-06</strong> or <strong>2019-06-15</strong></li>
-								<li><strong>metadata</strong> all metadata of media; each line contains metadata name tab (\t) metadata value</li>
-								<li><strong>size</strong> file size</li>
-								<li><strong>width</strong> width of the media in pixels</li>
-								<li><strong>height</strong> height of the media in pixels</li>
-								<li><strong>area</strong> pixel width x height of the media</li>
-							</ul>
-						</div>
-					</div>
-				</li>
 
 				<li class="set" id="tabMedia">
 					<h1 id="images">Media</h1>
@@ -376,6 +396,14 @@
 								<div class="note">Supported images: .jpg .jpeg .jfif .png .gif .bmp .webp .avif .svg .ico (RAW files through the converter below). Supported videos: .mp4 .m4v .mov (H.264), .webm, .ogv. HEVC/H.265 videos play only if the PC supports it. Other formats, such as .avi, .wmv, .mpg, .tif and JPEG XR (.wmp), are not shown.</div>
 								<div id="unsupportedExtensions" class="note important" style="display: none"></div>
 								<div class="keywords">filenames extensions types</div>
+							</div>
+
+							<div class="set">
+								<h3>Photo index</h3>
+								<a id="resetIndex" class="button" href="#">Reset photo index</a>
+								<div id="resetIndexResult" class="note" style="display: none"></div>
+								<div class="note">Empties the list of photos and the metadata read from them, then scans your folders again. Settings, filters and slide history are kept. Reading the metadata again can take hours for a large library; until then, date taken, quick filters and the photo details on the slides fill in gradually. From the command line: <code>RPS5.exe /r</code>.</div>
+								<div class="keywords">reset rebuild reindex re-index database index clear empty rescan scan</div>
 							</div>
 
 							<div class="rawUseConverter">

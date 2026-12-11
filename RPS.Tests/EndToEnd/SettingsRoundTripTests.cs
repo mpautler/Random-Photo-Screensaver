@@ -16,11 +16,12 @@ public class SettingsRoundTripTests
     /// <summary>
     /// Every settings control on the page, keyed as settings are (ApplySettingsToPageScript in Config.cs): checkboxes
     /// by id (true/false), radio groups by name (the checked value), other inputs, selects and textareas by id.
-    /// The filter editor's lines (saved in the filters setting) and the search box are not settings.
+    /// The filter editor's lines (saved in the filters setting), the search box and the "Add a network folder" box
+    /// (it adds to the folders setting) are not settings.
     /// </summary>
     const string SnapshotScript = @"(function() {
     var r = {};
-    function skip(e) { return (e.closest && e.closest('#filterLines')) || e.id === 'search'; }
+    function skip(e) { return (e.closest && e.closest('#filterLines')) || e.id === 'search' || e.id === 'networkFolderPath'; }
     document.querySelectorAll('input').forEach(function(e) {
         if (skip(e)) return;
         var type = (e.getAttribute('type') || '').toLowerCase();
@@ -42,7 +43,7 @@ public class SettingsRoundTripTests
     /// Returns the keys changed.
     /// </summary>
     const string ChangeEverythingScript = @"(function() {
-    var keep = { folders: 1, checkUpdates: 1, useFilter: 1, search: 1 };
+    var keep = { folders: 1, checkUpdates: 1, useFilter: 1, search: 1, networkFolderPath: 1 };
     var changed = [];
     function editable(e) {
         if (e.closest && e.closest('#filterLines')) return false;
@@ -194,7 +195,7 @@ public class SettingsRoundTripTests
 
     /// <summary>Adds a filter line to the editor: column, match, value.</summary>
     static string AddLine(string column, string match, string value, bool or = false) => $@"(function() {{
-        $('#tabs [data-tab=tabFilters]').click();
+        $('#tabs [data-tab=tabFolders]').click();
         $('#add_filter_dimension').click();
         var n = filters.editorCount;
         $('#column_' + n).val('{column}').change();

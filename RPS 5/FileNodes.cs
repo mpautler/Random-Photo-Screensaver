@@ -158,6 +158,23 @@ namespace RPS {
             }
         }
 
+        // Set by resetIndex: the next scan first empties the index (on the scan's thread, after the current one stopped)
+        volatile bool resetIndexPending = false;
+
+        /// <summary>
+        /// Empties the photo index and metadata and scans the folders again (#16, "Reset photo index"). The current
+        /// scan is stopped first; the reset runs at the start of the new one.
+        /// </summary>
+        public void resetIndex() {
+            if (this.screensaver.readOnly) throw new InvalidOperationException("The photo index is in use by another copy of RPS");
+            if (this.backgroundWorker == null) {
+                this.fileDatabase.resetIndex();
+                return;
+            }
+            this.resetIndexPending = true;
+            this.restartBackgroundWorkerImageFolder();
+        }
+
         public void restartBackgroundWorkerImageFolder() {
             if (this.backgroundWorker != null) {
                 if (this.backgroundWorker.IsBusy) {
@@ -617,6 +634,10 @@ namespace RPS {
             return this.fileDatabase.purgeNotMatchingParentFolders(folders, this.screensaver.config.getPersistantBool("excludeAllSubfolders"), Utils.stringToList(this.screensaver.config.getPersistantString("excludedSubfolders")));
         }
 
+        public (long photos, long? matching) counts(string filterSql) {
+            return this.fileDatabase.counts(filterSql);
+        }
+
         public int purgeMediaDatabase() {
             return this.fileDatabase.purgeMediaDatabase();
         }
@@ -638,6 +659,11 @@ namespace RPS {
             this.bwSender = sender;
             this.bwEvents = e;
             if (!this.screensaver.readOnly) {
+                if (this.resetIndexPending) {
+                    this.resetIndexPending = false;
+                    this.fileDatabase.resetIndex();
+                    this.nrUnprocessedMetadata = -1;
+                }
                 // Date taken for photos listed by an earlier version (sequential order by date taken), before the
                 // folder scan, which can take long on a network share
                 if (this.fileDatabase.syncDateTaken(false) > 0) this.fileDatabase.resetIfChangedFilter();
@@ -733,8 +759,15 @@ namespace RPS {
         }
 
         private void runWorkerCompleted(object sender, RunWorkerCompletedEventArgs e) {
+            // A restart asked for while the scan was finishing (it may complete without noticing the cancel)
+            if (this.restartBackgroundWorker && !e.Cancelled && !this.onExit) {
+                this.restartBackgroundWorker = false;
+                this.screensaver.fileNodes.resetFoldersQueue();
+                this.backgroundWorker.RunWorkerAsync();
+                return;
+            }
             if ((e.Cancelled == true)) {
-                if (this.restartBackgroundWorker) {
+                if (this.restartBackgroundWorker && !this.onExit) {
                     this.restartBackgroundWorker = false;
                     this.screensaver.fileNodes.resetFoldersQueue();
                     this.backgroundWorker.RunWorkerAsync();

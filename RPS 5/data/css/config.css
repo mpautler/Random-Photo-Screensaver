@@ -173,6 +173,53 @@ label[for=wallpaperSourceFilter] {
 	height: 5em;
 }
 
+/* Photos tab (folders and filters, #17) */
+.photosSummary {
+	font-size: 1.2em;
+	padding: 0.5em 1em;
+	border-left: 5px solid #811788;
+	background-color: #f6eef7;
+	margin-bottom: 0.5em;
+}
+.photosHelp ul {
+	margin: 0.3em 0;
+}
+.sectionLinks {
+	margin: 0.5em 0 0 0;
+}
+.sectionLinks a {
+	color: #811788;
+}
+/* Network folders (#18) */
+.networkFolder input[type=text] {
+	width: 22em;
+	font-family: Consolas, monospace;
+}
+#networkFolderResult.ok {
+	color: #2a7a2a;
+}
+#networkFolderResult.warning {
+	color: #a33;
+}
+#networkFolderResult.checking {
+	color: #666;
+	font-style: italic;
+}
+#networkFolderResult .addAnyway {
+	color: #811788;
+	white-space: nowrap;
+}
+a.button.disabled {
+	opacity: 0.5;
+	pointer-events: none;
+}
+.filtersSection {
+	clear: both; /* below the folders' "Show advanced settings" link */
+	margin-top: 2em;
+	padding-top: 0.5em;
+	border-top: 1px solid #eee;
+}
+
 #quickMetadata {
 	height: 4em;
 }

@@ -375,19 +375,44 @@ namespace RPS {
 
         public int purgeMediaDatabase() {
             if (this.readOnly) return -1;
-
-            SqliteCommand command;
-            int r = 0;
             try {
-                command = new SqliteCommand("DELETE FROM `FileNodes`; VACUUM;", this.dbConnector.connection);
-                command.ExecuteNonQuery();
-                this.contentChanged();
-                command = new SqliteCommand("DELETE FROM `Metadata`; VACUUM;", this.metaDataDbConnector.connection);
-                command.ExecuteNonQuery();
+                this.resetIndex();
             } catch (Exception e) {
                 Debug.WriteLine("Failed to empty media database " + e.Message);
             }
-            return r;
+            return 0;
+        }
+
+        /// <summary>
+        /// Empties the photo index (FileNodes), the metadata read from the photos and the "show every photo once"
+        /// progress (#16). Settings are in settings.sqlite and are not touched. Ids are AUTOINCREMENT, so photos
+        /// indexed again get new ids and remembered slide history can't point at a different photo.
+        /// </summary>
+        public void resetIndex() {
+            if (this.readOnly) throw new InvalidOperationException("The photo index is in use by another copy of RPS");
+            this.toggleMetadataTransaction(true);
+            this.dbConnector.ExecuteNonQuery("DELETE FROM `FileNodes`; DELETE FROM `Shown`;");
+            this.metaDataDbConnector.ExecuteNonQuery("DELETE FROM `Metadata`;");
+            this.shown.Clear();
+            this.contentChanged();
+            if (this.useFilter) this.filterOutOfDate = Constants.reloadFilters;
+            // store.sqlite is kept in memory: write it now, so the file never keeps photos whose metadata is gone
+            this.dbConnector.saveDBToFile();
+            // Give the space back (a large library's metadata is hundreds of MB); not essential
+            try { this.metaDataDbConnector.ExecuteNonQuery("VACUUM;"); } catch (Exception e) { Debug.WriteLine("VACUUM meta: " + e.Message); }
+        }
+
+        /// <summary>
+        /// <see cref="resetIndex"/> when no slideshow is running in this process (settings window, /r). The caller makes
+        /// sure no other copy of RPS has the databases open.
+        /// </summary>
+        public static void ResetIndexFiles() {
+            var database = new FileDatabase(false);
+            try {
+                database.resetIndex();
+            } finally {
+                database.CloseConnections();
+            }
         }
 
         public int purgeMetadata() {
@@ -563,6 +588,43 @@ namespace RPS {
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// Photos in the index, and how many of them <paramref name="filterSql"/> matches (null without a filter, or if the
+        /// filter can't be counted). For the summary on the Photos tab.
+        /// </summary>
+        public (long photos, long? matching) counts(string filterSql) {
+            return Counts(this.dbConnector.connection, "mdb.Metadata", filterSql);
+        }
+
+        /// <summary><see cref="counts"/> from the database files (read-only), for the settings window on its own.</summary>
+        public static (long photos, long? matching) CountsFromFiles(string storePath, string metaPath, string filterSql) {
+            if (!File.Exists(storePath)) return (0, string.IsNullOrWhiteSpace(filterSql) ? (long?)null : 0);
+            using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString())) {
+                c.Open();
+                string metaTable = null;
+                if (File.Exists(metaPath)) {
+                    using (var attach = new SqliteCommand("ATTACH DATABASE @path AS mdb", c)) {
+                        attach.Parameters.AddWithValue("@path", metaPath);
+                        try { attach.ExecuteNonQuery(); metaTable = "mdb.Metadata"; } catch (SqliteException) { }
+                    }
+                }
+                return Counts(c, metaTable, filterSql);
+            }
+        }
+
+        internal static (long photos, long? matching) Counts(SqliteConnection c, string metaTable, string filterSql) {
+            long photos;
+            using (var command = new SqliteCommand("SELECT COUNT(*) FROM `FileNodes`", c)) {
+                try { photos = Convert.ToInt64(command.ExecuteScalar()); } catch (SqliteException) { return (0, null); } // no index yet
+            }
+            // The filter is the page's own SQL (as used for the filtered list); one statement only
+            if (string.IsNullOrWhiteSpace(filterSql) || filterSql.Contains(";")) return (photos, null);
+            string from = metaTable != null ? "`FileNodes` LEFT JOIN " + metaTable + " USING (id)" : "`FileNodes`";
+            using (var command = new SqliteCommand("SELECT COUNT(*) FROM " + from + " WHERE " + filterSql.Replace("\\t", "\t").Replace("\\n", "\n"), c)) {
+                try { return (photos, Convert.ToInt64(command.ExecuteScalar())); } catch (SqliteException) { return (photos, null); }
+            }
         }
 
         /// <summary>Number of photos per year (date taken, else modified date), newest year first.</summary>

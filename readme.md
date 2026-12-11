@@ -117,7 +117,7 @@ History
         - New formats: `.webp` and `.avif` photos and `.webm` videos; the settings page lists supported formats and warns about extensions that can't be shown
         - Fewer repeats in random order: photos still in the history, including history remembered from earlier sessions, are not picked again soon
         - "Show every photo once before repeating" (Slideshow > History): every photo and video once per round, in a new random order each round; progress is kept when the screensaver closes
-        - Quick filters (Filters tab): pick years from a drop-down (with the number of photos in each) and tick months, to show only those or hide them; combined with the custom filter. Uses the date a photo or video was taken, or the file's modified date when it has none
+        - Quick filters (Photos tab, formerly Filters): pick years from a drop-down (with the number of photos in each) and tick months, to show only those or hide them; combined with the custom filter. Uses the date a photo or video was taken, or the file's modified date when it has none
         - "Date taken" can also be used in custom filters, and dates compare by year, month or day (2019, 2019-06, 2019-06-15)
         - Soft delete (Keyboard and mouse > Enable delete key): Delete can move the photo or video into a zip file in its own folder (`_retired.zip` by default) instead of the Recycle Bin, so it is no longer shown but can be unzipped back in place. Runs in the background; the original is only removed after its copy in the zip is checked, and a folder that can't be written to is reported
         - New transitions Explode and Grow, and a Motion setting (slow-down, overshoot, elastic, bounce) for every transition
@@ -127,6 +127,11 @@ History
     - Quick metadata items (Settings > Metadata): tick what to show on the slides (date taken, location, GPS, camera, lens, exposure, title, keywords, rating, copyright, dimensions, file size, video length) and pick a date format; a custom ExifTool template still works
     - HEIC photos from phones are shown, also when they are named `.jpg`
     - Filters keep their criteria between runs (#12); a file that can't be shown no longer leaves its "Skipped" message on every later slide
+- **Next (unreleased)**
+    - Reset the photo index without losing settings (#16): Settings > Media > Advanced settings > "Reset photo index", or `RPS5.exe /r` from the command line (`/r /q` without a message; exit code 1 if it couldn't, for example while the screensaver is running). The folders are scanned and the metadata read again in the background
+    - Folders and Filters are one "Photos" tab (#17), with the number of photos in the index and how many the filters show, and a short note on excluding a folder compared with filtering it
+    - Network folders (#18): "Add a network folder" accepts `\\nas\photos`, `//nas/photos`, `smb://nas/photos` and checks the folder in the background (found, no such share, needs a sign-in, or not answering) without freezing the window; "Browse…" picks any folder. Saved network folders share one Network branch in the tree, ticking a box in the tree no longer breaks network paths, and mapped drives show the share they point to. RPS never asks for a password: sign in once in File Explorer and tick "Remember my credentials"
+    - Delete key (#19): a file that can't be deleted (no permission, read-only folder, in use) is reported once on the slide instead of an error dialog that kept coming back. Network and removable drives have no Recycle Bin, so Delete there asks before deleting permanently (with the confirm dialog on) or leaves the file and says why (with it off); use soft delete to keep a copy
 
 Design rationale
 ----------------
