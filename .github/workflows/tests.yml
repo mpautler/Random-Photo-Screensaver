@@ -74,6 +74,12 @@ jobs:
           $after = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
           "WebView2 Runtime: $after"
           if (-not $after -or $after -eq '0.0.0.0') { throw 'WebView2 Runtime not installed' }
+          # Policies can override the browser arguments the tests pass (remote debugging port)
+          foreach ($p in 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2', 'HKCU:\SOFTWARE\Policies\Microsoft\Edge\WebView2',
+                         'HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft\Edge') {
+            if (Test-Path $p) { "Policy $p"; Get-ChildItem $p -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }; (Get-ItemProperty $p | Out-String).Trim() }
+          }
+          Get-ChildItem env: | Where-Object Name -like 'WEBVIEW2*' | ForEach-Object { "env $($_.Name)=$($_.Value)" }
 
       # Start the real program (RPS5.exe /c) with WebView2 on throwaway data folders
       - name: End-to-end tests
