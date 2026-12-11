@@ -643,8 +643,6 @@ namespace RPS {
                 //Console.WriteLine("PreviousKey:" + e.KeyCode.ToString());
             } else {
                 //Console.WriteLine("Key:" + e.KeyCode.ToString());
-                if (this.config.ActiveControl != null) Console.WriteLine(this.config.ActiveControl.Name);
-                else Console.WriteLine("null");
                 if (this.config.Visible && this.config.WindowState != FormWindowState.Minimized) {
                     switch (e.KeyCode) {
                         case Keys.Escape:

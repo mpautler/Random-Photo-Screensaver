@@ -776,58 +776,60 @@
 
 				<li class="set external" id="tabCredits">
 					<h1>Credits</h1>
-					<p>Random Photo Screensaver has been developed by <a href="http://www.abscreensavers.com/contact">Marijn Kampf, www.abscreensavers.com</a></p>
+					<p>Version <strong id="creditsVersion">5.#</strong> <span id="creditsRuntime"></span></p>
 
-					<p>The following libraries and programs have been used in the making of or ship with RPS5:</p>
+					<p>Random Photo Screensaver was created by <a target="_top" href="http://www.abscreensavers.com/contact">Marijn Kampf, www.abscreensavers.com</a> (RPS 1 to 4, 2005&ndash;2020).</p>
 
+					<p>RPS 5 is maintained by <a target="_top" href="https://github.com/mpautler/Random-Photo-Screensaver">Mike Pautler</a>, who:</p>
 					<ul class="task-list">
-					<li>
-					<a target="_top" href="http://www.visualstudio.com/downloads/download-visual-studio-vs">Microsoft Visual Studio 2013 C# Express Edition</a>
-
-					<ul class="task-list">
-					<li><a target="_top" href="http://www.sno.phy.queensu.ca/%7Ephil/exiftool/">ExifTool by Phil Harvey</a></li>
-					<li><a target="_top" href="http://ufraw.sourceforge.net/">UFRaw</a></li>
-					<li><a target="_top" href="http://www.sqlite.org/">SQLite</a></li>
-					<li>
-					<a target="_top" href="https://www.virtualbox.org/">Virtual Machine used for testing</a>
-
-					<ul class="task-list">
-					<li><a target="_top" href="https://www.modern.ie/en-us/virtualization-tools#downloads">Windows XP/Vista</a></li>
-					<li><a target="_top" href="http://www.microsoft.com/en-us/evalcenter/evaluate-windows-7-enterprise">Windows 7</a></li>
-					<li><a target="_top" href="http://www.microsoft.com/en-us/evalcenter/evaluate-windows-8-1-enterprise">Windows 8</a></li>
-					<li><a target="_top" href="http://www.microsoft.com/en-us/evalcenter/evaluate-windows-8-enterprise">Windows 8.1</a></li>
+					<li>Upgraded RPS to .NET 10 and replaced the Internet Explorer engine with Microsoft Edge WebView2</li>
+					<li>Updated every library, ExifTool and the SQLite database layer</li>
+					<li>Added an MSI installer that upgrades RPS 4 installs in place, and update checks against GitHub Releases with SHA-256 verification</li>
+					<li>Added photos from any drive or network share, HEIC photos, large-video streaming and the formats WebView2 shows</li>
+					<li>Added per-monitor display choices (photos, black screen or desktop), the Explode and Grow transitions and a Motion setting</li>
+					<li>Added year and month quick filters, a quick metadata line, sorting by date taken and a faster random order for large libraries</li>
+					<li>Added a soft delete option that moves files into a zip in their folder</li>
+					<li>Fixed many crashes and display issues, and added an automated test suite</li>
 					</ul>
-					</li>
+
+					<h2>Built with</h2>
+					<ul class="task-list">
+					<li><a target="_top" href="https://visualstudio.microsoft.com/">Microsoft Visual Studio</a> and <a target="_top" href="https://dotnet.microsoft.com/">.NET 10</a> (Windows Forms)
+					<ul class="task-list">
+					<li><a target="_top" href="https://developer.microsoft.com/microsoft-edge/webview2/">Microsoft Edge WebView2</a></li>
+					<li><a target="_top" href="https://exiftool.org/">ExifTool 13.65 by Phil Harvey</a></li>
+					<li><a target="_top" href="https://www.sqlite.org/">SQLite</a> through <a target="_top" href="https://learn.microsoft.com/dotnet/standard/data/sqlite/">Microsoft.Data.Sqlite</a></li>
+					<li><a target="_top" href="https://www.newtonsoft.com/json">Json.NET (Newtonsoft.Json)</a></li>
+					<li><a target="_top" href="https://github.com/dahall/TaskScheduler">Task Scheduler Managed Wrapper by David Hall</a></li>
+					<li><a target="_top" href="http://ufraw.sourceforge.net/">UFRaw</a> (optional RAW converter, installed separately)</li>
 					</ul>
 					</li>
 					<li>JavaScript
-
 					<ul class="task-list">
-					<li><a target="_top" href="http://jquery.com/">jQuery</a></li>
-					<li><a target="_top" href="http://jqueryui.com/">jQuery UI</a></li>
-					<li><a target="_top" href="https://github.com/mar10/fancytree">Fancytree</a></li>
+					<li><a target="_top" href="https://jquery.com/">jQuery 3.7.1</a></li>
+					<li><a target="_top" href="https://jqueryui.com/">jQuery UI 1.14.2</a></li>
+					<li><a target="_top" href="https://github.com/mar10/fancytree">Fancytree 2.38.5</a></li>
 					<li><a target="_top" href="http://johannburkard.de/blog/programming/javascript/highlight-javascript-text-higlighting-jquery-plugin.html">Highlight text</a></li>
-					<li><a target="_top" href="http://bgrins.github.io/spectrum/">Colour picker</a></li>
-					<li><a target="_top" href="http://momentjs.com/">Moment.js</a></li>
-
+					<li><a target="_top" href="https://github.com/seballot/spectrum">Colour picker (spectrum-colorpicker2 2.0.10)</a></li>
+					<li><a target="_top" href="https://momentjs.com/">Moment.js 2.31.0</a></li>
+					<li><a target="_top" href="https://github.com/alexanderdickson/waitForImages">waitForImages</a></li>
 					</ul>
 					</li>
 					<li>CSS
 					<ul class="task-list">
-					    <li><a target="_top" href="http://nicolasgallagher.com/pure-css-speech-bubbles">Pure CSS speech bubbles</a></li>
+					<li><a target="_top" href="http://nicolasgallagher.com/pure-css-speech-bubbles">Pure CSS speech bubbles</a></li>
+					</ul>
+					</li>
+					<li>Installer and testing
+					<ul class="task-list">
+					<li><a target="_top" href="https://wixtoolset.org/">WiX Toolset 5</a></li>
+					<li><a target="_top" href="https://xunit.net/">xUnit.net v3</a></li>
+					<li><a target="_top" href="https://github.com/features/actions">GitHub Actions</a></li>
 					</ul>
 					</li>
 					<li>Miscellaneous
 					<ul class="task-list">
-					    <li><a target="_top" href="https://en.sklep.unizeto.pl/test_certificates">Free Open Source Code Signing Certificate</a></li>
-					    <li><a target="_top" href="http://iconverticons.com/online/">Windows icons converted with iconverticons</a></li>
-					</ul>
-					</li>
-					<li>
-					<a target="_top" href="http://nsis.sourceforge.net/Main_Page">NSIS installer</a>
-
-					<ul class="task-list">
-					<li><a target="_top" href="http://muldersoft.com/docs/stdutils_readme.html#e5717960">StdUtils NSIS</a></li>
+					<li><a target="_top" href="http://iconverticons.com/online/">Windows icons converted with iconverticons</a></li>
 					</ul>
 					</li>
 					</ul>
@@ -835,7 +837,8 @@
 					<h2>
 					<a target="_top" id="user-content-license" class="anchor" href="#license" aria-hidden="true"><span class="octicon octicon-link"></span></a>License</h2>
 
-					<p>Copyright (C) 2005-2015 Marijn Kampf </p>
+					<p>Copyright (C) 2005-2020 Marijn Kampf<br/>
+					Copyright (C) 2026 Mike Pautler (RPS 5 changes)</p>
 
 					<p>Random Photo Screensaver is free software (<a target="_top" href="http://www.gnu.org/philosophy/free-sw.html">http://www.gnu.org/philosophy/free-sw.html</a>); you can redistribute it and/or modify it under the terms of the GNU General Public License (<a target="_top" href="http://www.gnu.org/licenses/gpl.html">http://www.gnu.org/licenses/gpl.html</a>) as published by the Free Software Foundation; either version 3 of the License, or (at your option) any later version.</p>
 
