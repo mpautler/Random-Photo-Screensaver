@@ -218,7 +218,22 @@ public sealed class ConfigWindow : IDisposable
             }
             Thread.Sleep(500);
         }
-        throw new TimeoutException("Settings page not loaded within " + StartTimeout.TotalSeconds + " s. " + lastError);
+        throw new TimeoutException("Settings page not loaded within " + StartTimeout.TotalSeconds + " s. " + lastError + " " + Diagnose());
+    }
+
+    /// <summary>What the program shows when the page doesn't come up (a message box, no WebView2 processes, ...).</summary>
+    string Diagnose()
+    {
+        try
+        {
+            process.Refresh();
+            int webViews = Process.GetProcessesByName("msedgewebview2").Length;
+            return $"[RPS5 running: {!process.HasExited}; window: '{process.MainWindowTitle}'; msedgewebview2 processes: {webViews}]";
+        }
+        catch (Exception e)
+        {
+            return "[" + e.Message + "]";
+        }
     }
 
     ClientWebSocket? Connect()

@@ -58,6 +58,24 @@ jobs:
       - name: Unit tests
         run: dotnet test --project RPS.Tests\RPS.Tests.csproj --no-build -- --filter-not-trait "Category=EndToEnd"
 
+      # The settings page is a WebView2 control. Windows 11 ships the WebView2 Runtime; the Windows Server runner
+      # image may not, so install the Evergreen Runtime (Microsoft's bootstrapper; skipped if it is there already).
+      - name: Install the WebView2 Runtime
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $before = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          "WebView2 Runtime before: $(if ($before) { $before } else { 'not installed' })"
+          if (-not $before -or $before -eq '0.0.0.0') {
+            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            Start-Process $setup -ArgumentList '/silent', '/install' -Wait
+          }
+          $after = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          "WebView2 Runtime: $after"
+          if (-not $after -or $after -eq '0.0.0.0') { throw 'WebView2 Runtime not installed' }
+
       # Start the real program (RPS5.exe /c) with WebView2 on throwaway data folders
       - name: End-to-end tests
+        timeout-minutes: 20
         run: dotnet test --project RPS.Tests\RPS.Tests.csproj --no-build -- --filter-trait "Category=EndToEnd"
