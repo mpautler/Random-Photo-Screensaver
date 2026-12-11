@@ -23,6 +23,35 @@ public class PhotosTabTests
         Assert.True(window.Eval<bool>("$('#filtersSection').is(':visible')"));
     }
 
+    /// <summary>
+    /// A saved folder inside a hidden folder (AppData is hidden on a default install) is shown in the tree and kept
+    /// when the folder list is rebuilt from the tree; it used to drop out as soon as any box was ticked.
+    /// </summary>
+    [Fact]
+    public void AFolderInsideAHiddenFolder_IsKept_WhenTheTreeChanges()
+    {
+        using var data = new TestDataFolder();
+        string hidden = Path.Combine(data.Folder, "hidden parent");
+        string inside = Path.Combine(hidden, "holiday photos");
+        Directory.CreateDirectory(inside);
+        File.SetAttributes(hidden, File.GetAttributes(hidden) | FileAttributes.Hidden);
+        data.SetSetting("folders", data.Photos + "\r\n" + inside);
+        using (var window = ConfigWindow.Open(data))
+        {
+            Assert.True(window.Eval<bool>(Js("getFancytreeNodeFromFullPath({0}) != null", inside)), "not in the tree");
+            // Untick and tick the other folder, as a user does: the list is rebuilt from the tree
+            window.Eval<string>(Js("var n = getFancytreeNodeFromFullPath({0}); n.setSelected(false); n.setSelected(true); updateFoldersFromTree($.ui.fancytree.getTree('#foldersFancyTree')); 'ok'", data.Photos));
+            var folders = window.Eval<string>("$('#folders').val()").Split('\n').Select(f => f.Trim().TrimEnd('\\')).ToArray();
+            Assert.Contains(folders, f => f.Equals(inside, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(folders, f => f.Equals(data.Photos, StringComparison.OrdinalIgnoreCase));
+            window.CloseWithEscape();
+        }
+        Assert.Contains(data.ReadSettings()["folders"]!.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries),
+                        f => f.TrimEnd('\\').Equals(inside, StringComparison.OrdinalIgnoreCase));
+    }
+
+    static string Js(string format, string path) => string.Format(format, Newtonsoft.Json.JsonConvert.SerializeObject(path));
+
     [Fact]
     public void Summary_SaysWhenTheIndexIsEmpty()
     {

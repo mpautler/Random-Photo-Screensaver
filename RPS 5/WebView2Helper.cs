@@ -42,10 +42,20 @@ namespace RPS
                 Debug.WriteLine($"WebView2 UserDataFolder: {userDataFolder}");
                 Directory.CreateDirectory(userDataFolder);
 
+                var options = new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions();
+                // Test runs (RPS_DATA_FOLDER set) pass browser arguments such as the remote debugging port through
+                // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. WebView2 reads that variable itself on most PCs, but not on
+                // every Windows install (it was dropped on the GitHub Actions runner), so hand it over explicitly.
+                if (Constants.DataFolderOverride != null)
+                {
+                    string testArguments = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
+                    if (!string.IsNullOrWhiteSpace(testArguments)) options.AdditionalBrowserArguments = testArguments;
+                }
+
                 var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(
                     null, // browser executable folder (null = auto-detect)
                     userDataFolder,
-                    new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions());
+                    options);
 
                 await _webView.EnsureCoreWebView2Async(environment);
                 Debug.WriteLine("WebView2 EnsureCoreWebView2Async completed successfully");

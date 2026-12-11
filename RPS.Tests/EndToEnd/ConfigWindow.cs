@@ -151,13 +151,15 @@ public sealed class ConfigWindow : IDisposable
 
     readonly Process process;
     readonly int port;
+    readonly string dataFolder;
     ClientWebSocket? socket;
     int nextId;
 
-    ConfigWindow(Process process, int port)
+    ConfigWindow(Process process, int port, string dataFolder)
     {
         this.process = process;
         this.port = port;
+        this.dataFolder = dataFolder;
     }
 
     /// <summary>Starts /c and waits until the settings are shown on the page (version filled in, filters read).</summary>
@@ -169,7 +171,7 @@ public sealed class ConfigWindow : IDisposable
         var start = new ProcessStartInfo(exe, "/c") { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
         start.Environment["RPS_DATA_FOLDER"] = data.Folder;
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=" + port;
-        var window = new ConfigWindow(Process.Start(start)!, port);
+        var window = new ConfigWindow(Process.Start(start)!, port, data.Folder);
         try
         {
             window.WaitUntilLoaded();
@@ -218,7 +220,48 @@ public sealed class ConfigWindow : IDisposable
             }
             Thread.Sleep(500);
         }
-        throw new TimeoutException("Settings page not loaded within " + StartTimeout.TotalSeconds + " s. " + lastError);
+        throw new TimeoutException("Settings page not loaded within " + StartTimeout.TotalSeconds + " s. " + lastError + " " + Diagnose());
+    }
+
+    /// <summary>What the program shows when the page doesn't come up (a message box, no WebView2 processes, ...).</summary>
+    string Diagnose()
+    {
+        try
+        {
+            process.Refresh();
+            int webViews = Process.GetProcessesByName("msedgewebview2").Length;
+            string text = $"[RPS5 running: {!process.HasExited}; window: '{process.MainWindowTitle}'; msedgewebview2 processes: {webViews}";
+            // Was the debugging port passed to the browser, and did it open one? (WebView2 writes the port it listens on)
+            foreach (string f in Directory.GetFiles(Path.Combine(dataFolder, "WebView2"), "DevToolsActivePort", SearchOption.AllDirectories))
+                text += "; DevToolsActivePort: " + File.ReadAllText(f).Replace('\n', ' ').Trim();
+            text += "; WEBVIEW2 env: " + string.Join(", ", Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(k => k.StartsWith("WEBVIEW2", StringComparison.OrdinalIgnoreCase)));
+            try
+            {
+                var browser = BrowserCommandLine();
+                text += "; browser: " + (browser == null ? "(not found)" : browser.Length > 600 ? browser.Substring(0, 600) : browser);
+            }
+            catch (Exception e)
+            {
+                text += "; browser: " + e.Message;
+            }
+            return text + "]";
+        }
+        catch (Exception e)
+        {
+            return "[" + e.Message + "]";
+        }
+    }
+
+    /// <summary>The command line of this window's WebView2 browser process (the one without --type=).</summary>
+    string? BrowserCommandLine()
+    {
+        var psi = new ProcessStartInfo("powershell.exe",
+            "-NoProfile -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='msedgewebview2.exe'\\\" | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match [regex]::Escape('" + dataFolder.Replace("'", "''") + "') } | Select-Object -First 1 -ExpandProperty CommandLine\"")
+        { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+        using var p = Process.Start(psi)!;
+        string output = p.StandardOutput.ReadToEnd().Trim();
+        p.WaitForExit(15000);
+        return output.Length > 0 ? output : null;
     }
 
     ClientWebSocket? Connect()

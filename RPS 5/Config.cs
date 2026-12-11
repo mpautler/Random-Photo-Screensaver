@@ -784,6 +784,7 @@ namespace RPS {
 
             // One "Network" branch for all network folders (#18; it used to get one per folder)
             jsonFolder network = null;
+            var loadedFolders = new HashSet<jsonFolder>();
             foreach (string folder in Convert.ToString(this.getPersistant("folders")).Split(new string[] { Environment.NewLine, "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)) {
                 if (folder.StartsWith("\\\\")) {
                     string[] parts = folder.Split(new string[] { "\\" }, StringSplitOptions.RemoveEmptyEntries);
@@ -819,16 +820,27 @@ namespace RPS {
                     string[] parts = folder.Split(new string[] { "\\" }, StringSplitOptions.RemoveEmptyEntries);
 
                     int i = 0;
+                    jsonFolder parent = null;
                     while (i < parts.Length) {
                         string key = parts[i].ToLower();
                         if (key.IndexOf(':') > -1) key = key.ToUpper() + "\\";
+                        parent = node;
                         jsonFolder newNode = node.hasChild(key);
 
                         if (newNode == null) {
-                            // Add children if not found
-                            node.children.AddRange(this.getFolder(basePath));
-                            node = node.hasChild(key);
-                            if (node == null) break; // Escape while loop if still not found
+                            // Add children if not found (once per folder: later saved folders may pass through it too)
+                            if (loadedFolders.Add(node)) node.children.AddRange(this.getFolder(basePath));
+                            newNode = node.hasChild(key);
+                            if (newNode == null) {
+                                // Not listed: a hidden folder (such as AppData) or one that isn't there right now.
+                                // Show it anyway, or it would drop out of the folders setting as soon as the list is
+                                // rebuilt from the tree.
+                                newNode = new jsonFolder(key.EndsWith("\\") ? key : parts[i]);
+                                newNode.key = key;
+                                newNode.lazy = true;
+                                node.children.Add(newNode);
+                            }
+                            node = newNode;
                         } else {
                             node = newNode;
                         }
@@ -838,6 +850,13 @@ namespace RPS {
                         i++;
                     }
                     if (node != null) node.selected = true;
+                    if (parent != null && parent != computer && parent.hasChild("dummy") == null) {
+                        // Keeps the parent from counting as selected when this is its only subfolder (the folder
+                        // would be saved as its parent once the list is rebuilt from the tree)
+                        jsonFolder dummy = new jsonFolder("dummy");
+                        dummy.extraClasses = "hidden";
+                        parent.children.Add(dummy);
+                    }
                 }
             }
             return JsonConvert.SerializeObject(folders);

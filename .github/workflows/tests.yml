@@ -1,0 +1,87 @@
+name: Tests
+
+# Runs the test suite on every pull request and on pushes to master.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+
+jobs:
+  test:
+    name: Unit and end-to-end tests
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # RPS5 is a 32-bit (x86) app and the tests run as x86 too, so they need the 32-bit runtime,
+      # which the runner image doesn't have.
+      - name: Install the 32-bit .NET 10 runtime
+        shell: pwsh
+        run: |
+          $dir = Join-Path ${env:ProgramFiles(x86)} 'dotnet'
+          $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+          Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
+          & $script -Channel 10.0 -Runtime dotnet -Architecture x86 -InstallDir $dir
+          & $script -Channel 10.0 -Runtime windowsdesktop -Architecture x86 -InstallDir $dir
+          "DOTNET_ROOT_X86=$dir" >> $env:GITHUB_ENV
+          Get-ChildItem (Join-Path $dir 'shared') | ForEach-Object { "$($_.Name): $((Get-ChildItem $_.FullName).Name -join ', ')" }
+
+      # The build downloads ExifTool and checks its SHA-256 (RPS 5.csproj); keep it between runs
+      - name: Cache ExifTool
+        uses: actions/cache@v4
+        with:
+          path: RPS 5/vendor
+          key: exiftool-${{ hashFiles('RPS 5/RPS 5.csproj') }}
+
+      - name: Build
+        run: dotnet build RPS.Tests\RPS.Tests.csproj -c Debug -nologo
+
+      - name: Unit tests
+        run: dotnet test --project RPS.Tests\RPS.Tests.csproj --no-build -- --filter-not-trait "Category=EndToEnd"
+
+      # The settings page is a WebView2 control. Windows 11 ships the WebView2 Runtime; the Windows Server runner
+      # image may not, so install the Evergreen Runtime (Microsoft's bootstrapper; skipped if it is there already).
+      - name: Install the WebView2 Runtime
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $before = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          "WebView2 Runtime before: $(if ($before) { $before } else { 'not installed' })"
+          if (-not $before -or $before -eq '0.0.0.0') {
+            $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+            Start-Process $setup -ArgumentList '/silent', '/install' -Wait
+          }
+          $after = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          "WebView2 Runtime: $after"
+          if (-not $after -or $after -eq '0.0.0.0') { throw 'WebView2 Runtime not installed' }
+          # Policies can override the browser arguments the tests pass (remote debugging port)
+          foreach ($p in 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2', 'HKCU:\SOFTWARE\Policies\Microsoft\Edge\WebView2',
+                         'HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'HKLM:\SOFTWARE\WOW6432Node\Policies\Microsoft\Edge') {
+            if (Test-Path $p) { "Policy $p"; Get-ChildItem $p -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }; (Get-ItemProperty $p | Out-String).Trim() }
+          }
+          Get-ChildItem env: | Where-Object Name -like 'WEBVIEW2*' | ForEach-Object { "env $($_.Name)=$($_.Value)" }
+
+      # Start the real program (RPS5.exe /c) with WebView2 on throwaway data folders
+      - name: End-to-end tests
+        timeout-minutes: 20
+        run: dotnet test --project RPS.Tests\RPS.Tests.csproj --no-build -- --filter-trait "Category=EndToEnd"

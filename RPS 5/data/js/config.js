@@ -615,7 +615,11 @@ function initFancyTreeTransitions() {
 // The folders setting from the ticked folders in the tree
 function updateFoldersFromTree(tree) {
 	var selRootKeys = $.map(tree.getSelectedNodes(true), function(node) { return node.key; });
-	var folders = [];
+	// Saved folders the tree has no entry for (it couldn't show them) are kept, not dropped
+	var folders = $.grep($("#folders").val().split("\n"), function(line) {
+		line = line.trim();
+		return line != "" && getFancytreeNodeFromFullPath(line) == null;
+	});
 	$.each(tree.getSelectedNodes(), function() {
 		if (selRootKeys.indexOf(this.key) > -1) {
 			// Tidy doubled backslashes, but keep the two that start a network path (\\server\share)
