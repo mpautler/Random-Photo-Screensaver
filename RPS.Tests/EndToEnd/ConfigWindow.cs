@@ -53,6 +53,72 @@ public sealed class TestDataFolder : IDisposable
         command.ExecuteNonQuery();
     }
 
+    public string StoreFile => Path.Combine(Folder, "store.sqlite");
+    public string MetaFile => Path.Combine(Folder, "meta.sqlite");
+
+    /// <summary>
+    /// A photo index as the program writes it (tables from its own definitions): <paramref name="photos"/> photos with
+    /// metadata, all marked shown in this "every photo once" round.
+    /// </summary>
+    public void SeedIndex(int photos)
+    {
+        var constants = typeof(RPS.Screensaver).Assembly.GetType("RPS.Constants")!;
+        string Sql(string field)
+        {
+            var definition = constants.GetField(field, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+            return (string)definition.GetType().GetMethod("CreateTableSQL")!.Invoke(definition, null)!;
+        }
+        using (var store = new SqliteConnection("Data Source=" + StoreFile + ";Pooling=False"))
+        {
+            store.Open();
+            Exec(store, Sql("FileNodesDefinition"));
+            Exec(store, "CREATE TABLE IF NOT EXISTS Shown (id INTEGER PRIMARY KEY);");
+            for (int i = 1; i <= photos; i++)
+            {
+                string path = Path.Combine(Photos, "photo" + i + ".jpg");
+                using var insert = new SqliteCommand("INSERT INTO FileNodes (path, parentpath, filename) VALUES (@p, @pp, @f); INSERT INTO Shown (id) VALUES (last_insert_rowid());", store);
+                insert.Parameters.AddWithValue("@p", path);
+                insert.Parameters.AddWithValue("@pp", Photos + "\\");
+                insert.Parameters.AddWithValue("@f", Path.GetFileName(path));
+                insert.ExecuteNonQuery();
+            }
+        }
+        using (var meta = new SqliteConnection("Data Source=" + MetaFile + ";Pooling=False"))
+        {
+            meta.Open();
+            Exec(meta, Sql("MetadataDefinition"));
+            for (int i = 1; i <= photos; i++)
+            {
+                using var insert = new SqliteCommand("INSERT INTO Metadata (id, `all`, taken) VALUES (@id, @all, '2020-01-01 10:00:00');", meta);
+                insert.Parameters.AddWithValue("@id", i);
+                insert.Parameters.AddWithValue("@all", "Model\tTest camera");
+                insert.ExecuteNonQuery();
+            }
+        }
+    }
+
+    /// <summary>Rows in the photo index, its metadata and the "every photo once" round, and the last id handed out.</summary>
+    public (long photos, long metadata, long shown, long lastId) IndexCounts()
+    {
+        long Scalar(SqliteConnection c, string sql)
+        {
+            using var command = new SqliteCommand(sql, c);
+            return Convert.ToInt64(command.ExecuteScalar() ?? 0L);
+        }
+        using var store = new SqliteConnection("Data Source=" + StoreFile + ";Mode=ReadOnly;Pooling=False");
+        store.Open();
+        using var meta = new SqliteConnection("Data Source=" + MetaFile + ";Mode=ReadOnly;Pooling=False");
+        meta.Open();
+        return (Scalar(store, "SELECT COUNT(*) FROM FileNodes"), Scalar(meta, "SELECT COUNT(*) FROM Metadata"),
+                Scalar(store, "SELECT COUNT(*) FROM Shown"), Scalar(store, "SELECT IFNULL((SELECT seq FROM sqlite_sequence WHERE name = 'FileNodes'), 0)"));
+    }
+
+    public void SetSetting(string key, string value)
+    {
+        using var c = Open();
+        Set(c, key, value);
+    }
+
     /// <summary>Every setting stored in settings.sqlite, as text (null for NULL).</summary>
     public Dictionary<string, string?> ReadSettings()
     {

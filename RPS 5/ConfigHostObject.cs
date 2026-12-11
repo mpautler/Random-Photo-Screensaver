@@ -82,6 +82,16 @@ namespace RPS
             return _config.jsGetYearCounts();
         }
 
+        public string jsCheckNetworkFolder(string input, int id)
+        {
+            return _config.jsCheckNetworkFolder(input, id);
+        }
+
+        public string jsGetIndexSummary(string filterSql)
+        {
+            return _config.jsGetIndexSummary(filterSql);
+        }
+
         public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom)
         {
             return _config.jsQuickFilterSql(years, yearsHide, months, monthsHide, custom);
@@ -109,6 +119,12 @@ namespace RPS
         public void jsClearFilter(string jsDummy)
         {
             _config.BeginInvoke(new Action(() => _config.jsClearFilter(jsDummy)));
+        }
+
+        /// <summary>"Reset photo index" (#16); returns the message for the page. Doesn't call back into the page.</summary>
+        public string jsResetIndex(string jsDummy)
+        {
+            return _config.jsResetIndex(jsDummy);
         }
 
         public string getInitialFoldersJSON(bool dumdum)

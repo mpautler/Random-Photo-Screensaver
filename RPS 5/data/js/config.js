@@ -441,7 +441,7 @@ Filters.prototype.editorAddLine = function(line) {
 	});
 
 	$("#l_" + this.editorCount + " .columns").change();
-	$("#filterNrLines").val($("#tabFilters .filterLine").length-1);
+	$("#filterNrLines").val($("#filtersSection .filterLine").length-1);
 	settingChanged($("#filterNrLines")[0]);
 };
 
@@ -522,21 +522,7 @@ function initFancyTreeFolder() {
 			//$("#echoSelectionRootKeys3").text(selRootKeys.join(", "));
 			//$("#echoSelectionRoots3").text(selRootNodes.join(", "));
 
-			var folders = [];
-
-			$.each(data.tree.getSelectedNodes(), function() {
-				if (selRootKeys.indexOf(this.key) > -1) {
-					var folder = getFullPathFromFancytreeNode(this);
-					folders.push(folder);
-					this.extraClasses = "root-node";
-				} else {
-					this.extraClasses = "not-root-node";
-				}
-				this.renderTitle();
-			});
-			$("#folders").text(folders.join("\n").replace(/\\\\/g, "\\"));
-			settingChanged($("#folders")[0]);
-			updateExcludedFolders();
+			updateFoldersFromTree(data.tree);
 		},
 		dblclick: function(event, data) {
 			data.node.toggleSelected();
@@ -624,6 +610,92 @@ function initFancyTreeTransitions() {
 		cookieId: "fancytree-Cb4",
 		idPrefix: "fancytree-Cb4-"
 	});
+}
+
+// The folders setting from the ticked folders in the tree
+function updateFoldersFromTree(tree) {
+	var selRootKeys = $.map(tree.getSelectedNodes(true), function(node) { return node.key; });
+	var folders = [];
+	$.each(tree.getSelectedNodes(), function() {
+		if (selRootKeys.indexOf(this.key) > -1) {
+			// Tidy doubled backslashes, but keep the two that start a network path (\\server\share)
+			var folder = getFullPathFromFancytreeNode(this);
+			folders.push(folder.substring(0, 2) + folder.substring(2).replace(/\\\\+/g, "\\"));
+			this.extraClasses = "root-node";
+		} else {
+			this.extraClasses = "not-root-node";
+		}
+		this.renderTitle();
+	});
+	$("#folders").val(folders.join("\n"));
+	settingChanged($("#folders")[0]);
+	updateExcludedFolders();
+}
+
+// Ticks a folder (C:\... or \\server\share\...) in the tree, adding it if the tree doesn't show it (#18)
+function addFolderToTree(path) {
+	var tree = $.ui.fancytree.getTree("#foldersFancyTree");
+	if (!$("#tree").is(":visible")) {
+		// Folder list (text) shown: add the line there; the tree is rebuilt from it on switching back
+		var list = $("#folders").val().trim();
+		$("#folders").val((list ? list + "\n" : "") + path);
+		settingChanged($("#folders")[0]);
+		return true;
+	}
+	var node = getFancytreeNodeFromFullPath(path, true);
+	if (node == null) return false;
+	if (path.substring(0, 2) == "\\\\") node.lazy = true; // its subfolders are listed when opened
+	node.setSelected(true);
+	node.makeVisible();
+	updateFoldersFromTree(tree);
+	return true;
+}
+
+var networkCheckId = 0;
+
+function showNetworkFolderResult(text, kind) {
+	$("#networkFolderResult").removeClass("ok warning checking").addClass(kind || "").text(text).show();
+}
+
+function addNetworkFolder(event) {
+	if (event) event.preventDefault();
+	var input = $("#networkFolderPath").val();
+	if (input.trim() == "") return showNetworkFolderResult("Type the folder's network path first, for example \\\\nas\\photos.", "warning");
+	if (typeof(window.external.jsCheckNetworkFolder) === "undefined") return alert("Can't check network folders in preview browser mode");
+	var r = JSON.parse(window.external.jsCheckNetworkFolder(input, ++networkCheckId));
+	if (r.error) return showNetworkFolderResult(r.error, "warning");
+	$("#networkFolderPath").val(r.path);
+	$("#addNetworkFolder").addClass("disabled");
+	showNetworkFolderResult("Looking for " + r.path + "\u2026", "checking");
+}
+
+// Called from C# when the check of jsCheckNetworkFolder is done
+function networkFolderChecked(json) {
+	var r = JSON.parse(json);
+	if (r.id != networkCheckId) return; // an older check
+	$("#addNetworkFolder").removeClass("disabled");
+	if (r.ok) {
+		addFolderToTree(r.path);
+		$("#networkFolderPath").val("");
+		showNetworkFolderResult("Added " + r.path + ".", "ok");
+	} else {
+		showNetworkFolderResult(r.message, "warning");
+		if (r.status == "Unreachable" || r.status == "AccessDenied") {
+			// e.g. a NAS that is asleep now: it's fine to add it and let the screensaver try later
+			$("<a href='#' class='addAnyway'>Add it anyway</a>").data("path", r.path).appendTo($("#networkFolderResult").append(" "));
+		}
+	}
+}
+
+function browseFolder(event) {
+	event.preventDefault();
+	if (typeof(window.external.jsFolderBrowserDialog) === "undefined") return alert("Can't browse for folders in preview browser mode");
+	var start = $("#networkFolderPath").val().trim();
+	var path = window.external.jsFolderBrowserDialog(start);
+	if (path && path != start) {
+		addFolderToTree(path);
+		showNetworkFolderResult("Added " + path + ".", "ok");
+	}
 }
 
 function getChildFromPathElements(pathElements, node, addNode) {
@@ -793,6 +865,7 @@ function applyFilter() {
 	var key = filters.findKey(NaturalText.currentFilter);
 	$("#filter").val(combinedFilterSql(filters.asSql(filters.filters[key])));
 	settingChanged($("#filter")[0]);
+	setTimeout(updatePhotosSummary, 0);
 	if (typeof(window.external.jsApplyFilter) !== "undefined") {
 		return window.external.jsApplyFilter($("#filter").val());
 	} else {
@@ -802,11 +875,36 @@ function applyFilter() {
 
 function clearFilter() {
 //	$("#useFilter").attr("checked", false);
+	setTimeout(updatePhotosSummary, 0);
 	if (typeof(window.external.jsClearFilter) !== "undefined") {
 		return window.external.jsClearFilter("dummy");
 	} else {
 		return alert("Can't clear filter in preview browser mode");
 	}
+}
+
+// Photos tab (#17): photos in the index, and how many the filters show
+function updatePhotosSummary() {
+	if (typeof(window.external.jsGetIndexSummary) === "undefined") return;
+	var use = $("#useFilter").prop("checked");
+	var r;
+	try {
+		r = JSON.parse(window.external.jsGetIndexSummary(use ? $("#filter").val() : ""));
+	} catch (e) {
+		return;
+	}
+	if (r.error) return $("#photosSummary").hide();
+	function n(x) { return Number(x).toLocaleString(); }
+	var text;
+	if (r.photos == 0) {
+		text = "No photos in the index yet: they are added when the screensaver scans your folders.";
+	} else {
+		text = n(r.photos) + (r.photos == 1 ? " photo or video" : " photos and videos") + " in the index";
+		if (!use) text += "; filters are off, so all of them are shown.";
+		else if (r.shown != null) text += "; the filters show " + n(r.shown) + ".";
+		else text += "; filters are on.";
+	}
+	$("#photosSummary").text(text).show();
 }
 
 function checkRawConverter() {
@@ -865,6 +963,7 @@ function persistantConfigLoaded() {
 	filters.setFilterListValue($("#wallpaperSourceFilterValue").val());
 	updateQuickFilterDisplay();
 	updateDeleteKeyOptions();
+	setTimeout(updatePhotosSummary, 0);
 }
 
 // Delete key sub-options only apply with the delete key on; the zip name only with soft delete (subOptions)
@@ -935,25 +1034,37 @@ $(function(){
 		$(this).addClass('current'); //add current class on clicked tab title
 	});
 
-	if (window.location.hash.length > 0) {
-		var tab = window.location.hash.replace("#tab", "").replace("#", "");
+	// Opens a tab by name ("filters", "#tabMedia", ...). Folders and Filters are one tab, Photos (#17): the old
+	// names still work and scroll to their section.
+	function openTab(name) {
+		var tab = name.replace("#tab", "").replace("#", "");
 		tab = "tab" + tab.charAt(0).toUpperCase() + tab.substr(1).toLowerCase();
-		$("#tabs").find("[data-tab='" + tab + "']").click();
+		var section = { tabFilters: "#filtersSection", tabPhotos: null, tabFolders: null };
+		var target = tab in section ? "tabFolders" : tab;
+		$("#tabs").find("[data-tab='" + target + "']").click();
+		if (section[tab]) $(section[tab])[0].scrollIntoView();
+	}
+
+	if (window.location.hash.length > 0) {
+		openTab(window.location.hash);
 	} else {
 		tabs.first().click();
 	}
 
 	// Select a tab and highlights a field
 	$(".goToTab").click(function() {
-		var highlight = null;
-		var tab = this.href.slice(this.href.lastIndexOf('#')+1);
-		highlight = $(this).data("highlight");//hash[1];//.split(",");
-
-		tab = "tab" + tab.charAt(0).toUpperCase() + tab.substr(1).toLowerCase();
-		$("#tabs").find("[data-tab='" + tab + "']").click();
+		var highlight = $(this).data("highlight");
+		openTab(this.href.slice(this.href.lastIndexOf('#')+1));
 		if (highlight != null) {
 			$(highlight).highlightSlow();
 		}
+	});
+
+	// Photos tab: links to its sections
+	$(".sectionLinks a").click(function(event) {
+		event.preventDefault();
+		var target = $(this.getAttribute("href"))[0];
+		if (target) target.scrollIntoView();
 	});
 
 	//$("#tabs").find("[data-tab='tabFilters']").click();
@@ -1167,6 +1278,17 @@ $(function(){
 		clearFilter();
 	});
 
+	// Media > Advanced settings > Reset photo index (#16)
+	$("#resetIndex").click(function(e) {
+		e.preventDefault();
+		if (typeof(window.external.jsResetIndex) === "undefined") {
+			return alert("Can't reset the photo index in preview browser mode");
+		}
+		if (!confirm("Reset the photo index?\n\nThe list of photos and the metadata read from them are emptied, and your folders are scanned again. Settings, filters and slide history are kept.\n\nReading the metadata again can take hours for a large library.")) return;
+		$("#resetIndexResult").text(window.external.jsResetIndex("dummy")).show();
+		updatePhotosSummary();
+	});
+
 	$(".expandSelected").click(function() {
 		if (!$("#tree").is(":visible")) {
 			$(".toggleTreeTextareas").click();
@@ -1174,6 +1296,20 @@ $(function(){
 		$.each($.ui.fancytree.getTree("#foldersFancyTree").getSelectedNodes(true), function(node){
 			this.makeVisible(true);
 		});
+	});
+
+	// Network folders (#18)
+	$("#addNetworkFolder").click(addNetworkFolder);
+	$("#networkFolderPath").keydown(function(event) {
+		if (event.which === 13) addNetworkFolder(event);
+	});
+	$("#browseFolder").click(browseFolder);
+	$("#networkFolderResult").on("click", ".addAnyway", function(event) {
+		event.preventDefault();
+		var path = $(this).data("path");
+		addFolderToTree(path);
+		$("#networkFolderPath").val("");
+		showNetworkFolderResult("Added " + path + ". The screensaver shows its photos once it can reach it.", "ok");
 	});
 
 	$(".toggleTreeTextareas").click(function() {
@@ -1336,12 +1472,12 @@ function initMonitors(count) {
 	// Assign change / keyups after monitors are initialised.
 	// Quick filter checkboxes are saved through their hidden input (quickFilterYears/quickFilterMonths)
 	// Filter editor lines are saved in the filters setting, not one setting per box
-	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input").change(function() {
+	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input, #networkFolderPath").change(function() {
 		settingChanged(this);
 	});
 
 	// ToDo: Test whether this slows down text entry?
-	$("input[type=text],textarea").not("#filterLines :input").keyup(function() {
+	$("input[type=text],textarea").not("#filterLines :input, #networkFolderPath").keyup(function() {
 		settingChanged(this);
 	});
 

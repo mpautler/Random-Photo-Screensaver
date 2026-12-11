@@ -8,7 +8,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
 using System.Security.Principal;
-using Microsoft.VisualBasic.FileIO;
 using System.Drawing;
 using Newtonsoft.Json;
 using System.Management;
@@ -379,6 +378,30 @@ namespace RPS {
             return false;
         }
 
+        /// <summary>
+        /// /r: empties the photo index and metadata (settings, filters and history are kept); it is rebuilt the next time
+        /// the screensaver starts. Refused while another copy of RPS has the databases open. Exit code 0 when done, 1 if
+        /// not. <paramref name="quiet"/> (/r /q): no message box.
+        /// </summary>
+        private static void resetIndexFromCommandLine(bool quiet) {
+            string message;
+            bool ok = false;
+            if (Screensaver.singleProcess(Actions.Config)) {
+                message = "Random Photo Screensaver is running (the screensaver, its preview or the settings window). Close it, then run /r again.";
+            } else {
+                try {
+                    FileDatabase.ResetIndexFiles();
+                    ok = true;
+                    message = "The photo index was emptied. Settings, filters and history are kept." + Environment.NewLine +
+                              "The folders are scanned and the photos' metadata read again the next time the screensaver starts.";
+                } catch (Exception e) {
+                    message = "The photo index couldn't be reset: " + e.Message;
+                }
+            }
+            Environment.ExitCode = ok ? 0 : 1;
+            if (!quiet) MessageBox.Show(message, AppSettings.Name, MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+
         private static void setAsCurrentScreensaver(string path) {
             if (File.Exists(path)) {
                 StringBuilder buffer = new StringBuilder(512);
@@ -394,27 +417,26 @@ namespace RPS {
             }
         }
 
-        private void DoWorkDeleteFile(object sender, DoWorkEventArgs e) {
-            //            Debug.WriteLine(this.config.getPersistant("folders"));
-            BackgroundWorker worker = sender as BackgroundWorker;
-            // Lower priority to ensure smooth working of main screensaver
-            System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal;
-            int monitorId = Convert.ToInt32(((object[])(e.Argument))[0]);
-            string filename = Convert.ToString(((object[])(e.Argument))[1]);
-            int i = 0;
-            while (File.Exists(filename) && i < 100) {
-                i++;
+        /// <summary>
+        /// Delete key, "Move to the Recycle Bin": in the background, without Windows dialogs (#19: a read-only folder
+        /// showed "File Access Denied" up to 100 times, and Cancel didn't stop it). The result is shown on the slide.
+        /// </summary>
+        private void recycleFile(int monitorId, string filename, bool permanent) {
+            var thread = new Thread(() => {
+                RecycleResult result;
                 try {
-                    FileSystem.DeleteFile(filename, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
-                    this.fileNodes.deleteFromDB(filename);
-                } catch (ArgumentNullException) {
-                    this.showInfoOnMonitorLater(monitorId, "Nothing to delete");
-                } catch (Exception) {
-                    // (The original used the retry count as the monitor number here)
-                    if (this.monitors[monitorId].imagePath() == filename) this.showInfoOnMonitorLater(monitorId, "Deleting\n"+Path.GetFileName(filename));
-				    Thread.Sleep(1000);
+                    result = Recycler.Delete(filename, permanent);
+                } catch (Exception e) {
+                    result = new RecycleResult { Success = false, Message = "'" + Path.GetFileName(filename) + "' was not deleted: " + e.Message };
                 }
-            }
+                if (result.Success && this.fileNodes != null) {
+                    try { this.fileNodes.deleteFromDB(filename); } catch (Exception e) { Debug.WriteLine("delete deleteFromDB: " + e.Message); }
+                }
+                this.showInfoOnMonitorLater(monitorId, result.Message, !result.Success);
+            });
+            thread.IsBackground = true;
+            thread.Priority = ThreadPriority.BelowNormal; // keeps the slideshow smooth (the original lowered the whole process, for good)
+            thread.Start();
         }
 
         /// <summary>Soft deletes run one at a time in the background (see <see cref="Retirer"/>).</summary>
@@ -996,22 +1018,29 @@ namespace RPS {
                                         bool deleteFile = true;
                                         string filename = this.monitors[i].imagePath();
                                         if (filename != null && filename.Length > 0 && File.Exists(filename)) {
+                                            // Network shares and removable drives have no Recycle Bin: Windows deletes from them for good
+                                            bool permanent = !retire && !Recycler.HasRecycleBin(filename);
+                                            if (permanent && !confirm) {
+                                                // Never delete for good without asking
+                                                this.showInfoOnMonitorLater(i, "'" + Path.GetFileName(filename) + "' was not deleted: its drive has no Recycle Bin. Use soft delete, or turn on the confirm dialog (Settings > Keyboard and mouse)", true);
+                                                continue;
+                                            }
                                             if (confirm) {
                                                 Cursor.Show();
                                                 this.monitors[i].Focus();
                                                 string question = retire
                                                     ? "Move '" + Path.GetFileName(filename) + "' into " + zipName + " in its folder?" + Environment.NewLine + "It won't be shown any more; unzip it to bring it back."
-                                                    : "Are you sure you want to delete '" + Path.GetFileName(filename) + "'?";
-                                                deleteFile = DialogResult.Yes == MessageBox.Show(question, retire ? "Confirm Soft Delete" : "Confirm File Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation);
+                                                    : permanent
+                                                        ? "'" + Path.GetFileName(filename) + "' is on a network or removable drive, which has no Recycle Bin." + Environment.NewLine + "Delete it permanently?"
+                                                        : "Are you sure you want to delete '" + Path.GetFileName(filename) + "'?";
+                                                deleteFile = DialogResult.Yes == MessageBox.Show(question, retire ? "Confirm Soft Delete" : permanent ? "Confirm Permanent Delete" : "Confirm File Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Exclamation);
                                                 Cursor.Hide();
                                             }
                                             if (deleteFile) {
                                                 if (retire) {
                                                     this.retireFile(i, filename, zipName);
                                                 } else {
-                                                    BackgroundWorker bgwDeleteFile = new BackgroundWorker();
-                                                    bgwDeleteFile.DoWork += new DoWorkEventHandler(DoWorkDeleteFile);
-                                                    bgwDeleteFile.RunWorkerAsync(new Object[] {i, filename});
+                                                    this.recycleFile(i, filename, permanent);
                                                 }
                                             }
                                         }
@@ -1254,6 +1283,11 @@ namespace RPS {
                     case 'w':
                         action = Actions.Wallpaper;
                     break;
+                    case 'r':
+                        // Reset photo index (#16): empties the photo list and metadata, keeps settings. "/r /q": no message
+                        Screensaver.resetIndexFromCommandLine(arg2 != null && arg2.Trim("-/\\ ".ToCharArray()).Equals("q", StringComparison.OrdinalIgnoreCase));
+                        Application.Exit();
+                        return;
                     case 'x':
                         string wallpaperPath = args[1].Trim("-/\\".ToCharArray());
                         Wallpaper.setWallpaper(wallpaperPath);

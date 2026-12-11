@@ -175,6 +175,27 @@ namespace RPS {
         }
 
 
+        /// <summary>
+        /// "Add network folder" (#18): returns {path} (cleaned up) or {error} at once, and checks the folder in the
+        /// background; the page's networkFolderChecked({id, path, status, message, ok}) gets the result.
+        /// </summary>
+        public string jsCheckNetworkFolder(string input, int id) {
+            string path = NetworkFolders.Normalize(input);
+            if (path == null) {
+                return JsonConvert.SerializeObject(new { error = @"That isn't a folder path. Type a network folder as \\computer\share or \\computer\share\folder." });
+            }
+            Task.Run(() => {
+                NetworkFolderCheck r = NetworkFolders.Check(path);
+                string json = JsonConvert.SerializeObject(new { id, r.path, status = r.status.ToString(), r.message, r.ok });
+                try {
+                    if (!this.IsDisposed && this.IsHandleCreated) this.BeginInvoke(new Action(() => this.browser.PostScript("networkFolderChecked", json)));
+                } catch (InvalidOperationException) {
+                    // Settings window closed meanwhile
+                }
+            });
+            return JsonConvert.SerializeObject(new { path });
+        }
+
         public string jsFolderBrowserDialog(string path) {
             FolderBrowserDialog dialog = new System.Windows.Forms.FolderBrowserDialog();
             dialog.SelectedPath = path;
@@ -248,6 +269,21 @@ namespace RPS {
                 counts = new List<KeyValuePair<string, long>>();
             }
             return JsonConvert.SerializeObject(counts.Select(c => new { year = c.Key, count = c.Value }));
+        }
+
+        /// <summary>
+        /// The summary on the Photos tab (#17): photos in the index, and how many <paramref name="filterSql"/> (the
+        /// page's combined filter, empty when filters are off) shows. JSON {photos, shown} or {error}.
+        /// </summary>
+        public string jsGetIndexSummary(string filterSql) {
+            try {
+                var (photos, matching) = this.screensaver.fileNodes != null
+                    ? this.screensaver.fileNodes.counts(filterSql)
+                    : FileDatabase.CountsFromFiles(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.selectProgramAppDataFolder(Constants.MetadataFileName), filterSql);
+                return JsonConvert.SerializeObject(new { photos, shown = matching });
+            } catch (Exception e) {
+                return JsonConvert.SerializeObject(new { error = e.Message });
+            }
         }
 
         /// <summary>
@@ -633,6 +669,27 @@ namespace RPS {
             }
         }
 
+        /// <summary>
+        /// "Reset photo index" (Media tab, #16): empties the photo index and metadata; settings, filters and history
+        /// stay. Over a running slideshow the folders are scanned again straight away; from the settings window alone
+        /// the index is rebuilt the next time the screensaver starts. Returns the message to show.
+        /// </summary>
+        public string jsResetIndex(string jsDummy) {
+            if (this.screensaver.readOnly) {
+                return "Another copy of Random Photo Screensaver is running (the screensaver, its preview or another settings window). Close it, then reset the photo index.";
+            }
+            try {
+                if (this.screensaver.fileNodes != null) {
+                    this.screensaver.fileNodes.resetIndex();
+                    return "The photo index is being emptied. The folders are scanned and the photos' metadata read again in the background.";
+                }
+                FileDatabase.ResetIndexFiles();
+                return "The photo index was emptied. It is rebuilt the next time the screensaver starts.";
+            } catch (Exception e) {
+                return "The photo index couldn't be reset: " + e.Message;
+            }
+        }
+
         public void jsClearFilter(string jsDummy) {
             this.clearFilter();
             this.setDomValue("useFilter", "false");
@@ -711,6 +768,11 @@ namespace RPS {
                     case DriveType.Removable:
                         if (extraInfo == "") extraInfo += "Removable Disk ";
                         break;
+                    case DriveType.Network:
+                        // Mapped drive: show where it points (#18)
+                        string unc = NetworkFolders.MappedDrivePath(di.Name);
+                        if (unc != null) f.title += " " + unc;
+                        break;
                 }
                 if (extraInfo != "") f.title = extraInfo + f.title;
                 computer.children.Add(f);
@@ -720,24 +782,34 @@ namespace RPS {
                 this.loadPersistantConfig();
             }
 
+            // One "Network" branch for all network folders (#18; it used to get one per folder)
+            jsonFolder network = null;
             foreach (string folder in Convert.ToString(this.getPersistant("folders")).Split(new string[] { Environment.NewLine, "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)) {
-                if (folder.Substring(0, 2) == "\\\\") {
+                if (folder.StartsWith("\\\\")) {
                     string[] parts = folder.Split(new string[] { "\\" }, StringSplitOptions.RemoveEmptyEntries);
-                    int i = 0;
-                    jsonFolder network = new jsonFolder("Network");
-                    folders.Add(network);
+                    if (parts.Length == 0) continue;
+                    if (network == null) {
+                        network = new jsonFolder("Network");
+                        network.expanded = true;
+                        folders.Add(network);
+                    }
                     jsonFolder node = network;
-                    while (i < parts.Length) {
-                        jsonFolder newNode = new jsonFolder(parts[i]);
-                        node.children.Add(newNode);
-                        i++;
-                        if (i == parts.Length) {
+                    for (int i = 0; i < parts.Length; i++) {
+                        jsonFolder newNode = node.hasChild(parts[i].ToLower());
+                        if (newNode == null) {
+                            newNode = new jsonFolder(parts[i]);
+                            node.children.Add(newNode);
+                        }
+                        if (i == parts.Length - 1) {
                             newNode.selected = true;
-                            jsonFolder dummy = new jsonFolder("dummy");
-                            dummy.selected = false;
-                            //dummy.unselectable = false;
-                            dummy.extraClasses = "hidden";
-                            node.children.Add(dummy);
+                            newNode.lazy = newNode.children.Count == 0; // its subfolders are listed when opened
+                            if (node.hasChild("dummy") == null) {
+                                // Keeps the parent from counting as selected when this is its only child
+                                jsonFolder dummy = new jsonFolder("dummy");
+                                dummy.selected = false;
+                                dummy.extraClasses = "hidden";
+                                node.children.Add(dummy);
+                            }
                         }
                         node = newNode;
                     }
@@ -774,14 +846,22 @@ namespace RPS {
 
         public List<jsonFolder> getFolder(string folder) {
             List<jsonFolder> children = new List<jsonFolder>();
-            if (!Directory.Exists(folder)) return children;
-            string[] dirs = Directory.GetDirectories(folder);
+            bool network = NetworkFolders.IsNetworkPath(folder);
+            string[] dirs;
+            if (network) {
+                // A server that is asleep or gone mustn't hang the settings window
+                dirs = NetworkFolders.GetDirectories(folder, NetworkFolders.DefaultTimeout) ?? new string[0];
+            } else {
+                if (!Directory.Exists(folder)) return children;
+                dirs = Directory.GetDirectories(folder);
+            }
             foreach (string dir in dirs) {
                 try {
                     FileInfo fi = new FileInfo(dir);
                     if ((fi.Attributes & FileAttributes.Hidden) != FileAttributes.Hidden) {
                         jsonFolder d = new jsonFolder(fi.Name.ToLower());
-                        d.lazy = (Directory.GetDirectories(dir).Length > 0);
+                        // Over the network, looking inside every subfolder is slow: offer to open each one
+                        d.lazy = network || (Directory.GetDirectories(dir).Length > 0);
                         children.Add(d);
                     }
                 } catch (Exception e) {
@@ -1292,13 +1372,17 @@ namespace RPS {
                 // Hiding
                 if (this.checkTrackChangesChanged()) {
                     if (this.trackChanges["ignoreHiddenFiles"] != this.getPersistant("ignoreHiddenFiles") || this.trackChanges["ignoreHiddenFolders"] != this.getPersistant("ignoreHiddenFolders")) {
-                        this.screensaver.showInfoOnMonitors("Emptying Media Database", true, false);
-                        this.screensaver.fileNodes.purgeMediaDatabase();
-                        this.screensaver.showInfoOnMonitors("Media Database Emptied", true, true);
+                        // Empties the index on the scan's thread once the current scan has stopped, then scans again
+                        try {
+                            this.screensaver.fileNodes.resetIndex();
+                            this.screensaver.showInfoOnMonitors("Photo index emptied: scanning the folders again", true, true);
+                        } catch (Exception ex) {
+                            this.screensaver.showInfoOnMonitors(ex.Message, true, true);
+                        }
                     } else {
                         this.screensaver.showInfoOnMonitors("", true, false);
+                        this.screensaver.fileNodes.restartBackgroundWorkerImageFolder();
                     }
-                    this.screensaver.fileNodes.restartBackgroundWorkerImageFolder();
                 }
             }
             if (this.Visible) {
