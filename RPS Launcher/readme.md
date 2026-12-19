@@ -1,27 +1,16 @@
 Random Photo Screensaver Launcher
 =================================
 
-To avoid installing loads of random files in the Windows folder Random Photo 
-Screensaver 5 (RPS5) uses this launcher. It gets the installation folder from 
-the registry entry:
+The small program Windows runs as the screensaver: `C:\Windows\Random Photo Screensaver.scr`. It keeps the rest of Random Photo Screensaver 5 (RPS 5) out of the Windows folder. It reads the installation folder from the registry:
 
-HKEY_CURRENT_USER\Software\abScreensavers.com\Random Photo Screensaver\installFolder
+`HKEY_LOCAL_MACHINE\Software\abScreensavers.com\Random Photo Screensaver\installFolder` (or the same key under `HKEY_CURRENT_USER`)
 
-and runs the most up to date version of RPS it finds (sorted by Creation Time).
+and starts the newest `RPS*.exe` there (by creation time). When Windows stops the launcher, RPS 5 stops with it.
 
-Installation
-------------
-If you only want to use the screensaver download the latest executable from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver). 
+It uses .NET Framework 4.8, which is part of Windows 10 and 11. The RPS 5 installer includes it. To build only the launcher, from the repository folder:
 
-RPS 5 requires the .NET 10 Desktop Runtime and the Microsoft Edge WebView2 Runtime (included in Windows 11).
+```powershell
+dotnet build "RPS Launcher\RPS Launcher\RPS Launcher.csproj" -c Release
+```
 
-Compiling from source
----------------------
-The following instruction are how to compile RPS from source in Microsoft Visual Studio C# 2013. The Express Edition can be downloaded for free from: http://www.visualstudio.com/downloads/download-visual-studio-vs
-- Download the source files from https://github.com/marijnkampf/Random-Photo-Screensaver/tree/RPS4
-- Open RPS Launcher\RPS Launcher.sln
-- Compile
-
-
-For additional information see: 
-https://github.com/marijnkampf/Random-Photo-Screensaver/blob/master/readme.md
+See the [main readme](https://github.com/mpautler/Random-Photo-Screensaver#readme) for downloads and for building everything.

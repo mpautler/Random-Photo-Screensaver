@@ -1,34 +1,32 @@
-Random Photo Screensaver(tm) 4
+Random Photo Screensaver 5
 ==========================
 
-Random Photo Screensaver 5 (RPS5) is a photo slideshow screensaver written in Visual Studio C#, now upgraded to .NET 10 (LTS). 
+Random Photo Screensaver 5 (RPS 5) shows your photos and videos as a Windows screensaver, on one or more monitors.
 
-Version 5.0 replaces the Internet Explorer engine the app was built on with Microsoft Edge WebView2. It improves stability, updates every component, and adds features such as photos from network drives and new photo and video formats. See [History](#history) for a summary, [Supported formats](#supported-formats) for format changes and [Removed and deprecated features](#removed-and-deprecated-features) for what is no longer available.
+**This is an independent continuation of Random Photo Screensaver 4 by Marijn Kampf.** RPS 5 is developed and released here, in [mpautler/Random-Photo-Screensaver](https://github.com/mpautler/Random-Photo-Screensaver). It started as a fork of [marijnkampf/Random-Photo-Screensaver](https://github.com/marijnkampf/Random-Photo-Screensaver) and isn't affiliated with or endorsed by abScreensavers.com.
 
-Download / preview
-------------------
-You can download the latest executable for Windows 10/11 from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver). This also showcases some of its many features.
+| | RPS 5 (this project) | RPS 4 (the original) |
+|---|---|---|
+| Download | [GitHub Releases](https://github.com/mpautler/Random-Photo-Screensaver/releases/latest) | [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver) |
+| Source | this repository | [marijnkampf/Random-Photo-Screensaver](https://github.com/marijnkampf/Random-Photo-Screensaver) |
+| Built on | .NET 10 and Microsoft Edge WebView2 | .NET Framework and Internet Explorer |
 
-Structure
----------
-RPS consists of two programs. A [launcher](https://github.com/marijnkampf/Random-Photo-Screensaver/tree/master/RPS%20Launcher) that resides in the users' Windows folder and the actual [Random Photo Screensaver](https://github.com/marijnkampf/Random-Photo-Screensaver/tree/master/RPS%204) program that resides in the installation folder including all required libraries. 
-
-I've chosen for this option as it avoids cluttering the Windows folder with loads of files, makes installation of library files easier and avoids creating conflicts with existing library files.
+See [History](#history) for what has changed, [Supported formats](#supported-formats) for the photos and videos it shows, and [Removed and deprecated features](#removed-and-deprecated-features) for what RPS 4 had and RPS 5 doesn't.
 
 Installation
 ------------
-If you only want to use the screensaver download the latest executable from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver). 
+Download `RPS5-<version>-x64.msi` from the [latest release](https://github.com/mpautler/Random-Photo-Screensaver/releases/latest) and run it. It isn't code-signed, so Windows SmartScreen may warn the first time.
 
 **System Requirements:**
 - 64-bit Windows 10 or later (Windows 11 recommended)
 - Microsoft Edge WebView2 Runtime (included with Windows 11 and current Windows 10; setup links to it if it's missing)
 - No separate .NET install: the installer (`RPS5-<version>-x64.msi`) includes the .NET 10 runtime, and the small launcher uses the .NET Framework 4.8 that is part of Windows
 
-**Upgrading from RPS 4.x:** run the 5.0 installer over the existing install. It upgrades in place, keeps the screensaver selected in Windows, and keeps your settings and photo index. Saved extension lists that are still at the old defaults are updated to the formats 5.0 can show (see [Supported formats](#supported-formats)).
+**Upgrading from RPS 4.x:** run the RPS 5 installer over the existing install. It upgrades in place, keeps the screensaver selected in Windows, and keeps your settings and photo index. Saved extension lists that are still at the old defaults are updated to the formats RPS 5 can show (see [Supported formats](#supported-formats)).
 
 **Updates:** the update check (U key, and automatically) looks at this project's GitHub Releases over HTTPS. An installer is only downloaded and run if its SHA-256 checksum matches; otherwise you get a link to the release page.
 
-**Legacy Version:** For Windows 7/8/8.1 support, use the older .NET Framework 4.7.2 version available in the release history.
+**Windows 7, 8 and 8.1:** use the original RPS 4 from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver).
 
 Supported formats
 -----------------
@@ -55,7 +53,7 @@ Photos and videos are shown by the Microsoft Edge WebView2 (Chromium) browser en
 ### Removed and deprecated features
 These relied on Internet Explorer or on services that are no longer used:
 
-| Feature | Status in 5.0 | Instead |
+| Feature | Status in RPS 5 | Instead |
 |---|---|---|
 | `.avi`, `.wmv`, `.mpg` videos (played through the Windows Media Player ActiveX control) | Removed | Convert to `.mp4` (H.264) or `.webm`; such files are skipped with a "format not supported" message |
 | JPEG XR (`.wmp`) photos (shown through Windows) | Removed | Convert to `.jpg`, `.png`, `.webp` or `.avif` |
@@ -63,26 +61,27 @@ These relied on Internet Explorer or on services that are no longer used:
 | Internet Explorer 8+ requirement, IE version display and IE8 notes on the settings page | Removed | Uses the WebView2 Runtime |
 | Update check and installer download from abscreensavers.com (MD5 check, settings window only) | Replaced | GitHub Releases with SHA-256 check, in every mode |
 | Loading the sample `_custom.monitor.css` | Removed | Your own `css\custom.monitor.css` (ProgramData, user or install data folder) is still loaded |
-| Windows 7, 8 and 8.1, and 32-bit Windows | Not supported | Use the 4.x release |
+| Windows 7, 8 and 8.1, and 32-bit Windows | Not supported | Use the original RPS 4 |
 
 Compiling from source
 ---------------------
-The following instructions are for compiling RPS from source in Microsoft Visual Studio 2022 or later. The Community Edition can be downloaded for free from: https://visualstudio.microsoft.com/downloads/
+These steps build RPS 5 from this repository. You need 64-bit Windows 10 or 11, [Git](https://git-scm.com/) and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later. Visual Studio is optional.
 
-**Requirements:**
-- Visual Studio 2022 or later
-- .NET 10 SDK (LTS)
-- Windows 10/11 SDK
+```powershell
+git clone https://github.com/mpautler/Random-Photo-Screensaver.git
+cd Random-Photo-Screensaver
+```
 
-**Steps:**
-- Download the source files from https://github.com/marijnkampf/Random-Photo-Screensaver/tree/RPS4
-- Open RPS 5.sln
-- Restore NuGet packages
-- Build solution (the build downloads ExifTool from exiftool.org and checks its SHA-256; it isn't stored in git)
+| To | Run |
+|---|---|
+| Build the installer | `dotnet build installer\RPS.Installer.wixproj -c Release` |
+| Build only the screensaver | `dotnet build "RPS 5\RPS 5.csproj"` |
+| Run the tests | `dotnet test --project RPS.Tests\RPS.Tests.csproj` |
 
-**Tests and installer** (from the repository folder):
-- Tests: `dotnet test --project RPS.Tests\RPS.Tests.csproj`
-- Installer: `dotnet build installer\RPS.Installer.wixproj -c Release` creates `installer\bin\Release\RPS5-<version>-x64.msi` (see `installer/README.md`)
+- The installer is written to `installer\bin\Release\RPS5-<version>-x64.msi`. Building it also builds the screensaver and the launcher. See [installer/README.md](installer/README.md).
+- The first build needs an internet connection: it restores the NuGet packages and downloads ExifTool, which is checked against its SHA-256 and isn't stored in git.
+- The tests need the 32-bit (x86) .NET 10 runtime. They open real windows for a few minutes: close RPS first, and leave the windows alone while they run.
+- To work in Visual Studio, use a version that supports .NET 10 (Visual Studio 2026) and open `RPS 5.sln`. It contains only the screensaver; the launcher, tests and installer are separate projects.
 
 History
 -------
@@ -132,25 +131,31 @@ History
     - Folders and Filters are one "Photos" tab (#17), with the number of photos in the index and how many the filters show, and a short note on excluding a folder compared with filtering it
     - Network folders (#18): "Add a network folder" accepts `\\nas\photos`, `//nas/photos`, `smb://nas/photos` and checks the folder in the background (found, no such share, needs a sign-in, or not answering) without freezing the window; "Browse…" picks any folder. Saved network folders share one Network branch in the tree, ticking a box in the tree no longer breaks network paths, and mapped drives show the share they point to. RPS never asks for a password: sign in once in File Explorer and tick "Remember my credentials"
     - "Exit on mouse movement" has a Custom choice (Settings > Keyboard and mouse): a level from 1 (a short nudge) to 10 (most of a screen) for how far the mouse must move within half a second, measured the same on every monitor, display scaling and mouse, so bumps and slow drifts don't close the screensaver. Sensitive, Normal and Insensitive work as before; monitors left showing the desktop are now checked as often as the others (they were about 12 times as sensitive)
-    - K in the slideshow opens the settings screen on the Shortcut keys tab (K used to close the screensaver like any unused key). The Shortcut keys tab lists it, and garbled characters on the settings page ("1�9", "270�") now read "1–9" and "270°"
+    - K in the slideshow opens the settings screen on the Shortcut keys tab (K used to close the screensaver like any unused key). The Shortcut keys tab lists it, and garbled characters on the settings page are fixed (it now reads "1–9" and "270°")
     - Opening and closing the settings quickly from Screen Saver Settings no longer shows "WebView2 Initialization Error (0x8007139F)": the screensaver file Windows runs now takes RPS with it when Windows closes the preview (the preview used to keep running unseen), and RPS waits up to 15 seconds for another copy to let go of WebView2's data folder instead of failing
     - The preview in Screen Saver Settings is now just a picture: one random photo from the photo index, or the logo and name if there are no photos. It no longer runs the whole screensaver (no browser, folder scan or ExifTool, about 10 MB instead of almost 200 MB), only reads the photo index, and no longer makes settings opened next to it read only. The Preview button still runs the full screensaver
     - Delete key (#19): a file that can't be deleted (no permission, read-only folder, in use) is reported once on the slide instead of an error dialog that kept coming back. Network and removable drives have no Recycle Bin, so Delete there asks before deleting permanently (with the confirm dialog on) or leaves the file and says why (with it off); use soft delete to keep a copy
 
 Design rationale
 ----------------
-This is the second complete rewrite of RPS in almost 10 years. When I choose for C++ in 2008 I had performance in mind most of all. I however found that there are far more code examples for C# and that the performance between C++ and C# doesn't differ that much for a screensaver application.
+From Marijn Kampf, about RPS 4:
 
-I'm a [web developer](http://www.exadium.com) by day and software developer at night, basing the display on browser technology should make it easier for 3rd parties to develop plugins for things as transitions and other features. How the photos are shown should be completely customised in the final RPS 4 version.
+> This is the second complete rewrite of RPS in almost 10 years. When I choose for C++ in 2008 I had performance in mind most of all. I however found that there are far more code examples for C# and that the performance between C++ and C# doesn't differ that much for a screensaver application.
+>
+> I'm a [web developer](http://www.exadium.com) by day and software developer at night, basing the display on browser technology should make it easier for 3rd parties to develop plugins for things as transitions and other features. How the photos are shown should be completely customised in the final RPS 4 version.
 
 ## Structure
+
+RPS consists of two programs: a small [launcher](RPS%20Launcher) in the Windows folder, which Windows runs as the screensaver, and the [screensaver itself](RPS%205) with its libraries in the installation folder. This keeps the Windows folder clean and avoids conflicts with other programs' libraries.
 
 ### Folder Organization
 ```
 Random-Photo-Screensaver/
-├── RPS Launcher/              # Windows folder resident launcher (minimal footprint)
+├── RPS Launcher/              # The small .scr in the Windows folder that starts RPS 5
 │   └── RPS Launcher.sln       # Separate project for launcher
-└── RPS 5/                     # Main screensaver installation folder
+├── RPS.Tests/                 # Unit and end-to-end tests
+├── installer/                 # Windows Installer package (WiX)
+└── RPS 5/                     # The screensaver
     ├── RPS 5.csproj           # SDK-style .NET 10 project
     ├── data/                  # Web UI resources
     │   ├── config.html        # Configuration interface
@@ -244,29 +249,27 @@ graph TB
   - Photo slideshow with transition effects
 
 **RPS Launcher** is a separate, lightweight Windows Screensaver Launcher that:
-- Resides in the Windows system folder (`%Windows%\System32\`)
+- Resides in the Windows folder (`C:\Windows\Random Photo Screensaver.scr`)
 - Launches the main RPS 5 application with minimal footprint
 - Separates screensaver registration from core functionality
 - Keeps Windows folder clean from application libraries
 
 Credits
 -------
-See http://www.abscreensavers.com/random-photo-screensaver/configuration/?tab=credits for a full list of credits of software, libraries and other code used in the making of RPS.
+Random Photo Screensaver was created by Marijn Kampf. The software and libraries used in RPS 5 are listed on the Credits tab of its settings; for RPS 4, see the [original credits](http://www.abscreensavers.com/random-photo-screensaver/configuration/?tab=credits).
 
 License
 -------
-Copyright (C) 2005-2020 Marijn Kampf <marijn (at) abscreensavers (dot) com>
+Original work copyright (C) 2005-2020 Marijn Kampf <marijn (at) abscreensavers (dot) com>. The changes made for RPS 5 are released under the same license.
 
 Random Photo Screensaver(tm) is free software (http://www.gnu.org/philosophy/free-sw.html); you can redistribute it and/or modify it under the terms of the GNU General Public License (http://www.gnu.org/licenses/gpl.html) as published by the Free Software Foundation; either version 3 of the License, or (at your option) any later version.
 
 The Random Photo Screensaver, abScreensavers.com names and logos are trademarks and may not be used in third party releases without written permission. See [list of trademarks](http://www.abscreensavers.com/random-photo-screensaver/open-source/trademarks). In short, if you release a separate version you have to change the name and logos of your screensaver.
 
-Alternatively, Random Photo Screensaver is also available with a commercial license, which allows it to be used in closed-source projects. Contact me (http://www.abscreensavers.com/contact) for more information.
+Marijn Kampf also offers the original Random Photo Screensaver with a commercial license, for use in closed-source projects: see http://www.abscreensavers.com/contact. That offer doesn't cover RPS 5.
 
 Random Photo Screensaver is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-See http://www.abscreensavers.com for more information.
-
 Random Photo Screensaver 3
 --------------------------
-The source for the previous version RPS3 written in Visual Studio C++, can be found at https://github.com/marijnkampf/Random-Photo-Screensaver/tree/RPS3. It will only be updated with bug fixes no new features are added.
+The source for the previous version RPS3 written in Visual Studio C++, is in the [original repository](https://github.com/marijnkampf/Random-Photo-Screensaver/tree/RPS3).
