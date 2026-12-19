@@ -684,10 +684,17 @@
 							<input id="msHigh" type="radio" name="mouseSensitivity" value="high"/><label for="msHigh">Sensitive</label>
 							<input id="msMedium" type="radio" name="mouseSensitivity" value="medium" checked/><label for="msMedium">Normal</label>
 							<input id="msLow" type="radio" name="mouseSensitivity" value="low"/><label for="msLow">Insensitive</label>
+							<input id="msCustom" type="radio" name="mouseSensitivity" value="custom"/><label for="msCustom">Custom</label>
 							<input id="msNone" type="radio" name="mouseSensitivity" value="none"/><label for="msNone">Ignore</label>
 						</div>
 					</div>
 					<div class="clear"></div>
+					<div class="line" id="mouseSensitivityCustom">
+						<label for="mouseSensitivityLevel" class="tooltip" data-title="How far the mouse must move within half a second to close the screensaver. Measured the same on every monitor and display scaling, so a bump or a slow drift doesn't close it.">Movement needed (1&ndash;10) (?)</label>
+						<input type="number" id="mouseSensitivityLevel" value="5" min="1" max="10"/>
+						<span id="mouseSensitivityDistance" class="note"></span>
+					</div>
+					<div class="keywords">mouse movement sensitivity insensitive custom bump move exit close wake</div>
 					<div class="line" id="ignoreMouseLine"><input type="checkbox" id="ignoreMouseClick" /> <label for="ignoreMouseClick" class="tooltip" data-title="Clicking mouse button won't exit.">Ignore mouse clicks (<a class="goToTab" data-highlight="label[for=showControls]" href="#media">allow video control</a>)</label></div>
 					<div class="line"><input type="checkbox" id="browseMouse" /> <label for="browseMouse" class="tooltip" data-title="Left button: next; Right button: previous.">Use mouse to browse (?)</label></div>
 				</li>
@@ -720,6 +727,7 @@
 <tr><td class='header' colspan='4'>General</td></tr>
 	<tr><td></td><td>Escape</td><td></td><td>Exit screensaver</td></tr>
 	<tr><td></td><td>S</td><td></td><td>Show settings screen</td></tr>
+	<tr><td></td><td>K</td><td></td><td>Show these shortcut keys (settings screen, Shortcut keys tab)</td></tr>
 	<tr><td></td><td>A</td><td></td><td>Open <a class="external" target="_top" href="http://www.abscreensavers.com">www.abscreensavers.com</a> in browser</td></tr>
 	<tr><td></td><td>B</td><td></td><td>Open <a class="external" target="_top" href="http://www.abscreensavers.com/random-photo-screensaver/version-information/">view version info</a> in browser</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
@@ -732,29 +740,29 @@
 	<tr><td></td><td>Control + &uarr;/&darr;/&larr;/&rarr;</td><td></td><td>Jump 25 files</td></tr>
 	<tr><td></td><td>Alt + &uarr;/&darr;/&larr;/&rarr;</td><td></td><td>Jump 100 files</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>P</td><td></td><td>Pause/resume slideshow</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>P</td><td></td><td>Pause/resume slideshow</td></tr>
 	<tr><td></td><td>R</td><td>NumPad 1</td><td>Switch between random and sequential order</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
 <tr><td class='header' colspan='4'>Actions</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>C</td><td></td><td>Copy path<span class="multiOnly">(s)</span> of current media to clipboard</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>Ctrl+C</td><td></td><td>Copy available metadata information of current media to clipboard</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>E</td><td></td><td>Open windows explorer window<span class="multiOnly">(s)</span> with current media selected</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>Cltr+E</td><td></td><td>Open current media in external editor (if specified)</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>H</td><td></td><td>Set/clear hidden file attribute to media</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>F2</td><td></td><td>Rename current media file<span class="multiOnly">(s)</span></td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>Delete</td><td></td><td>Place media in recycling bin</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>W</td><td></td><td>Set current image<span class="multiOnly">(s)</span> as wallpaper</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>Control + 0...5</td><td></td><td>Set rating for current image<span class="multiOnly">(s)</span></td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>C</td><td></td><td>Copy path<span class="multiOnly">(s)</span> of current media to clipboard</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Ctrl+C</td><td></td><td>Copy available metadata information of current media to clipboard</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>E</td><td></td><td>Open windows explorer window<span class="multiOnly">(s)</span> with current media selected</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Cltr+E</td><td></td><td>Open current media in external editor (if specified)</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>H</td><td></td><td>Set/clear hidden file attribute to media</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F2</td><td></td><td>Rename current media file<span class="multiOnly">(s)</span></td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Delete</td><td></td><td>Place media in recycling bin</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>W</td><td></td><td>Set current image<span class="multiOnly">(s)</span> as wallpaper</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Control + 0...5</td><td></td><td>Set rating for current image<span class="multiOnly">(s)</span></td></tr>
 <tr><td class='header' colspan='4'>Rotate image</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>[</td><td></td><td>Rotate image 270� clock wise</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>]</td><td></td><td>Rotate image 90� clock wise</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>+</td><td></td><td>Rotate image 180�</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>[</td><td></td><td>Rotate image 270&deg; clock wise</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>]</td><td></td><td>Rotate image 90&deg; clock wise</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>+</td><td></td><td>Rotate image 180&deg;</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
 <tr><td class='header' colspan='4'>Display</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>F</td><td>NumPad 7</td><td>Switch filename<span class="multiOnly">(s)</span> on/off</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>I</td><td></td><td>Show selected monitor<span class="multiOnly">(s)</span></td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>N/M</td><td></td><td>Switch quick metadata on/off</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>T</td><td>NumPad 5</td><td>Switch between current time, screensaver running time and no clock</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F</td><td>NumPad 7</td><td>Switch filename<span class="multiOnly">(s)</span> on/off</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>I</td><td></td><td>Show selected monitor<span class="multiOnly">(s)</span></td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>N/M</td><td></td><td>Switch quick metadata on/off</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>T</td><td>NumPad 5</td><td>Switch between current time, screensaver running time and no clock</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
 <tr><td class='header' colspan='4'>Updates</td></tr>
 	<tr><td></td><td>U</td><td></td><td>Check for updates/install update</td></tr>
@@ -762,11 +770,11 @@
 	<tr><td></td><td>X</td><td></td><td>Hide update info</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
 <tr class='multiMonitor multiOnly'><td class='header' colspan='4'>Multi monitor</td></tr>
-	<tr class='multiMonitor multiOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>0</td><td></td><td>Apply settings to all monitors</td></tr>
-	<tr class='multiMonitor multiOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>1...9</td><td></td><td>Select monitor 1 - 9</td></tr>
+	<tr class='multiMonitor multiOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>0</td><td></td><td>Apply settings to all monitors</td></tr>
+	<tr class='multiMonitor multiOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>1...9</td><td></td><td>Select monitor 1 - 9</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
 <tr><td class='header' colspan='4'>Debug</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1�9"/></td><td>(Control +) F12</td><td></td><td>Save debug information for monitor<span class="multiOnly">(s)</span> to file. Hold down control to select saved file in Windows Explorer.</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>(Control +) F12</td><td></td><td>Save debug information for monitor<span class="multiOnly">(s)</span> to file. Hold down control to select saved file in Windows Explorer.</td></tr>
 
 						</tbody>
 					</table>

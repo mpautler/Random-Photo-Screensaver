@@ -222,7 +222,12 @@ namespace RPS {
             catch (Exception ex) {
                 Debug.WriteLine($"[Monitor {this.id}] ERROR: {ex.Message}");
                 Debug.WriteLine($"[Monitor {this.id}] Stack trace: {ex.StackTrace}");
-                MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
+                if (this.previewParent != IntPtr.Zero) {
+                    // The preview is a thumbnail inside Windows' Screen Saver Settings: never put a dialog over it
+                    if (!this.IsDisposed) this.Close();
+                    return;
+                }
+                MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.",
                     "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }

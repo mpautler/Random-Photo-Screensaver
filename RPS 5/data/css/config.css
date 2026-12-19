@@ -689,6 +689,16 @@ label {
 #deleteKeyOptions.disabled, #deleteKeyOptions .disabled {
 	opacity: 0.5;
 }
+/* Exit on mouse movement: Custom (dimmed, but still editable, while another choice is picked) */
+#mouseSensitivityCustom {
+	margin-left: 2em;
+}
+#mouseSensitivityCustom.disabled {
+	opacity: 0.5;
+}
+#mouseSensitivityLevel {
+	width: 3em;
+}
 #retireZipName {
 	width: 20em;
 }

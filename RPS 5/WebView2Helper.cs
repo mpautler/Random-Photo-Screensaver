@@ -20,6 +20,29 @@ namespace RPS
 
         public bool IsInitialized => _isInitialized;
 
+        /// <summary>
+        /// For the unit tests: a WebView2 data folder of their own, so they never use (or collide with) the one of an
+        /// installed copy that is running. Null in the program.
+        /// </summary>
+        public static string UserDataFolderOverride { get; set; }
+
+        /// <summary>How long to keep trying while another process holds the WebView2 data folder.</summary>
+        public static TimeSpan FolderInUseWait { get; set; } = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan FolderInUseRetryDelay = TimeSpan.FromMilliseconds(250);
+
+        /// <summary>
+        /// HRESULT_FROM_WIN32(ERROR_INVALID_STATE): the data folder is in use by a WebView2 browser that another process
+        /// started (with other options, or still shutting down).
+        /// </summary>
+        public static bool IsFolderInUse(Exception ex)
+        {
+            for (var e = ex; e != null; e = e.InnerException)
+            {
+                if (e.HResult == unchecked((int)0x8007139F)) return true;
+            }
+            return false;
+        }
+
         public WebView2Helper(WebView2 webView)
         {
             _webView = webView ?? throw new ArgumentNullException(nameof(webView));
@@ -37,7 +60,7 @@ namespace RPS
             try
             {
                 // Create custom environment for WebView2 to avoid permission issues in screensaver mode
-                var userDataFolder = Constants.getUserCacheFolder("WebView2");
+                var userDataFolder = UserDataFolderOverride ?? Constants.getUserCacheFolder("WebView2");
 
                 Debug.WriteLine($"WebView2 UserDataFolder: {userDataFolder}");
                 Directory.CreateDirectory(userDataFolder);
@@ -52,12 +75,27 @@ namespace RPS
                     if (!string.IsNullOrWhiteSpace(testArguments)) options.AdditionalBrowserArguments = testArguments;
                 }
 
-                var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(
-                    null, // browser executable folder (null = auto-detect)
-                    userDataFolder,
-                    options);
-
-                await _webView.EnsureCoreWebView2Async(environment);
+                // Another copy of RPS that is still closing, or a screensaver preview that Windows left running when it
+                // opened the settings, can hold the data folder for a few seconds; WebView2 then refuses it with
+                // ERROR_INVALID_STATE. Wait for it rather than fail (it used to show "WebView2 Initialization Error").
+                var deadline = Stopwatch.StartNew();
+                for (int attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(
+                            null, // browser executable folder (null = auto-detect)
+                            userDataFolder,
+                            options);
+                        await _webView.EnsureCoreWebView2Async(environment);
+                        break;
+                    }
+                    catch (Exception ex) when (IsFolderInUse(ex) && deadline.Elapsed < FolderInUseWait)
+                    {
+                        Debug.WriteLine($"WebView2 data folder in use (attempt {attempt}), retrying: {ex.Message}");
+                        await Task.Delay(FolderInUseRetryDelay);
+                    }
+                }
                 Debug.WriteLine("WebView2 EnsureCoreWebView2Async completed successfully");
 
                 // Add host object for JavaScript to C# communication

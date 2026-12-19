@@ -259,7 +259,9 @@ namespace RPS {
         /// </summary>
         private void watchDesktopScreens() {
             if (this.desktopScreens.Count == 0) return;
-            this.desktopMouseTimer = new System.Windows.Forms.Timer { Interval = 200 };
+            // About as often as mouse messages arrive over the other monitors (~60 a second): the presets compare
+            // consecutive positions, so checking every 200 ms made these screens about 12 times as sensitive
+            this.desktopMouseTimer = new System.Windows.Forms.Timer { Interval = 16 };
             this.desktopMouseTimer.Tick += (sender, e) => {
                 Point p = Control.MousePosition;
                 if (this.desktopScreens.Exists(r => r.Contains(p))) this.MouseMove(this, new MouseEventArgs(MouseButtons.None, 0, p.X, p.Y, 0));
@@ -841,6 +843,15 @@ namespace RPS {
                                 }
                             }
                         break;
+                        case Keys.K:
+                            // Settings screen on the Shortcut keys tab (opens it if hidden, like S)
+                            if (this.action != Actions.Config) {
+                                this.config.Activate();
+                                this.config.Show();
+                                this.config.WindowState = FormWindowState.Normal;
+                                this.config.showTab("shortcuts");
+                            }
+                        break;
                         case Keys.T: case Keys.NumPad5:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
@@ -1134,7 +1145,18 @@ namespace RPS {
         public void resetMouseMove() {
             this.mouseX = -1;
             this.mouseY = -1;
+            this.mouseExitDetector?.Reset();
+        }
 
+        private MouseExitDetector mouseExitDetector;
+
+        /// <summary>"Custom": exits on movement over a distance within a short time (see MouseExitDetector).</summary>
+        private bool customMouseMoveExits(Point position) {
+            int level = MouseExitDetector.ParseLevel(this.config.getPersistantString("mouseSensitivityLevel"));
+            if (this.mouseExitDetector == null || this.mouseExitDetector.Distance != MouseExitDetector.DistanceForLevel(level)) {
+                this.mouseExitDetector = new MouseExitDetector(level, MouseExitDetector.MonitorScale);
+            }
+            return this.mouseExitDetector.Moved(position, Environment.TickCount64);
         }
 
         public void MouseMove(object sender, MouseEventArgs e) {
@@ -1150,7 +1172,14 @@ namespace RPS {
                 if (this.mouseX == -1) this.mouseX = e.X;
                 if (this.mouseY == -1) this.mouseY = e.Y;
                 int sensitivity = 0;
-                switch (this.config.getPersistantString("mouseSensitivity")) {
+                string mode = this.config.getPersistantString("mouseSensitivity");
+                if (mode == "custom") {
+                    if (this.customMouseMoveExits(new Point(e.X, e.Y))) this.OnExit();
+                    this.mouseX = e.X;
+                    this.mouseY = e.Y;
+                    return;
+                }
+                switch (mode) {
                     case "high":
                         sensitivity = 0;
                     break;

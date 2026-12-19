@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -17,4 +17,4 @@ using System.Runtime.InteropServices;
 
 // The installer and the update check read AssemblyFileVersion; keep it at the release version (5.1.0.0 = v5.1.0)
 [assembly: AssemblyVersion("0.0.0.0")]
-[assembly: AssemblyFileVersion("5.1.0.0")]
+[assembly: AssemblyFileVersion("5.2.0.0")]
