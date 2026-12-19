@@ -158,8 +158,8 @@ Random-Photo-Screensaver/
 └── RPS 5/                     # The screensaver
     ├── RPS 5.csproj           # SDK-style .NET 10 project
     ├── data/                  # Web UI resources
-    │   ├── config.html        # Configuration interface
-    │   ├── monitor.html       # Display/preview interface
+    │   ├── config.html        # Settings page
+    │   ├── monitor.html       # Slideshow page
     │   ├── css/               # Styling
     │   ├── js/                # Client-side logic & effects
     │   └── vendor/            # Third-party libraries (jQuery, FancyTree, etc.)
@@ -167,79 +167,66 @@ Random-Photo-Screensaver/
 ```
 
 **User Data Locations:**
-- **Settings**: `%programdata%\Random Photo Screensaver\` (system-wide)
-  - `settings.sqlite` - User preferences
-  - `store.sqlite` - Cached metadata
-  - `meta.sqlite` - Image metadata cache
-- **Alternative**: `%localappdata%\Random Photo Screensaver\` (user-specific overrides)
+- `%programdata%\Random Photo Screensaver\` (shared by all users of the PC)
+  - `settings.sqlite` - Settings
+  - `store.sqlite` - Photo index, and the progress of "Show every photo once before repeating"
+  - `meta.sqlite` - Metadata read from the photos and videos
+- `%localappdata%\Random Photo Screensaver\` (one user): a file that exists here is used instead of the shared one. The two are not merged.
+- `%localappdata%\RandomPhotoScreensaver\`: JPEG copies of HEIC photos (`HeifCache`) and WebView2's own data (`WebView2`)
 
-### .NET Project Architecture
-
-**RPS 5** is a modern **Windows Desktop Application** (.NET 10 LTS) with a layered architecture:
+### How the parts connect
 
 ```mermaid
 graph TB
-    subgraph Presentation["Presentation Layer"]
-        Config["Config.cs<br/>(WinForms Configuration UI)"]
-        Monitor["Monitor.cs<br/>(WinForms Display)"]
-        RPS["RPS.cs<br/>(Entry Point & WinForms Host)"]
-    end
+    Windows["Windows"] --> Launcher["RPS Launcher (.scr)"]
+    Launcher -->|starts| RPS["RPS.cs<br/>start-up, keys, mouse"]
 
-    subgraph Business["Business Logic Layer"]
-        Wallpaper["Wallpaper.cs<br/>(Display Management)"]
-        Metadata["Metadata.cs<br/>(Image Info)"]
-        Utils["Utils.cs<br/>(Utilities)"]
-        ExifTool["ExifToolWrapper.cs<br/>(EXIF Data)"]
-    end
+    RPS -->|slideshow| Monitor["Monitor.cs<br/>one window per monitor"]
+    RPS -->|settings| Config["Config.cs<br/>settings window"]
+    RPS -->|Windows preview| Preview["PreviewWindow.cs<br/>one photo, no WebView2"]
+    RPS --> Nodes["FileNodes.cs<br/>folder scan, next photo"]
 
-    subgraph Data["Data Access Layer"]
-        DBConnector["DBConnector.cs<br/>(SQLite Connection)"]
-        DBTableDef["DBTableDefinition.cs<br/>(Schema)"]
-        FileDB["FileDatabase.cs<br/>(File Catalog)"]
-        FileNodes["FileNodes.cs<br/>(File Tree)"]
-    end
+    Monitor -->|WebView2| MonitorPage["monitor.html, monitor.js"]
+    Config -->|WebView2| ConfigPage["config.html, config.js"]
+    Config --> Update["UpdateChecker.cs<br/>GitHub Releases"]
+    MonitorPage -->|photos and videos| Server["PhotoServer.cs"]
 
-    subgraph WebUI["Web UI Layer"]
-        HTML["config.html, monitor.html"]
-        JS["JavaScript<br/>(config.js, monitor.js)"]
-        CSS["CSS Styling"]
-        Vendor["jQuery, FancyTree,<br/>Spectrum, Moment.js"]
-    end
-
-    Config -->|Uses| Business
-    Monitor -->|Uses| Business
-    RPS -->|Launches| Presentation
-
-    Business -->|Reads/Writes| Data
-    Business -->|Queries| ExifTool
-
-    Data -->|SQLite| DBConnector
-
-    Presentation -->|Hosts| WebUI
-    JS -->|Depends on| Vendor
-    CSS -->|Styles| HTML
+    Nodes --> ExifTool["ExifToolWrapper.cs<br/>exiftool.exe"]
+    Nodes --> FileDB["FileDatabase.cs"]
+    FileDB --> Index[("store.sqlite<br/>meta.sqlite")]
+    Config --> Settings[("settings.sqlite")]
+    Preview -->|read only| Index
 ```
 
 **Key Component Roles:**
 
-| Component | Purpose | Technology |
-|-----------|---------|-----------|
-| **RPS.cs** | Main entry point, application lifecycle | .NET WinForms |
-| **Config.cs & Monitor.cs** | User interfaces for configuration and preview | WinForms Windows Forms |
-| **Wallpaper.cs** | Display and rendering management | Windows API interop |
-| **DBConnector.cs** | SQLite database abstraction layer | Microsoft.Data.Sqlite |
-| **FileDatabase.cs** | Photo catalog and indexing | LINQ to Objects |
-| **ExifToolWrapper.cs** | External EXIF metadata extraction | Process wrapper for exiftool.exe |
-| **Web UI (HTML/JS)** | Browser-based configuration interface | WebView2 (Chromium/Edge engine) |
-| **PhotoServer.cs** | Serves photos and videos from any drive or network share to WebView2 (`rps-file.local`) | WebView2 request handler |
-| **MediaFormats.cs** | Supported formats and the image/video extension lists | .NET |
-| **UpdateChecker.cs** | Update check against GitHub Releases, SHA-256 verified downloads | HttpClient |
+| Component | Purpose |
+|-----------|---------|
+| **RPS.cs** | Entry point: reads the command line, starts the slideshow, settings, preview or wallpaper mode, and handles keys and mouse |
+| **Monitor.cs** | The slideshow window on each monitor; shows `monitor.html` in WebView2 |
+| **Config.cs** | Loads and saves the settings; the settings window shows `config.html` in WebView2 |
+| **PreviewWindow.cs** | The small preview in Windows' Screen Saver Settings: one photo or the logo, without WebView2 |
+| **WebView2Helper.cs**, **WebView2SyncWrapper.cs** | Start WebView2 and exchange data with the pages |
+| **PhotoServer.cs** | Serves photos and videos from any drive or network share to WebView2 (`rps-file.local`) |
+| **FileNodes.cs** | Scans the folders and reads metadata in the background, and picks the next photo |
+| **FileDatabase.cs** | The photo index and metadata: SQL queries for random, sequential and filtered photos |
+| **DBConnector.cs**, **DBTableDefinition.cs** | SQLite connections and table definitions (Microsoft.Data.Sqlite) |
+| **RandomOrder.cs** | Random order: fewer repeats, and "Show every photo once before repeating" |
+| **ExifToolWrapper.cs** | Runs `exiftool.exe` to read metadata |
+| **Metadata.cs**, **QuickMetadataItems.cs** | The metadata text on the slides: custom template and Quick metadata items |
+| **MediaFormats.cs** | Supported formats and the image/video extension lists |
+| **HeifImages.cs** | Converts HEIC photos to JPEG through Windows |
+| **Wallpaper.cs** | Creates and sets the desktop wallpaper |
+| **Recycler.cs**, **Retirer.cs** | Delete key: Recycle Bin or permanent delete, and soft delete into a zip file |
+| **NetworkFolders.cs** | Checks and lists network folders without freezing the window |
+| **MouseExitDetector.cs** | Custom mouse sensitivity for "Exit on mouse movement" |
+| **UpdateChecker.cs** | Update check against GitHub Releases, SHA-256 verified downloads |
 
 **Project Configuration:**
 - **Target Framework**: `net10.0-windows` (SDK-style project)
 - **Output Type**: `WinExe` (Windows desktop application)
 - **UI Framework**: WinForms hosting WebView2 (WPF is no longer used)
-- **Architecture**: x86 (32-bit) optimized for screensaver compatibility
+- **Architecture**: x86 (32-bit process, on 64-bit Windows)
 - **Key Features**:
   - Modern C# on .NET 10; nullable reference types are checked in newer files (`#nullable enable`) and the test project, not yet in the legacy code
   - Windows Forms desktop UI + embedded web UI
