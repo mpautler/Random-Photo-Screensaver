@@ -9,6 +9,7 @@ using Xunit;
 
 namespace RPS.Tests.Runtime {
     /// <summary>HEIC photos (also named .jpg) are recognised by their content and shown from a JPEG copy.</summary>
+    [Collection("HeifCache")] // HeifImages.CacheFolder is shared
     public class HeifImagesTests : IDisposable {
         readonly string dir = Path.Combine(Path.GetTempPath(), "rps-heif-" + Guid.NewGuid().ToString("N"));
         readonly string originalCache = HeifImages.CacheFolder;

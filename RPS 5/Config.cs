@@ -315,7 +315,6 @@ namespace RPS {
 
             string classes = additionalClasses ?? "";
             switch (action) {
-                case Screensaver.Actions.Preview: classes += " preview"; break;
                 case Screensaver.Actions.Config: classes += " config"; break;
                 case Screensaver.Actions.Screensaver: classes += " screensaver"; break;
                 case Screensaver.Actions.Test: classes += " test"; break;
@@ -676,7 +675,7 @@ namespace RPS {
         /// </summary>
         public string jsResetIndex(string jsDummy) {
             if (this.screensaver.readOnly) {
-                return "Another copy of Random Photo Screensaver is running (the screensaver, its preview or another settings window). Close it, then reset the photo index.";
+                return "Another copy of Random Photo Screensaver is running (the screensaver or another settings window). Close it, then reset the photo index.";
             }
             try {
                 if (this.screensaver.fileNodes != null) {
@@ -1402,7 +1401,6 @@ namespace RPS {
 
         public void timerCheckUpdates_Tick(object sender, EventArgs e) {
             this.timerCheckUpdates.Enabled = false;
-            if (this.screensaver.action == Screensaver.Actions.Preview) return;
 
             if (this.persistant == null) {
                 // Settings not loaded yet: try again in a bit
