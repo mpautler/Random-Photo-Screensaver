@@ -127,7 +127,7 @@ History
     - Quick metadata items (Settings > Metadata): tick what to show on the slides (date taken, location, GPS, camera, lens, exposure, title, keywords, rating, copyright, dimensions, file size, video length) and pick a date format; a custom ExifTool template still works
     - HEIC photos from phones are shown, also when they are named `.jpg`
     - Filters keep their criteria between runs (#12); a file that can't be shown no longer leaves its "Skipped" message on every later slide
-- **Next (unreleased)**
+- **5.2**
     - Reset the photo index without losing settings (#16): Settings > Media > Advanced settings > "Reset photo index", or `RPS5.exe /r` from the command line (`/r /q` without a message; exit code 1 if it couldn't, for example while the screensaver is running). The folders are scanned and the metadata read again in the background
     - Folders and Filters are one "Photos" tab (#17), with the number of photos in the index and how many the filters show, and a short note on excluding a folder compared with filtering it
     - Network folders (#18): "Add a network folder" accepts `\\nas\photos`, `//nas/photos`, `smb://nas/photos` and checks the folder in the background (found, no such share, needs a sign-in, or not answering) without freezing the window; "Browse…" picks any folder. Saved network folders share one Network branch in the tree, ticking a box in the tree no longer breaks network paths, and mapped drives show the share they point to. RPS never asks for a password: sign in once in File Explorer and tick "Remember my credentials"
