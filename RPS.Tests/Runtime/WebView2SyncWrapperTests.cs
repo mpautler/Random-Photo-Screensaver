@@ -19,6 +19,13 @@ public class WebView2SyncWrapperTests
 {
     private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
 
+    // A WebView2 data folder of the tests' own: not the installed program's (in LocalAppData), which WebView2 refuses
+    // to share while that program is open (0x8007139F), and which tests shouldn't write to anyway
+    static WebView2SyncWrapperTests()
+    {
+        WebView2Helper.UserDataFolderOverride ??= Path.Combine(Path.GetTempPath(), "rps-tests-webview2");
+    }
+
     /// <summary>
     /// Runs <paramref name="onPageLoaded"/> on the UI thread once a page has loaded in a WebView2 wrapped by
     /// WebView2SyncWrapper, exactly as Monitor/Config do from their NavigationCompleted handlers.

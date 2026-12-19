@@ -1098,6 +1098,18 @@ namespace RPS {
             return $"(.NET {Environment.Version}, WebView2 {webView2}, {(Environment.Is64BitProcess ? "x64" : "x86")})";
         }
 
+        /// <summary>Shows a tab of the settings page ("shortcuts", "media", ...); runs without waiting for the page.</summary>
+        public void showTab(string name) {
+            if (this.configInitialised) {
+                this.browser.PostScript("openTab", name);
+            } else {
+                // The page loads when this window is first shown (in the slideshow: by this key); open the tab once it has
+                this.pendingTab = name;
+            }
+        }
+
+        private string pendingTab;
+
         public void setInnerHTML(string id, string html) {
             WebView2Element he = this.getElementById(id);
             if (he != null) {
@@ -1223,6 +1235,10 @@ namespace RPS {
                     this.browser.InvokeScript("initFancyTreeFolder");
                     this.browser.InvokeScript("initFancyTreeTransitions");
                     this.configInitialised = true;
+                }
+                if (this.pendingTab != null) {
+                    this.browser.PostScript("openTab", this.pendingTab);
+                    this.pendingTab = null;
                 }
             }
 

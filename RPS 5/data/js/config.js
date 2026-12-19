@@ -967,7 +967,29 @@ function persistantConfigLoaded() {
 	filters.setFilterListValue($("#wallpaperSourceFilterValue").val());
 	updateQuickFilterDisplay();
 	updateDeleteKeyOptions();
+	updateMouseSensitivityOptions();
 	setTimeout(updatePhotosSummary, 0);
+}
+
+// "Exit on mouse movement: Custom": the level only applies to Custom. Same formula as MouseExitDetector.DistanceForLevel
+function mouseExitDistance(level) {
+	level = Math.min(10, Math.max(1, Math.round(level)));
+	return Math.round(20 * Math.pow(2, (level - 1) * 5 / 9));
+}
+
+function updateMouseSensitivityOptions() {
+	var custom = $("#msCustom").prop("checked");
+	$("#mouseSensitivityCustom").toggleClass("disabled", !custom);
+	var level = parseInt($("#mouseSensitivityLevel").val(), 10);
+	if (isNaN(level)) {
+		$("#mouseSensitivityDistance").text("Enter a number from 1 to 10");
+		return;
+	}
+	var px = mouseExitDistance(level);
+	var mm = Math.round(px / 96 * 25.4);
+	var text = "about " + mm + " mm (" + px + " pixels at 100% scaling) within half a second";
+	if (level < 1 || level > 10) text = "1 to 10; " + Math.min(10, Math.max(1, level)) + " is used: " + text;
+	$("#mouseSensitivityDistance").text(text);
 }
 
 // Delete key sub-options only apply with the delete key on; the zip name only with soft delete (subOptions)
@@ -1048,6 +1070,12 @@ $(function(){
 		$("#tabs").find("[data-tab='" + target + "']").click();
 		if (section[tab]) $(section[tab])[0].scrollIntoView();
 	}
+	// The program opens a tab too: K in the slideshow shows the Shortcut keys tab
+	window.openTab = function(name) {
+		openTab(name);
+		window.scrollTo(0, 0);
+		return $("#tabs li.current").data("tab");
+	};
 
 	if (window.location.hash.length > 0) {
 		openTab(window.location.hash);
@@ -1235,6 +1263,8 @@ $(function(){
 	});
 
 	$("#deleteKey").change(updateDeleteKeyOptions);
+	$("input[name=mouseSensitivity]").change(updateMouseSensitivityOptions);
+	$("#mouseSensitivityLevel").on("change keyup", updateMouseSensitivityOptions);
 	$("#retireZipName").on("change keyup", checkRetireZipName);
 
 	// Quick filters
@@ -1493,6 +1523,12 @@ function initMonitors(count) {
 
 	$( "#rememberLast" ).spinner({
 			min: 0
+	});
+
+	$( "#mouseSensitivityLevel" ).spinner({
+			min: 1,
+			max: 10,
+			spin: function( event, ui ) { var e = this; setTimeout(function() { settingChanged(e); updateMouseSensitivityOptions(); }, 0); },
 	});
 }
 
