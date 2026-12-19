@@ -285,7 +285,7 @@ namespace RPS {
                         //HtmlElement he;
 
                         //                    try {
-                        if (this.screensaver.action != Screensaver.Actions.Preview && this.config.getPersistantBool("watchFolders")) {
+                        if (this.config.getPersistantBool("watchFolders")) {
                             System.IO.FileSystemWatcher fileWatcher = new System.IO.FileSystemWatcher();
                             //watcher.SynchronizingObject = this;
                             fileWatcher.NotifyFilter = NotifyFilters.FileName;

@@ -223,7 +223,7 @@ namespace RPS {
                 Debug.WriteLine($"[Monitor {this.id}] ERROR: {ex.Message}");
                 Debug.WriteLine($"[Monitor {this.id}] Stack trace: {ex.StackTrace}");
                 if (this.previewParent != IntPtr.Zero) {
-                    // The preview is a thumbnail inside Windows' Screen Saver Settings: never put a dialog over it
+                    // Inside another program's window (/t): never put a dialog over it
                     if (!this.IsDisposed) this.Close();
                     return;
                 }

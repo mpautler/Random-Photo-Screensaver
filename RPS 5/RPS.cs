@@ -37,7 +37,7 @@ namespace RPS {
 
         public int currentMonitor = CM_ALL;
 
-        public enum Actions { Config, Preview, Screensaver, Slideshow, Test, Wallpaper };
+        public enum Actions { Config, Screensaver, Slideshow, Test, Wallpaper };
         public Actions action;
         public Config config;
         public Monitor[] monitors;
@@ -77,7 +77,7 @@ namespace RPS {
                 this.config.Show();
             }
             else {
-                // For non-config modes (screensaver, preview, wallpaper), 
+                // For non-config modes (screensaver, wallpaper), 
                 // load persistent config immediately without showing the form
                 Debug.WriteLine($"[Screensaver] Non-config mode detected, loading config directly...");
                 int nrMonitors = this.getNrMonitors();
@@ -111,7 +111,7 @@ namespace RPS {
         // Return the number of monitors pre initialising monitors array
         public int getNrMonitors() {
             int nrMonitors = 1;
-            if (this.action == Actions.Test || this.action == Actions.Preview) {
+            if (this.action == Actions.Test) {
                 nrMonitors = hwnds.Length;
             } else {
                 nrMonitors = ScreenBounds().Length;
@@ -151,7 +151,7 @@ namespace RPS {
             //MessageBox.Show("ConfigDocumentCompleted:" + this.action.ToString());
             if (this.action != Actions.Config && this.action != Actions.Wallpaper) {
                 // Complete initialisation when config.html is loaded (Config mode)
-                // OR when config is already loaded (Screensaver/Preview mode)
+                // OR when config is already loaded (Screensaver mode)
                 bool browserReady = this.config.browser.IsInitialized && 
                     this.config.browser.WebView.Source != null && 
                     this.config.browser.WebView.Source.Segments.Last().Equals(Constants.ConfigHtmlFile);
@@ -169,16 +169,9 @@ namespace RPS {
                     Debug.WriteLine($"[Screensaver] Getting backgroundColour from config...");
                     System.Drawing.Color backgroundColour = System.Drawing.ColorTranslator.FromHtml(this.config.getPersistantString("backgroundColour"));
                     int i = 0;
-                    if (this.action == Actions.Test || this.action == Actions.Preview) {
-                        int start = 0;
-                        // Skip first monitor for preview
-                        if (this.action == Actions.Preview) {
-                            start = 1;
-                        } else {
-                            this.monitors = new Monitor[hwnds.Length];
-                        } 
-
-                        for (i = start; i < hwnds.Length; i++) {
+                    if (this.action == Actions.Test) {
+                        this.monitors = new Monitor[hwnds.Length];
+                        for (i = 0; i < hwnds.Length; i++) {
                             this.monitors[i] = new Monitor(hwnds[i], i, this);
                             this.monitors[i].FormClosed += new FormClosedEventHandler(this.OnFormClosed);
                             this.monitors[i].PreviewKeyDown += new System.Windows.Forms.PreviewKeyDownEventHandler(this.PreviewKeyDown);
@@ -322,10 +315,8 @@ namespace RPS {
         }
 
         private void MonitorsAndConfigReady() {
-            // In preview mode Main creates the monitor after this runs, so this.monitors is still null here (it
-            // crashed every preview)
             this.recentlyShown.Capacity = RecentCapacity(this.config.hasPersistantKey("maxHistory") ? Convert.ToString(this.config.getPersistant("maxHistory")) : null, this.getNrMonitors());
-            if (this.action != Actions.Preview && this.monitors != null) {
+            if (this.monitors != null) {
                 for (int i = 0; i < this.monitors.Length; i++) {
                     if (this.monitors[i] == null) continue;
                     if (this.config.hasPersistantKey("historyM" + (this.monitors[i].screenNumber - 1)) && this.config.hasPersistantKey("historyOffsetM" + (this.monitors[i].screenNumber - 1))) {
@@ -359,11 +350,14 @@ namespace RPS {
             ManagementObjectSearcher searcher = new ManagementObjectSearcher(wmiQuery);
             ManagementObjectCollection retObjectCollection = searcher.Get();
             foreach (ManagementObject retObject in retObjectCollection) {
-                if (currentProcess.Id != Convert.ToInt32(retObject["ProcessId"])) {
+                // Previews (/p) only read the photo index, so they don't count: the settings opened from Screen Saver
+                // Settings, next to its preview, used to be read only
+                string commandLine = Convert.ToString(retObject["CommandLine"]);
+                if (currentProcess.Id != Convert.ToInt32(retObject["ProcessId"]) && !PreviewWindow.IsPreviewCommandLine(commandLine)) {
                     //Console.WriteLine("[{0}]", retObject["CommandLine"] + " " + retObject["ProcessId"] + " ~ " + currentProcess.Id);
                     // If both self and process as screensaver /s switch to existing and exit
                     if (!System.Diagnostics.Debugger.IsAttached) {
-                        if (action == Actions.Screensaver && !retObject["CommandLine"].ToString().Contains("/c") && !retObject["CommandLine"].ToString().Contains("/p")) {
+                        if (action == Actions.Screensaver && !commandLine.Contains("/c")) {
                             try {
                                 Process p = Process.GetProcessById(Convert.ToInt32(retObject["ProcessId"]));
                                 SwitchToThisWindow(p.MainWindowHandle, false);
@@ -389,7 +383,7 @@ namespace RPS {
             string message;
             bool ok = false;
             if (Screensaver.singleProcess(Actions.Config)) {
-                message = "Random Photo Screensaver is running (the screensaver, its preview or the settings window). Close it, then run /r again.";
+                message = "Random Photo Screensaver is running (the screensaver or the settings window). Close it, then run /r again.";
             } else {
                 try {
                     FileDatabase.ResetIndexFiles();
@@ -1243,7 +1237,6 @@ namespace RPS {
         [STAThread]
         static void Main(string[] args) {
             //MessageBox.Show(String.Join(" ", args));
-            IntPtr previewHwnd = IntPtr.Zero;
             IntPtr[] hwnds;
             Actions action = Actions.Screensaver;
 
@@ -1286,16 +1279,16 @@ namespace RPS {
                     case 'c':
                         action = Actions.Config;
                     break;
-                    case 't':
                     case 'p':
-                        if (arg1[1] == 't') action = Actions.Test;
-                        else action = Actions.Preview;
-                        //action = Actions.Test;
+                        // The little monitor in Screen Saver Settings: "/p 1234" or "/p:1234". Not the screensaver itself
+                        if (long.TryParse(arg2, out long box)) PreviewWindow.Run(new IntPtr(box));
+                        return;
+                    case 't':
+                        action = Actions.Test;
                         hwnds = new IntPtr[args.Length - 1];
                         for (int i = 1; i < args.Length; i++) {
                             hwnds[i - 1] = new IntPtr(long.Parse(args[i]));
                         }
-                        //previewHwnd = new IntPtr(long.Parse(arg2));
                     break;
                     case 'o':
                         string setting = "0";
@@ -1337,16 +1330,6 @@ namespace RPS {
                     // The settings page is no longer loaded outside Config mode, so do it here.
                     screensaver.initForScreensaverAndWallpaper();
                     new Wallpaper(screensaver).generateWallpaper();
-                break;
-                case Actions.Preview:
-                    //MessageBox.Show(hwnds[0].ToString());
-                    screensaver.monitors = new Monitor[hwnds.Length];
-                    screensaver.monitors[0] = new Monitor(hwnds[0], 0, screensaver);
-                    screensaver.monitors[0].FormClosed += new FormClosedEventHandler(screensaver.OnFormClosed);
-                    screensaver.monitors[0].PreviewKeyDown += new System.Windows.Forms.PreviewKeyDownEventHandler(screensaver.PreviewKeyDown);
-                    // WebView2: Keyboard events are handled differently - events are handled in WebView2 via JavaScript
-                    // screensaver.monitors[0].browser.PreviewKeyDown += new System.Windows.Forms.PreviewKeyDownEventHandler(screensaver.PreviewKeyDown);
-                    Application.Run(screensaver.monitors[0]);
                 break;
                 default:
                     Cursor.Hide();

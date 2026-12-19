@@ -81,10 +81,6 @@ html, body {
 	width: 100%;
 }
 
-.preview {
-	font-size: 10% !important;
-}
-
 .info {
 	position: absolute;
 	font-family: 'Segoe UI', Tahoma, sans-serif;

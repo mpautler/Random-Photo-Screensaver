@@ -75,13 +75,17 @@ namespace RPS {
             }
         }
 
+        /// <summary>The image's EXIF orientation (1-8); 1, upright, if it has none.</summary>
+        internal static int ExifOrientation(Image image) {
+            if (Array.IndexOf(image.PropertyIdList, ExifOrientationTag) < 0) return 1;
+            byte[] value = image.GetPropertyItem(ExifOrientationTag)?.Value;
+            if (value == null || value.Length < 2) return 1;
+            return BitConverter.ToUInt16(value, 0); // System.Drawing gives property values little-endian
+        }
+
         /// <summary>Turns the image upright as its EXIF orientation says, like the screensaver shows it.</summary>
         internal static void ApplyExifOrientation(Image image) {
-            if (Array.IndexOf(image.PropertyIdList, ExifOrientationTag) < 0) return;
-            byte[] value = image.GetPropertyItem(ExifOrientationTag)?.Value;
-            if (value == null || value.Length < 2) return;
-            int orientation = BitConverter.ToUInt16(value, 0); // System.Drawing gives property values little-endian
-            RotateFlipType rotateFlip = RotateFlipForOrientation(orientation);
+            RotateFlipType rotateFlip = RotateFlipForOrientation(ExifOrientation(image));
             if (rotateFlip == RotateFlipType.RotateNoneFlipNone) return;
             image.RotateFlip(rotateFlip);
             image.RemovePropertyItem(ExifOrientationTag);
