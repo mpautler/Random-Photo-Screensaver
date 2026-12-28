@@ -1,0 +1,150 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace RPS {
+    /// <summary>
+    /// The Immich server as the photo source of this process: the connection, the downloaded pictures, and whether the
+    /// server could be reached last time (so an unreachable one doesn't hold up every slide).
+    /// </summary>
+    public sealed class ImmichSource : IDisposable {
+        /// <summary>Setting "photoSource": "folders" (default) or "immich".</summary>
+        public const string Setting = "photoSource";
+        public const string SettingValue = "immich";
+        static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(60);
+
+        public static string DefaultConnectionFile => Constants.getUserCacheFolder(ImmichConnection.FileName);
+
+        readonly string connectionFile;
+        volatile ImmichClient? client;
+        long offlineUntilTicks;
+
+        public ImmichMedia Media { get; }
+        /// <summary>The last problem with the server, for messages; null when it works.</summary>
+        public string? Problem { get; private set; }
+
+        public ImmichSource() : this(DefaultConnectionFile, Constants.getUserCacheFolder("immich-cache")) { }
+
+        public ImmichSource(string connectionFile, string cacheFolder) {
+            this.connectionFile = connectionFile;
+            this.Media = new ImmichMedia(cacheFolder);
+            this.Reload();
+        }
+
+        /// <summary>Reads the saved connection (again, after it was changed in the settings).</summary>
+        public void Reload() {
+            // The old client isn't disposed: a photo or video may still be loading with it
+            ImmichConnection? connection = ImmichConnection.Load(this.connectionFile);
+            ImmichClient? created = null;
+            try { if (connection != null) created = new ImmichClient(connection.Server, connection.Key); } catch (ArgumentException) { }
+            this.client = created;
+            this.Problem = created == null ? "Immich isn't connected yet" : null;
+            Interlocked.Exchange(ref this.offlineUntilTicks, 0);
+        }
+
+        public ImmichClient? Client => this.client;
+        public string? Server => this.client?.Server;
+        /// <summary>The server didn't answer in the last minute.</summary>
+        public bool Offline => DateTime.UtcNow.Ticks < Interlocked.Read(ref this.offlineUntilTicks);
+
+        /// <summary>Notes how a request went.</summary>
+        public void Note(ImmichException? problem) {
+            this.Problem = problem?.Message;
+            Interlocked.Exchange(ref this.offlineUntilTicks, problem != null && problem.Unreachable ? (DateTime.UtcNow + RetryAfter).Ticks : 0);
+        }
+
+        ImmichClient Require() => this.client ?? throw new ImmichException("Immich isn't connected yet");
+
+        /// <summary>Runs a request and notes how it went.</summary>
+        public async Task<T> TryAsync<T>(Func<ImmichClient, Task<T>> request) {
+            ImmichClient c = this.Require();
+            try {
+                T result = await request(c).ConfigureAwait(false);
+                this.Note(null);
+                return result;
+            } catch (ImmichException e) {
+                this.Note(e);
+                throw;
+            }
+        }
+
+        /// <summary>The local file with the picture of an index path (see ImmichPath).</summary>
+        public async Task<string> GetImageAsync(string path, bool full, CancellationToken cancel = default) {
+            string id = ImmichPath.IdOf(path) ?? throw new ArgumentException("Not an Immich path", nameof(path));
+            string extension = System.IO.Path.GetExtension(path);
+            if (this.Offline || this.client == null) return await this.Media.GetAsync(null, id, extension, full, cancel).ConfigureAwait(false);
+            string? before = this.Media.Find(id, null);
+            try {
+                string file = await this.Media.GetAsync(this.client, id, extension, full, cancel).ConfigureAwait(false);
+                if (before == null) this.Note(null); // downloaded, so the server works
+                return file;
+            } catch (ImmichException) {
+                // GetAsync's own message is general; ask the server what is wrong
+                try {
+                    await this.TryAsync(c => c.PermissionsAsync(cancel)).ConfigureAwait(false);
+                } catch (ImmichException problem) {
+                    throw new ImmichException(problem.Message, problem.Status, problem);
+                }
+                throw;
+            }
+        }
+
+        public Task<ImmichRange> GetVideoAsync(string id, long from, long to) => this.TryAsync(c => c.VideoAsync(id, from, to));
+
+        /// <summary>
+        /// Tags the photo to be retired; the RPS Retire utility moves the original into the zip later. Nothing is
+        /// deleted in Immich or on disk by this.
+        /// </summary>
+        public async Task RetireAsync(string id, CancellationToken cancel = default) {
+            await this.TryAsync(async c => {
+                string tag = await c.EnsureTagAsync(ImmichTags.Retire, cancel).ConfigureAwait(false);
+                await c.TagAsync(tag, id, cancel).ConfigureAwait(false);
+                return true;
+            }).ConfigureAwait(false);
+            this.Media.Remove(id);
+        }
+
+        public Task RateAsync(string id, int stars, CancellationToken cancel = default) => this.TryAsync(async c => { await c.RateAsync(id, stars, cancel).ConfigureAwait(false); return true; });
+
+        /// <summary>What the key can't do, in words for the settings page. Empty when everything works.</summary>
+        public static IReadOnlyList<string> MissingPermissions(IReadOnlyCollection<string> granted) {
+            if (granted.Contains("all")) return System.Array.Empty<string>();
+            var uses = new (string permission, string use)[] {
+                ("asset.read", "find photos"), ("asset.view", "show photos and videos"), ("asset.download", "show full size photos and moving GIFs"),
+                ("asset.statistics", "count photos"), ("album.read", "filter by album"), ("person.read", "filter by person"), ("tag.read", "filter by tag"),
+                ("tag.create", "retire"), ("tag.asset", "retire"), ("asset.update", "rate"),
+            };
+            return uses.Where(u => !granted.Contains(u.permission)).Select(u => u.permission + " (" + u.use + ")").ToList();
+        }
+
+        /// <summary>Without these there is nothing to show.</summary>
+        public static bool Usable(IReadOnlyCollection<string> granted) => granted.Contains("all") || granted.Contains("asset.read") && granted.Contains("asset.view");
+
+        /// <summary>
+        /// Tries the address and key. The key is only sent once an Immich server has answered at the address. An
+        /// address typed without http(s):// is tried with https first. Throws ImmichException or ArgumentException.
+        /// </summary>
+        public static async Task<(ImmichConnection connection, string version, IReadOnlyList<string> permissions)> TestAsync(string address, string key, CancellationToken cancel = default) {
+            key = (key ?? "").Trim();
+            string server = ImmichClient.NormalizeServer(address);
+            if (key.Length == 0) throw new ArgumentException("Paste an API key from Immich (Account settings, API keys)");
+            if (key.Any(ch => ch <= ' ' || ch > '~')) throw new ArgumentException("That isn't an API key: it has spaces or other characters a key doesn't have");
+            var candidates = new List<string> { server };
+            if (!address.Contains("://")) candidates.Add("http://" + server.Substring("https://".Length));
+            foreach (string candidate in candidates) {
+                using var c = new ImmichClient(candidate, key);
+                if (!await c.PingAsync(cancel).ConfigureAwait(false)) continue;
+                IReadOnlyList<string> permissions = await c.PermissionsAsync(cancel).ConfigureAwait(false);
+                if (!Usable(permissions)) throw new ImmichException("This API key can't show photos: it needs at least asset.read and asset.view", HttpStatusCode.Forbidden);
+                return (new ImmichConnection(candidate, key), await c.VersionAsync(cancel).ConfigureAwait(false), permissions);
+            }
+            throw new ImmichException("No Immich server answers at " + server);
+        }
+
+        public void Dispose() => this.client?.Dispose();
+    }
+}

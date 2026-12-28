@@ -20,8 +20,13 @@
     <StageDir>$(MSBuildProjectDirectory)\obj\$(Configuration)\stage\</StageDir>
     <AppPublishDir>$(StageDir)app\</AppPublishDir>
     <LauncherDir>$(StageDir)launcher\</LauncherDir>
-    <DefineConstants>AppDir=$(AppPublishDir);LauncherDir=$(LauncherDir);RepoRoot=$(RepoRoot)</DefineConstants>
+    <DefineConstants>AppDir=$(AppPublishDir);LauncherDir=$(LauncherDir);RepoRoot=$(RepoRoot);UiDir=$(MSBuildProjectDirectory)\ui\</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Stock progress, error and files-in-use dialogs; same version and license as the SDK -->
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
 
   <!-- Publish the app and build the launcher into obj\...\stage before the MSI is compiled -->
   <Target Name="StagePayload" BeforeTargets="BeforeBuild" Condition="'$(SkipStage)' != 'true'">

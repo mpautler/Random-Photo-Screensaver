@@ -890,6 +890,8 @@ function clearFilter() {
 // Photos tab (#17): photos in the index, and how many the filters show
 function updatePhotosSummary() {
 	if (typeof(window.external.jsGetIndexSummary) === "undefined") return;
+	var fromImmich = $("#photoSourceImmich").prop("checked");
+	if (fromImmich) return $("#photosSummary").hide(); // the filters show the count from the server
 	var use = $("#useFilter").prop("checked");
 	var r;
 	try {
@@ -968,6 +970,8 @@ function persistantConfigLoaded() {
 	updateQuickFilterDisplay();
 	updateDeleteKeyOptions();
 	updateMouseSensitivityOptions();
+	if (typeof(immich) !== "undefined") immich.loaded();
+	if (typeof(onScreenEditor) !== "undefined") onScreenEditor.loaded();
 	setTimeout(updatePhotosSummary, 0);
 }
 
@@ -1444,11 +1448,13 @@ function initMonitors(count) {
 	if (monitorsInitialised) return;
 	monitorsInitialised = true;
 	if (count > 1) {
-		var m1 = $("#M1")[0];
-		var h = m1.outerHTML ;
-		for(i = count; i > 1; i--) {
-			$(h.replace(/M1/g, "M" + i).replace("Monitor 1", "Monitor " + i)).insertAfter("#M1");
-		}
+		// Each block for monitor 1 is repeated: on the Monitors tab and on the On screen tab
+		["#M1", "#onScreenM1"].forEach(function(block) {
+			var h = $(block)[0].outerHTML;
+			for(i = count; i > 1; i--) {
+				$(h.replace(/M1/g, "M" + i).replace("Monitor 1", "Monitor " + i)).insertAfter(block);
+			}
+		});
 	}
 	$(".multimonitor input, .multimonitor textarea").bind('change keyup input', function() {
 		if (typeof(window.external.InvokeScriptOnMonitor)=== "undefined") {
@@ -1506,12 +1512,13 @@ function initMonitors(count) {
 	// Assign change / keyups after monitors are initialised.
 	// Quick filter checkboxes are saved through their hidden input (quickFilterYears/quickFilterMonths)
 	// Filter editor lines are saved in the filters setting, not one setting per box
-	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input, #networkFolderPath").change(function() {
+	// .noSetting: controls that aren't settings of their own (Immich connection and filter)
+	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input, #networkFolderPath, .noSetting").change(function() {
 		settingChanged(this);
 	});
 
 	// ToDo: Test whether this slows down text entry?
-	$("input[type=text],textarea").not("#filterLines :input, #networkFolderPath").keyup(function() {
+	$("input[type=text],textarea").not("#filterLines :input, #networkFolderPath, .noSetting").keyup(function() {
 		settingChanged(this);
 	});
 

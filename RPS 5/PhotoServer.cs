@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 
 namespace RPS {
@@ -39,7 +40,7 @@ namespace RPS {
             int end = query.IndexOfAny(new[] { '&', '#' });
             if (end >= 0) query = query.Substring(0, end);
             string path = Uri.UnescapeDataString(query);
-            return Path.IsPathFullyQualified(path) ? path : null;
+            return Path.IsPathFullyQualified(path) || ImmichPath.Is(path) ? path : null;
         }
 
         public static string ContentTypeFor(string path) {
@@ -89,13 +90,40 @@ namespace RPS {
             return Math.Min(end, start + MaxRangeBytes - 1);
         }
 
+        /// <summary>
+        /// Where videos of an Immich library come from. The pages never see the server's address or the key: RPS asks
+        /// the server and hands the page the bytes.
+        /// </summary>
+        public static ImmichSource? Immich { get; set; }
+
+        static async Task RespondFromImmich(CoreWebView2Environment environment, CoreWebView2WebResourceRequestedEventArgs e, ImmichSource source, string id, string? range) {
+            using CoreWebView2Deferral deferral = e.GetDeferral();
+            try {
+                // The length isn't known here: only the start of the range matters, the answer says how long the video is
+                TryParseRange(range, long.MaxValue, out long start, out long end);
+                ImmichRange part = await source.GetVideoAsync(id, start, LimitRangeEnd(start, end));
+                string headers = "Content-Type: " + part.ContentType + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: " + part.Bytes.Length
+                               + (part.ContentRange != null ? "\r\nContent-Range: " + part.ContentRange : "");
+                e.Response = environment.CreateWebResourceResponse(new MemoryStream(part.Bytes), part.Status, part.Status == 206 ? "Partial Content" : "OK", headers);
+            } catch (Exception ex) when (ex is ImmichException || ex is InvalidOperationException || ex is System.Runtime.InteropServices.COMException) {
+                Debug.WriteLine($"[PhotoServer] Immich video {id}: {ex.Message}");
+                try { e.Response = environment.CreateWebResourceResponse(null, 502, "Bad Gateway", "Access-Control-Allow-Origin: *"); } catch (Exception) { } // window closed meanwhile
+            }
+        }
+
         /// <summary>Starts answering requests for UrlFor URLs in this WebView.</summary>
         public static void Register(CoreWebView2 core) {
             core.AddWebResourceRequestedFilter("https://" + Host + "/*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (sender, e) => {
                 string? path = PathFromUrl(e.Request.Uri);
                 if (path == null) return;
-                e.Response = Respond(core.Environment, path, e.Request.Headers.Contains("Range") ? e.Request.Headers.GetHeader("Range") : null);
+                string? range = e.Request.Headers.Contains("Range") ? e.Request.Headers.GetHeader("Range") : null;
+                string? immichId = ImmichPath.IdOf(path);
+                if (immichId != null) {
+                    if (Immich != null) _ = RespondFromImmich(core.Environment, e, Immich, immichId, range);
+                    return;
+                }
+                e.Response = Respond(core.Environment, path, range);
             };
         }
 

@@ -33,6 +33,9 @@
     <Property Id="ARPHELPLINK" Value="https://github.com/mpautler/Random-Photo-Screensaver/issues" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
+    <!-- Progress, and the last page with "Open the settings now" (UI.wxs) -->
+    <UIRef Id="RpsUI" />
+
     <!-- Existing install folder (original installer or an earlier version of this one); both registry views -->
     <Property Id="INSTALLFOLDER" Secure="yes">
       <RegistrySearch Id="InstallFolder32" Root="HKLM" Key="Software\abScreensavers.com\Random Photo Screensaver"

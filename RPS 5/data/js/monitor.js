@@ -138,7 +138,81 @@ function downloadProgressIndicator(progress)  {
 	$('.downloadProgress').width(progress + "%");
 }
 
+// What is shown in the corners (the On screen tab of the settings; OnScreenLayout.cs)
+var onScreen = (function() {
+	var fixed = { filename: "#filename", clock: "#clock", status: "#indexprogress" };
+	var off = {}, values = {}, message = "", lines = [];
+
+	// Items: [{ id, at: corner, join: on the same line as the item before it in that corner }]
+	function setLayout(json) {
+		for (var id in fixed) $("#unplaced").append($(fixed[id]));
+		$(".corner").empty();
+		lines = [];
+		var last = {};
+		JSON.parse(json).forEach(function(entry) {
+			if (!last[entry.at] || !entry.join) {
+				last[entry.at] = $("<div class='line info'></div>").appendTo("#" + entry.at);
+				lines.push(last[entry.at]);
+			}
+			last[entry.at].append(fixed[entry.id] ? $(fixed[entry.id]) : $("<span class='quickMetadata'></span>").attr("data-item", entry.id));
+		});
+		fill();
+	}
+
+	function showItems(newValues, newMessage) {
+		values = newValues || {};
+		message = newMessage || "";
+		fill();
+	}
+
+	function fill() {
+		$(".corner .quickMetadata").each(function() { this.innerHTML = values[$(this).data("item")] || ""; });
+		if (message) $(".corner .quickMetadata").first().text(message);
+		update();
+	}
+
+	function isOff(item) { return off[item.hasClass("quickMetadata") ? "#quickMetadata" : "#" + item.attr("id")]; }
+
+	function isEmpty(item) {
+		// Parts of the filename can be switched off
+		var text = item.is("#filename") ? item.children().filter(function() { return this.style.display != "none"; }).text() : item.text();
+		return $.trim(text) == "";
+	}
+
+	// Hides what is off or empty, and puts " | " between what is left on a line
+	function update() {
+		lines.forEach(function(line) {
+			line.children(".separator").remove();
+			var shown = 0;
+			line.children().each(function() {
+				var item = $(this), show = !isOff(item) && !isEmpty(item);
+				item.toggle(show);
+				if (show && shown++ > 0) item.before("<span class='separator'> | </span>");
+			});
+			line.toggle(shown > 0);
+		});
+	}
+
+	// "#quickMetadata" (all photo details), "#filename", "#clock" or "#indexprogress" on this monitor
+	function show(id, visible) {
+		off[id] = !visible;
+		update();
+	}
+
+	return { setLayout: setLayout, showItems: showItems, update: update, show: show,
+		handles: function(id) { return id == "#quickMetadata" || id == "#filename" || id == "#clock" || id == "#indexprogress"; },
+		isOn: function(id) { return !off[id]; } };
+})();
+
+// Called from C# by name
+function setLayout(json) { onScreen.setLayout(json); }
+function showItems(json, message) { onScreen.showItems(JSON.parse(json), message); }
+
 function toggle(id, visibility) {
+	if (onScreen.handles(id)) {
+		onScreen.show(id, visibility == undefined ? !onScreen.isOn(id) : String(visibility).toLowerCase() == "true");
+		return onScreen.isOn(id) ? "true" : "false";
+	}
 	if (visibility == undefined) {
 			$(id).toggle();
 	} else switch(visibility.toLowerCase()) {
@@ -149,7 +223,7 @@ function toggle(id, visibility) {
 			$(id).hide();
 		break;
 	}
-	//alert(id + " " + visibility);
+	onScreen.update(); // parts of the filename
 	if ($(id).is(":visible")) return "true";
 	else return "false";
 }
@@ -216,13 +290,10 @@ function hideUpdateInfo(info) {
 }
 
 
-function showMetadata(metadata) {
-	document.getElementById("quickMetadata").innerHTML = metadata;
-}
-
 function showIndexProgress(info) {
 	try {
 		document.getElementById("indexprogress").innerHTML = info;
+		onScreen.update();
 	} catch(e) {
 	}
 }
@@ -253,7 +324,6 @@ if(typeof getVideoHTML5 != 'function'){
 }
 
 function getStartPosition(duration, interval, settings) {
-	//document.getElementById("quickMetadata").innerHTML = document.getElementById("quickMetadata").innerHTML + " T(" + duration + "/" + interval + ")";
 	if (settings["videosPlay"] == "clip") {
 		if (duration > interval) return getRandomFloat(0, duration - interval);
 	} else {
@@ -334,6 +404,7 @@ function showImage(source, displayPath, settings) {
 			// Background image covering entire screen (don't show for cover image)
 			if (settings["backgroundImage"] && settings["fitTo"] != "cover") {
 				html += '<img ';
+				if (settings["upright"]) coverStyle += 'image-orientation:from-image;';
 				if (coverStyle != '') html += 'style="' + coverStyle + '"';
 				// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
 				html += 'class="image background ' + coverClasses + 'media" crossorigin="anonymous" src="' + source + '"/>';
@@ -342,6 +413,9 @@ function showImage(source, displayPath, settings) {
 				mainStyle = coverStyle;
 				mainClasses = coverClasses;
 			}
+
+			// Immich photos: the page turns them upright (others are turned by the app, see image-orientation in monitor.css)
+			if (settings["upright"]) mainStyle += (mainStyle != '' && mainStyle.slice(-1) != ';' ? ';' : '') + 'image-orientation:from-image;';
 
 			// Main image
 			html += '<img ';
@@ -428,7 +502,7 @@ function revealCard(card, seq, effect, effectCSS, settings) {
 		$("#filename .subfolders")[0].innerHTML = settings["path.subfolders"];
 		$("#filename .filename")[0].innerHTML = settings["path.filename"];
 		$("#filename .extension")[0].innerHTML = settings["path.extension"];
-		document.getElementById("quickMetadata").innerHTML = settings["metadata"];
+		onScreen.showItems(settings["items"], settings["metadataMessage"]);
 
 		if (settings["pano"] != undefined && settings["pano"] == true) {
 	//				window.prompt("Copy to clipboard: Ctrl+C, Enter", html);
@@ -443,12 +517,13 @@ function resize() {
 
 function setClockType(type) {
 	clockType = type;
-	$("#clock").toggle(clockType != "no" && clockType != "none");
+	onScreen.show("#clock", clockType != "no" && clockType != "none");
 }
 
 function setClockFormat(format) {
 	clockFormat = format;
 	clockTick();
+	onScreen.update();
 }
 
 var startTime = new moment();
@@ -487,6 +562,7 @@ window.onload = function() {
 	if (typeof(window.chrome) === "undefined" || typeof(window.chrome.webview) === "undefined" || typeof(window.chrome.webview.hostObjects) === "undefined" || typeof(window.chrome.webview.hostObjects.monitor) === "undefined") {
 		setBackgroundColour("#000000");
 		clockTick();
+		setLayout('[{"id":"filename","at":"topLeft"},{"id":"clock","at":"topRight"}]');
 	} else {
 		$(".info").each(function() {
 			if ($(this).text().substr(0,1) == "#" && $(this).text().substr(-1, 1) == "#") $(this).text("");

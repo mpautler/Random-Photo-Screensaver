@@ -19,3 +19,5 @@
 # Installer build output
 /installer/bin/
 /installer/obj/
+RPS Retire/bin/
+RPS Retire/obj/

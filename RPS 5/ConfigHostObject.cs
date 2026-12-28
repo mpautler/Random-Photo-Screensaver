@@ -92,6 +92,33 @@ namespace RPS
             return _config.jsGetIndexSummary(filterSql);
         }
 
+        // Immich (js/immich.js): these return at once, the page gets the answer in a function of its own
+
+        public string jsImmichStatus(string jsDummy)
+        {
+            return _config.jsImmichStatus();
+        }
+
+        public void jsImmichConnect(string server, string key)
+        {
+            _config.jsImmichConnect(server, key);
+        }
+
+        public void jsImmichDisconnect(string jsDummy)
+        {
+            _config.jsImmichDisconnect();
+        }
+
+        public void jsImmichOptions(string jsDummy)
+        {
+            _config.jsImmichOptions();
+        }
+
+        public void jsImmichCount(int id, string filterJson)
+        {
+            _config.jsImmichCount(id, filterJson);
+        }
+
         public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom)
         {
             return _config.jsQuickFilterSql(years, yearsHide, months, monthsHide, custom);

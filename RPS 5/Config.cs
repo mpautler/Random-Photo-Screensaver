@@ -57,7 +57,14 @@ namespace RPS {
            {"imageExtensions", null},
            {"videoExtensions", null},
            {"rawExtensions", null},
+           {"immichFilter", null},
+           {"immichUseFilter", null},
         };
+
+        /// <summary>The photos come from an Immich server instead of folders (Photos tab).</summary>
+        public bool isImmich() {
+            return this.hasPersistantKey(ImmichSource.Setting) && this.getPersistantString(ImmichSource.Setting) == ImmichSource.SettingValue;
+        }
 
         public long maxMonitorDimension = 0;
 
@@ -224,6 +231,13 @@ namespace RPS {
 
         public void jsInputChanged(string id, string value) {
             this.setPersistant(id, value, false);
+            // The slideshow behind the settings shows the new layout straight away
+            if (id == OnScreenLayout.SettingKey || id == "quickMetadata" || id == "quickMetadataDateFormat") this.refreshOnScreen();
+        }
+
+        void refreshOnScreen() {
+            if (this.InvokeRequired) { this.BeginInvoke(new Action(this.refreshOnScreen)); return; }
+            if (this.screensaver.monitors != null) foreach (Monitor monitor in this.screensaver.monitors) monitor?.refreshOnScreen();
         }
 
         public void jsSetSelectedEffects(string jsonEffects) {
@@ -263,7 +277,7 @@ namespace RPS {
             List<KeyValuePair<string, long>> counts;
             try {
                 if (this.screensaver.fileNodes != null) counts = this.screensaver.fileNodes.yearCounts();
-                else counts = FileDatabase.YearCountsFromFiles(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.selectProgramAppDataFolder(Constants.MetadataFileName));
+                else counts = FileDatabase.YearCountsFromFiles(FileDatabase.StorePath(false), FileDatabase.MetaPath(false));
             } catch (Exception e) {
                 Debug.WriteLine("jsGetYearCounts " + e.Message);
                 counts = new List<KeyValuePair<string, long>>();
@@ -279,7 +293,7 @@ namespace RPS {
             try {
                 var (photos, matching) = this.screensaver.fileNodes != null
                     ? this.screensaver.fileNodes.counts(filterSql)
-                    : FileDatabase.CountsFromFiles(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.selectProgramAppDataFolder(Constants.MetadataFileName), filterSql);
+                    : FileDatabase.CountsFromFiles(FileDatabase.StorePath(this.isImmich()), FileDatabase.MetaPath(this.isImmich()), filterSql);
                 return JsonConvert.SerializeObject(new { photos, shown = matching });
             } catch (Exception e) {
                 return JsonConvert.SerializeObject(new { error = e.Message });
@@ -345,8 +359,8 @@ namespace RPS {
     function has(key) { return key && Object.prototype.hasOwnProperty.call(settings, key) && settings[key] !== null; }
     function isTrue(v) { return v === true || /^(true|1)$/i.test(String(v)); }
     var defaults = [];
-    // The filter editor's lines belong to the filters setting, not one setting per box
-    function editor(e) { return e.closest && e.closest('#filterLines'); }
+    // The filter editor's lines belong to the filters setting, not one setting per box; .noSetting aren't settings
+    function editor(e) { return e.closest && (e.closest('#filterLines') || e.classList.contains('noSetting')); }
     document.querySelectorAll('input').forEach(function(e) {
         if (editor(e)) return;
         var type = (e.getAttribute('type') || '').toLowerCase();
@@ -536,6 +550,7 @@ namespace RPS {
                 MediaFormats.UpgradeExtensionSettings(this.persistant);
                 SlideHistory.UpgradeHistorySettings(this.persistant);
                 QuickMetadataItems.UpgradeSettings(this.persistant); // before the page defaults: keeps a custom template
+                OnScreenLayout.UpgradeSettings(this.persistant);
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
                 addPageDefaults(this.persistant);
 
@@ -620,8 +635,8 @@ namespace RPS {
                 if (filtersJson != null) this.persistant["filters"] = filtersJson;
                 if (this.screensaver.action != Screensaver.Actions.Config) {
                     for (int i = 0; i < this.screensaver.monitors.Length; i++) {
-                        this.persistant["historyM" + (this.screensaver.monitors[i].screenNumber - 1)] = JsonConvert.SerializeObject(this.screensaver.monitors[i].historyLastEntries(Convert.ToInt32(this.getPersistant("rememberLast"))));
-                        this.persistant["historyOffsetM" + (this.screensaver.monitors[i].screenNumber - 1)] = Convert.ToString(this.screensaver.monitors[i].offset);
+                        this.persistant[this.screensaver.fileNodes.sourceKey("historyM") + (this.screensaver.monitors[i].screenNumber - 1)] = JsonConvert.SerializeObject(this.screensaver.monitors[i].historyLastEntries(Convert.ToInt32(this.getPersistant("rememberLast"))));
+                        this.persistant[this.screensaver.fileNodes.sourceKey("historyOffsetM") + (this.screensaver.monitors[i].screenNumber - 1)] = Convert.ToString(this.screensaver.monitors[i].offset);
                     }
                 }
 
@@ -680,9 +695,10 @@ namespace RPS {
             try {
                 if (this.screensaver.fileNodes != null) {
                     this.screensaver.fileNodes.resetIndex();
-                    return "The photo index is being emptied. The folders are scanned and the photos' metadata read again in the background.";
+                    return this.screensaver.fileNodes.immich != null ? "The photo index is being emptied and read from Immich again in the background."
+                        : "The photo index is being emptied. The folders are scanned and the photos' metadata read again in the background.";
                 }
-                FileDatabase.ResetIndexFiles();
+                FileDatabase.ResetIndexFiles(this.isImmich());
                 return "The photo index was emptied. It is rebuilt the next time the screensaver starts.";
             } catch (Exception e) {
                 return "The photo index couldn't be reset: " + e.Message;
@@ -1427,6 +1443,7 @@ namespace RPS {
                         }
                     } else {
                         this.screensaver.showInfoOnMonitors("", true, false);
+                        if (this.screensaver.fileNodes.immich != null) this.screensaver.fileNodes.applyImmichFilter();
                         this.screensaver.fileNodes.restartBackgroundWorkerImageFolder();
                     }
                 }

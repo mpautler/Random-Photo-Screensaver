@@ -16,6 +16,8 @@
 	<link rel='stylesheet' href='vendor/spectrum/spectrum.min.css' />
 
 	<script src="js/config.js"></script>
+	<script src="js/immich.js"></script>
+	<script src="js/onscreen.js"></script>
 	<link rel="stylesheet" href="css/config.css"/>
 </head>
 <body class="">
@@ -32,9 +34,10 @@
 			<li class="current" data-tab="tabFolders" title="Folders to show photos from, and filters"><a href="#">Photos</a></li>
 			<li data-tab="tabSlideshow" title="Slide show speed, ordering and transition effects"><a href="#">Slideshow</a></li>
 			<li data-tab="tabMedia"><a href="#">Media</a></li>
+			<li data-tab="tabOnscreen" title="Filename, date, place, camera, clock ... in the corners of the screen"><a href="#">On screen</a></li>
 			<li data-tab="tabMetadata"><a href="#">Metadata</a></li>
 			<li data-tab="tabWallpaper"><a href="#">Wallpaper</a></li>
-			<li data-tab="tabMonitors"><a href="#">Monitors</a></li>
+			<li class="multiOnly" data-tab="tabMonitors"><a href="#">Monitors</a></li>
 			<li data-tab="tabInput"><a href="#">Keyboard and mouse</a></li>
 			<li data-tab="tabUpdates"><a href="#">Updates</a></li>
 			<li data-tab="tabShortcuts"><a href="#">Shortcut keys</a></li>
@@ -48,6 +51,102 @@
 				<li class="set" id="tabFolders">
 					<h1>Photos</h1>
 					<div id="photosSummary" class="photosSummary" style="display: none"></div>
+					<div class="set" id="photoSource">
+						<h2>Show photos from</h2>
+						<label for="photoSourceFolders"><input type="radio" id="photoSourceFolders" name="photoSource" value="folders" checked/> Folders on this computer or the network</label>
+						<label for="photoSourceImmich"><input type="radio" id="photoSourceImmich" name="photoSource" value="immich"/> An Immich server</label>
+						<div class="note">One or the other. Each keeps its own photo index, filters and slide history, so you can switch back at any time.</div>
+						<div class="keywords">source folders immich server</div>
+					</div>
+
+					<div class="set immichOnly" id="immichSection">
+						<h2>Immich server</h2>
+						<div id="immichRunning" class="note important" style="display: none">The slideshow behind this window keeps its current photo source until it is started again.</div>
+						<div class="immichConnection">
+							<label for="immichServer">Address</label>
+							<input type="text" id="immichServer" class="noSetting" data-no-setting="1" placeholder="https://photos.example.com or http://192.168.1.10:2283" spellcheck="false" autocomplete="off"/>
+							<label for="immichKey">API key</label>
+							<input type="password" id="immichKey" class="noSetting" data-no-setting="1" placeholder="Paste the API key" spellcheck="false" autocomplete="off"/>
+							<a id="immichConnect" class="button" href="#">Connect</a>
+							<a id="immichDisconnect" class="button" href="#" style="display: none">Remove from this computer</a>
+						</div>
+						<div id="immichResult" class="note" style="display: none"></div>
+						<div class="note">Make a key in Immich under Account settings &gt; API keys (Immich 3.2 or later) with these permissions: <code>asset.read</code>, <code>asset.view</code>, <code>asset.download</code>, <code>asset.statistics</code>, <code>album.read</code>, <code>person.read</code>, <code>tag.read</code>. Add <code>tag.create</code> and <code>tag.asset</code> to retire photos with the Delete key, and <code>asset.update</code> to rate them. RPS never deletes anything in Immich, so don't give it a delete permission. The key is stored encrypted, for your Windows account only.</div>
+						<div class="keywords">server url api key connect login photos library</div>
+					</div>
+
+					<div class="set immichOnly" id="immichFilters">
+						<h2>Filters</h2>
+						<label for="immichUseFilter"><input type="checkbox" id="immichUseFilter"/> Use filters</label>
+						<a id="immichClearFilter" class="button" href="#">Clear filters</a>
+						<input type="hidden" id="immichFilter" value=""/>
+						<div id="immichCount" class="photosSummary"></div>
+						<div class="immichGroups">
+							<div class="immichGroup"><span class="immichLabel">Show</span>
+								<select class="noSetting" data-field="type"><option value="">Photos and videos</option><option value="IMAGE">Photos only</option><option value="VIDEO">Videos only</option></select>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Dates</span>
+								<select class="noSetting" data-field="dateMode"><option value="">Any date</option><option value="years">Years and months</option><option value="range">Between two dates</option><option value="recent">The last days</option><option value="day">Around today, in every year</option></select>
+								<div class="immichDates" data-mode="years">
+									<div class="immichPicker" data-picker="years"></div>
+									<div class="immichMonths">
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="1"/> Jan</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="2"/> Feb</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="3"/> Mar</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="4"/> Apr</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="5"/> May</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="6"/> Jun</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="7"/> Jul</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="8"/> Aug</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="9"/> Sep</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="10"/> Oct</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="11"/> Nov</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="12"/> Dec</label>
+									</div>
+								</div>
+								<div class="immichDates" data-mode="range">
+									<input type="date" class="noSetting" data-field="from" aria-label="From"/> to <input type="date" class="noSetting" data-field="to" aria-label="To"/>
+								</div>
+								<div class="immichDates" data-mode="recent">
+									The last <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="recentDays" data-number="1" min="1" max="36500" aria-label="Number of days"/> days
+								</div>
+								<div class="immichDates" data-mode="day">
+									Up to <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="dayWindow" data-number="1" min="0" max="180" aria-label="Days before and after today"/> days before or after today's date
+								</div>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">People</span>
+								<div class="immichPicker" data-picker="people"></div>
+								<label class="immichPeopleAll"><input type="checkbox" class="noSetting" data-field="peopleAll"/> All of them in the same photo</label>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Albums</span><div class="immichPicker" data-picker="albums"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Tags</span><div class="immichPicker" data-picker="tags"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Places</span><div class="immichPicker" data-picker="places"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Cameras</span><div class="immichPicker" data-picker="cameras"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Rating</span>
+								<select class="noSetting" data-field="rating" data-number="1"><option value="0">Any, or not rated</option><option value="1">1 star or more</option><option value="2">2 stars or more</option><option value="3">3 stars or more</option><option value="4">4 stars or more</option><option value="5">5 stars</option></select>
+								<label class="immichInline"><input type="checkbox" class="noSetting" data-field="favorite"/> Favorites only</label>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">What's in it</span>
+								<input type="text" class="noSetting" data-field="search" placeholder="for example: sunset at the beach" spellcheck="false" autocomplete="off"/>
+								<span class="immichSearchLimit">the best <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="searchLimit" data-number="1" min="1" max="10000" aria-label="Number of matches"/> matches</span>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Only folders</span>
+								<textarea class="noSetting" data-lines="folders" rows="2" wrap="off" placeholder="All folders" aria-label="Only folders, one per line" spellcheck="false"></textarea>
+								<div class="immichPicker" data-picker="folders"></div>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Leave out folders</span>
+								<textarea class="noSetting" data-lines="notFolders" rows="2" wrap="off" placeholder="None" aria-label="Leave out folders, one per line" spellcheck="false"></textarea>
+								<div class="immichPicker" data-picker="notFolders"></div>
+								<div class="immichHint">One folder per line. Part of a path is enough: /Phones/Anna/ stands for every folder Anna in a folder Phones, with all its subfolders. Upper and lower case are the same.</div>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Leave out</span><div class="immichPicker" data-picker="without"></div></div>
+						</div>
+						<div class="note">A photo has to match every line you fill in; choices within a line are alternatives (Italy or France). Only people you named in Immich are listed. The filter keeps working while the server is off, with the photos found last. Archived, hidden and locked photos are never shown.</div>
+						<div class="keywords">filter filters exclude include year month date people person face album tag place city country camera rating favorite search content path folder folders</div>
+						<div class="clear"></div>
+					</div>
+
+					<div class="foldersOnly">
 					<div class="note photosHelp">Choose the folders to show photos from, then narrow them down with filters if you like.
 						<ul>
 							<li><strong>Exclude a folder</strong> (right-click it in the tree, or "Exclude subfolders") to stop it being scanned at all: faster, and it is left out of the wallpaper too.</li>
@@ -229,6 +328,7 @@
 							</div>
 						</div>
 					</div>
+					</div><!-- foldersOnly -->
 				</li>
 
 				<li class="set" id="tabSlideshow">
@@ -269,7 +369,7 @@
 						<div id="sortBy">
 							<label for="sortByFolderTaken" class="tooltip" data-title="Folders by name; within a folder, in the order the photos were taken"><input type="radio" id="sortByFolderTaken" name="sortBy" value="folderTaken" checked /> Folder, then date taken (recommended)</label>
 							<label for="sortByTaken" class="tooltip" data-title="When the photo or video was taken, across all folders"><input type="radio" id="sortByTaken" name="sortBy" value="taken"/> Date taken</label>
-							<label for="sortByPath"><input type="radio" id="sortByPath" name="sortBy" value="path"/> Path and filename</label>
+							<label for="sortByPath" class="tooltip" data-title="By folder, then by filename"><input type="radio" id="sortByPath" name="sortBy" value="path"/> Path and filename</label>
 							<label for="sortByCreation" class="tooltip" data-title="When the file was created on this PC or drive: for copied photos, the date they were copied"><input type="radio" id="sortByCreation" name="sortBy" value="created"/> File creation date</label>
 							<label for="sortByChanged"><input type="radio" id="sortByChanged" name="sortBy" value="modified"/> File change date</label>
 							<label for="sortBySize"><input type="radio" id="sortBySize" name="sortBy" value="size"/> File size</label>
@@ -353,7 +453,7 @@
 								<label for="fitToContain" class="tooltip" data-title="Scale image so it fits entirely on the display (background visible)."><input type="radio" id="fitToContain" name="fitTo" value="contain" checked /> contain (?)</label>
 								<label for="fitToCover" class="tooltip"  data-title="Scale image so that it covers the entire display (no background visible).">						<input type="radio" id="fitToCover" name="fitTo" value="cover"/> cover (?)</label>
 							</div>
-							<label for="exifRotate"><input type="checkbox" id="exifRotate" checked/> Rotate image based on EXIF orientation <span class="multiOnly"><br/></span>(if available<span class="multiOnly">, not applied to multi monitor panoramas</span>)</label>
+							<label for="exifRotate" class="foldersOnly"><input type="checkbox" id="exifRotate" checked/> Rotate image based on EXIF orientation <span class="multiOnly"><br/></span>(if available<span class="multiOnly">, not applied to multi monitor panoramas</span>)</label>
 							<div class="keywords">photos photographs pictures</div>
 					</div>
 					<div class="set">
@@ -373,7 +473,28 @@
 						<div class="clear"></div>
 					</div>
 
+					<div class="set immichOnly">
+						<h2>Photos from Immich</h2>
+						<div id="immichQuality" class="radioGroup">
+							<label for="immichQualityPreview"><input type="radio" id="immichQualityPreview" name="immichQuality" value="preview" checked/> Immich's preview (about 1440 pixels, fast)</label>
+							<label for="immichQualityFull"><input type="radio" id="immichQualityFull" name="immichQuality" value="full"/> Full size (sharper on a 4K screen, more to download)</label>
+						</div>
+						<label for="immichCacheMB">Keep up to this many MB of downloaded photos on this computer</label>
+						<input type="text" inputmode="numeric" id="immichCacheMB" class="immichNumber" value="500"/>
+						<div class="note">While the server can't be reached, the slideshow goes on with these. Videos are played from the server and not kept.</div>
+						<div class="keywords">quality preview original resolution cache offline size</div>
+					</div>
+
 					<div class="set">
+						<h2>Photo index</h2>
+						<a id="resetIndex" class="button" href="#">Reset photo index</a>
+						<div id="resetIndexResult" class="note" style="display: none"></div>
+						<div class="note foldersOnly">Empties the list of photos and the metadata read from them, then scans your folders again. Settings, filters and slide history are kept. Reading the metadata again can take hours for a large library; until then, date taken, quick filters and the photo details on the slides fill in gradually. From the command line: <code>RPS5.exe /r</code>.</div>
+						<div class="note immichOnly">Empties the list of photos and reads it from Immich again, which takes about a minute for 100,000 photos. Settings and filters are kept. From the command line: <code>RPS5.exe /r</code>.</div>
+						<div class="keywords">reset rebuild reindex re-index database index clear empty rescan scan</div>
+					</div>
+
+					<div class="set foldersOnly">
 						<h2 id="RAW">RAW files</h2>
 						<div class="note">To display RAW files JPG versions are created and stored on your harddisk. Please note screensaver may slow down whilst images are being converted.</div>
 						<label for="rawUseConverter"><input type="checkbox" id="rawUseConverter"/> Show RAW files (cached as JPG)</label>
@@ -398,13 +519,6 @@
 								<div class="keywords">filenames extensions types</div>
 							</div>
 
-							<div class="set">
-								<h3>Photo index</h3>
-								<a id="resetIndex" class="button" href="#">Reset photo index</a>
-								<div id="resetIndexResult" class="note" style="display: none"></div>
-								<div class="note">Empties the list of photos and the metadata read from them, then scans your folders again. Settings, filters and slide history are kept. Reading the metadata again can take hours for a large library; until then, date taken, quick filters and the photo details on the slides fill in gradually. From the command line: <code>RPS5.exe /r</code>.</div>
-								<div class="keywords">reset rebuild reindex re-index database index clear empty rescan scan</div>
-							</div>
 
 							<div class="rawUseConverter">
 								<div class="hasRaw">
@@ -445,76 +559,149 @@
 					</div>
 				</li>
 
-				<li class="set" id="tabMetadata">
-					<h1>Metadata</h1>
+				<li class="set" id="tabOnscreen">
+					<h1>On screen</h1>
 					<div class="set">
-						<!--input type="checkbox" id="indexMetadata"/> <label for="indexMetadata">Index metadata</label-->
-						<h2>Quick metadata</h2>
-						<div class="note">Shown on the slides with the photo's information (bottom of the screen). Items a photo doesn't have are left out. Turn it on or off per monitor on the <a class="goToTab" data-highlight="#showQuickMetadataM1" href="#monitors">Monitors</a> tab, or with the N key while the screensaver runs.</div>
-						<div id="quickMetadataMode" class="radioGroup subOptions">
-							<label for="quickMetadataModeItems"><input type="radio" name="quickMetadataMode" id="quickMetadataModeItems" value="items" checked /> Show these items</label>
-							<div class="subOption quickMetadataModeItems quickMetadataItems">
-								<div class="quickMetadataGroup">
-									<h3>When and where</h3>
-									<label for="quickMetadataItemDateTaken"><input type="checkbox" id="quickMetadataItemDateTaken" checked /> Date taken</label>
-									<label for="quickMetadataDateFormat" class="indent">Date format
-										<select id="quickMetadataDateFormat">
-											<option value="medium" selected>20 Dec 2024, 6:38 AM</option>
-											<option value="date">20 Dec 2024</option>
-											<option value="long">Friday 20 December 2024</option>
-											<option value="monthYear">December 2024</option>
-											<option value="iso">2024-12-20 06:38</option>
-										</select>
-									</label>
-									<label for="quickMetadataItemLocation" class="tooltip" data-title="City and country, when written into the photo (IPTC/XMP). Photos with only GPS coordinates have no place name."><input type="checkbox" id="quickMetadataItemLocation" /> Location (city, country)</label>
-									<label for="quickMetadataItemGps"><input type="checkbox" id="quickMetadataItemGps" /> GPS coordinates</label>
-								</div>
-								<div class="quickMetadataGroup">
-									<h3>Camera</h3>
-									<label for="quickMetadataItemCamera"><input type="checkbox" id="quickMetadataItemCamera" /> Camera</label>
-									<label for="quickMetadataItemLens"><input type="checkbox" id="quickMetadataItemLens" /> Lens</label>
-								</div>
-								<div class="quickMetadataGroup">
-									<h3>Exposure</h3>
-									<label for="quickMetadataItemShutter"><input type="checkbox" id="quickMetadataItemShutter" checked /> Shutter speed</label>
-									<label for="quickMetadataItemAperture"><input type="checkbox" id="quickMetadataItemAperture" checked /> Aperture</label>
-									<label for="quickMetadataItemIso"><input type="checkbox" id="quickMetadataItemIso" checked /> ISO</label>
-									<label for="quickMetadataItemFocalLength"><input type="checkbox" id="quickMetadataItemFocalLength" checked /> Focal length</label>
-									<label for="quickMetadataItemExposureCompensation"><input type="checkbox" id="quickMetadataItemExposureCompensation" /> Exposure compensation</label>
-									<label for="quickMetadataItemFlash" class="tooltip" data-title="Shown only when the flash fired"><input type="checkbox" id="quickMetadataItemFlash" /> Flash fired</label>
-								</div>
-								<div class="quickMetadataGroup">
-									<h3>Description</h3>
-									<label for="quickMetadataItemTitle"><input type="checkbox" id="quickMetadataItemTitle" /> Title / caption</label>
-									<label for="quickMetadataItemKeywords"><input type="checkbox" id="quickMetadataItemKeywords" /> Keywords / tags</label>
-									<label for="quickMetadataItemRating"><input type="checkbox" id="quickMetadataItemRating" /> Rating (stars)</label>
-									<label for="quickMetadataItemCopyright"><input type="checkbox" id="quickMetadataItemCopyright" /> Artist / copyright</label>
-								</div>
-								<div class="quickMetadataGroup">
-									<h3>File</h3>
-									<label for="quickMetadataItemDimensions"><input type="checkbox" id="quickMetadataItemDimensions" /> Dimensions / megapixels</label>
-									<label for="quickMetadataItemFileSize"><input type="checkbox" id="quickMetadataItemFileSize" /> File size</label>
-									<label for="quickMetadataItemDuration"><input type="checkbox" id="quickMetadataItemDuration" /> Video length</label>
-								</div>
-								<div class="clear"></div>
-							</div>
-							<label for="quickMetadataModeTemplate"><input type="radio" name="quickMetadataMode" id="quickMetadataModeTemplate" value="template" /> Custom template (advanced)</label>
-							<div class="subOption quickMetadataModeTemplate">
-								<textarea id="quickMetadata" wrap="off"><#{ExposureTime} | #><#{FNumber} | #><#{ISO} | #><#{FocalLength}#></textarea>
-								<div class="notes">{TagName} is replaced by the photo's value; a &lt;# ... #&gt; group is left out when the photo doesn't have its tag. See <a class="external" target="_top" href="https://exiftool.org/TagNames/">ExifTool TagNames</a> for EXIF/IPTC and other tag names.<br/>
-								Press Ctrl + C when screensaver is running to copy available meta tag names and metadata to clipboard (close configuration screen first).</div>
-							</div>
+						<div class="note">Choose what the slides show, and in which corner. Items a photo doesn't have are left out.</div>
+						<input type="hidden" id="onScreen" value=""/>
+						<div id="onScreenSample">
+							<div class="sampleCorner top left" data-corner="topLeft"></div>
+							<div class="sampleCorner top right" data-corner="topRight"></div>
+							<div class="sampleCorner bottom left" data-corner="bottomLeft"></div>
+							<div class="sampleCorner bottom right" data-corner="bottomRight"></div>
 						</div>
-						<div class="keywords">metadata iptc xmp exif date taken camera lens exposure shutter aperture iso focal flash location gps caption title keywords tags rating copyright dimensions size duration</div>
+						<div id="onScreenTools">
+							<span id="onScreenHint">Click an item on the sample screen to change its order or line.</span>
+							<span id="onScreenSelected" style="display: none">
+								<strong class="itemName"></strong>
+								<a href="#" id="onScreenEarlier" class="button">Earlier</a>
+								<a href="#" id="onScreenLater" class="button">Later</a>
+								<a href="#" id="onScreenOff" class="button">Remove</a>
+								<label for="onScreenJoin"><input type="checkbox" class="noSetting" id="onScreenJoin"/> Same line as the item before it</label>
+							</span>
+						</div>
+						<div id="onScreenItems">
+							<div class="onScreenGroup">
+								<h3>General</h3>
+								<div class="onScreenItem" data-item="filename" data-sample=""><span class="name tooltip" data-title="The F key switches it on and off while the screensaver runs">Filename</span></div>
+								<div class="onScreenItem" data-item="clock" data-sample="14:23:05"><span class="name tooltip" data-title="The T key switches between the time, the running time and no clock while the screensaver runs">Clock</span></div>
+								<div class="onScreenItem" data-item="status" data-sample="DB 12,345 images"><span class="name tooltip" data-title="Number of photos, filter and scanning progress">Photo index and filter status</span></div>
+							</div>
+							<div class="onScreenGroup">
+								<h3>When and where</h3>
+								<div class="onScreenItem" data-item="dateTaken" data-line="when" data-sample="20 Dec 2024, 6:38 AM"><span class="name">Date taken</span></div>
+								<div class="onScreenItem" data-item="yearsAgo" data-line="when" data-sample="5 years ago"><span class="name tooltip" data-title="For example 5 years ago, or 5 years ago today">How long ago</span></div>
+								<div class="onScreenItem" data-item="location" data-line="where" data-sample="St. Louis, United States"><span class="name tooltip" data-title="For photos in folders: when written into the photo (IPTC/XMP). Photos with only GPS coordinates have no place name.">City and country</span></div>
+								<div class="onScreenItem" data-item="cityState" data-line="where" data-sample="St. Louis, Missouri"><span class="name tooltip" data-title="For photos in folders: when written into the photo (IPTC/XMP). Photos with only GPS coordinates have no place name.">City and state or region</span></div>
+								<div class="onScreenItem" data-item="gps" data-line="where" data-sample="38.627, -90.199"><span class="name">GPS coordinates</span></div>
+							</div>
+							<div class="onScreenGroup">
+								<h3>Description</h3>
+								<div class="onScreenItem" data-item="people" data-sample="Emma, Jack"><span class="name tooltip" data-title="Names of the people in the photo. From Immich: those you named there; new names can take up to a week to appear. From folders: names a photo program wrote into the photo.">People</span></div>
+								<div class="onScreenItem" data-item="title" data-sample="At the beach"><span class="name">Title / caption</span></div>
+								<div class="onScreenItem foldersOnly" data-item="keywords" data-sample="family, beach"><span class="name">Keywords / tags</span></div>
+								<div class="onScreenItem" data-item="rating" data-line="marks" data-sample="&#9733;&#9733;&#9733;&#9733;&#9734;"><span class="name">Rating (stars)</span></div>
+								<div class="onScreenItem immichOnly" data-item="favorite" data-line="marks" data-sample="&#9829;"><span class="name tooltip" data-title="A heart on your favorites in Immich">Favorite</span></div>
+								<div class="onScreenItem foldersOnly" data-item="copyright" data-sample="&copy; 2024 Jane Doe"><span class="name">Artist / copyright</span></div>
+							</div>
+							<div class="onScreenGroup">
+								<h3>Camera</h3>
+								<div class="onScreenItem" data-item="camera" data-line="camera" data-sample="Canon EOS R6"><span class="name">Camera</span></div>
+								<div class="onScreenItem" data-item="lens" data-line="camera" data-sample="RF 24-105mm"><span class="name">Lens</span></div>
+							</div>
+							<div class="onScreenGroup">
+								<h3>Exposure</h3>
+								<div class="onScreenItem" data-item="shutter" data-line="exposure" data-sample="1/160 s"><span class="name">Shutter speed</span></div>
+								<div class="onScreenItem" data-item="aperture" data-line="exposure" data-sample="f/2.8"><span class="name">Aperture</span></div>
+								<div class="onScreenItem" data-item="iso" data-line="exposure" data-sample="ISO 100"><span class="name">ISO</span></div>
+								<div class="onScreenItem" data-item="focalLength" data-line="exposure" data-sample="24 mm"><span class="name">Focal length</span></div>
+								<div class="onScreenItem foldersOnly" data-item="exposureCompensation" data-line="exposure" data-sample="+1/3 EV"><span class="name">Exposure compensation</span></div>
+								<div class="onScreenItem foldersOnly" data-item="flash" data-line="exposure" data-sample="Flash"><span class="name tooltip" data-title="Shown only when the flash fired">Flash fired</span></div>
+							</div>
+							<div class="onScreenGroup">
+								<h3>File</h3>
+								<div class="onScreenItem" data-item="dimensions" data-line="file" data-sample="6000 &times; 4000 (24 MP)"><span class="name">Dimensions / megapixels</span></div>
+								<div class="onScreenItem" data-item="fileSize" data-line="file" data-sample="8.2 MB"><span class="name">File size</span></div>
+								<div class="onScreenItem" data-item="duration" data-line="file" data-sample="0:42"><span class="name">Video length</span></div>
+							</div>
+							<div class="onScreenGroup">
+								<h3>Advanced</h3>
+								<div class="onScreenItem" data-item="template" data-sample="Custom template"><span class="name tooltip" data-title="The text you make below">Custom template</span></div>
+							</div>
+							<div class="clear"></div>
+						</div>
+						<div class="keywords">information info quick metadata position corner place show filename path clock time date taken location city state country gps people names title caption keywords tags rating favorite copyright camera lens exposure shutter aperture iso focal flash dimensions size duration index filter status iptc xmp exif</div>
 					</div>
 
 					<div class="set">
+						<h2>Date</h2>
+						<label for="quickMetadataDateFormat">Date format
+							<select id="quickMetadataDateFormat">
+								<option value="medium" selected>20 Dec 2024, 6:38 AM</option>
+								<option value="date">20 Dec 2024</option>
+								<option value="long">Friday 20 December 2024</option>
+								<option value="monthYear">December 2024</option>
+								<option value="iso">2024-12-20 06:38</option>
+							</select>
+						</label>
+					</div>
+
+					<div class="set pathParts">
+						<h2>Parts of the filename</h2>
+						<label for="showPathRoot" class="foldersOnly"><input type="checkbox" id="showPathRoot" data-value="root" data-sample="C:\my photos\" checked /> Photos folder (C:\my photos\)</label>
+						<label for="showPathSubfolders"><input type="checkbox" id="showPathSubfolders" data-value="subfolders" data-sample="sub\folder\" checked /> Sub folder(s) (sub\folder\)</label>
+						<label for="showPathFilename"><input type="checkbox" id="showPathFilename" data-value="filename" data-sample="img_0001" checked /> Filename (img_0001)</label>
+						<label for="showPathExtension"><input type="checkbox" id="showPathExtension" data-value="extension" data-sample=".jpg" checked /> Extension (.jpg)</label>
+						<div class="keywords">paths filenames</div>
+					</div>
+
+					<div class="set">
+						<h2><span class="multiOnly">On each monitor</span><span class="singleOnly">Switches</span></h2>
+						<div class="note">The corners are the same on every monitor. The F, N and T keys switch these while the screensaver runs.</div>
+						<div class="monitors">
+							<div id="onScreenM1" class="monitor multimonitor">
+								<h3 class="multiOnly">Monitor 1</h3>
+								<label for="showFilenameM1"><input type="checkbox" id="showFilenameM1" checked /> Filename (F key)</label>
+								<label for="showQuickMetadataM1" class="tooltip" data-title="Everything about the photo: date taken, place, people, camera ..."><input type="checkbox" id="showQuickMetadataM1" checked /> Photo details (N key)</label>
+								<label for="showIndexProgressM1" class="tooltip" data-title="Show info on number of files: in database, selected by filter, metadata queue and files/folders scanned"><input type="checkbox" id="showIndexProgressM1" checked /> Photo index and filter status</label>
+								<h3>Clock (T key)</h3>
+								<div id="clockM1">
+									<label for="noClockM1"><input id="noClockM1" type="radio" name="clockM1" value="none" checked/>No clock</label>
+									<label for="currentClockM1"><input id="currentClockM1" type="radio" name="clockM1" value="current"/>Current time</label>
+									<label for="elapsedClockM1"><input id="elapsedClockM1" type="radio" name="clockM1" value="elapsed"/>Screensaver running time</label>
+								</div>
+								<label for="clockFormatM1">Clock format</label>
+								<textarea id="clockFormatM1" class="clockFormat">HH:mm:ss</textarea>
+							</div>
+						</div>
+						<div class="clear"></div>
+						<div class="note">Clock format examples:<br/>Use hh:mm:ss for 12 hour clock<br/>Example of date and escaping text try: To\d\ay i\s D MMM YYYY<br/><a class="external" href="http://momentjs.com/docs/#year-month-and-day-tokens">See momentjs.com for date/time formatting info.</a></div>
+					</div>
+
+					<div class="set">
+						<h2>Custom template (advanced)</h2>
+						<label for="quickMetadata">Shown where you place &quot;Custom template&quot;</label>
+						<textarea id="quickMetadata" wrap="off"><#{ExposureTime} | #><#{FNumber} | #><#{ISO} | #><#{FocalLength}#></textarea>
+						<div class="notes">{TagName} is replaced by the photo's value; a &lt;# ... #&gt; group is left out when the photo doesn't have its tag. See <a class="external" target="_top" href="https://exiftool.org/TagNames/">ExifTool TagNames</a> for EXIF/IPTC and other tag names.<br/>
+						Press Ctrl + C when screensaver is running to copy available meta tag names and metadata to clipboard (close configuration screen first).</div>
+					</div>
+				</li>
+
+				<li class="set" id="tabMetadata">
+					<h1>Metadata</h1>
+					<div class="set foldersOnly">
 						<h2>ExifTool</h2>
 							<label for="exifTool">Location of ExifTool</label>
 						<input type="text" id="exifTool" value=".\vendor\exiftool.exe" />
 					</div>
 
-					<div class="set">
+					<div class="set immichOnly">
+						<h3>Rating and rotating</h3>
+						<div class="note">Control + 0 ... 5 rates the photo on the slide in Immich (the API key needs <code>asset.update</code>). Rotating with [ ] and + only turns the photo on the screen.</div>
+						<div class="keywords">rate rating stars rotate</div>
+					</div>
+
+					<div class="set foldersOnly">
 						<h3>Image rotation</h3>
 						<label for="saveExifOnRotation"><input type="checkbox" id="saveExifOnRotation" checked/> Save Orientation to Exif in file</label>
 						<label for="backupExifOnRotation"><input type="checkbox" id="backupExifOnRotation" checked/> Backup before rotation (filename.bak)</label>
@@ -527,10 +714,11 @@
 							] rotate image 90&deg; CW<br/>
 							+ rotate image 180&deg;<br/>
 							<span class="mutliOnly"><br/>Select monitors with 1 ... 9 or 0 for all.</span>
+						</div>
 						<div class="keywords">turning rotate rotating</div>
 					</div>
 
-					<div class="set">
+					<div class="set foldersOnly">
 						<h3>Image rating</h3>
 						<label for="saveExifRating"><input type="checkbox" id="saveExifRating" checked/> Save Rating to Exif in file</label>
 						<label for="backupOnExifRating"><input type="checkbox" id="backupOnExifRating" checked/> Backup before rotation (filename.bak)</label>
@@ -539,6 +727,7 @@
 						</div>
 						<div class="clear note">Use Control + 0 ... 5 keys to rate images(s)<br/>
 							<span class="mutliOnly"><br/>Select monitors with 1 ... 9 or 0 for all.</span>
+						</div>
 						<div class="keywords">add starring make favourite rate</div>
 					</div>
 					<div class="keywords">metadata iptc xmp exif</div>
@@ -563,7 +752,8 @@
 					<label><input type="text" id="wallpaperBackgroundColour" value="#000000" /> Background colour</label>
 					<h2>Customisation</h2>
 					<label for="wallpaperFilenames"><input type="checkbox" id="wallpaperFilenames" checked /> Include filename(s) on wallpaper</label>
-					<div class="set radioGroup">
+					<div class="note immichOnly">The wallpaper shows photos from Immich that match the filters on the Photos tab.</div>
+					<div class="set radioGroup foldersOnly">
 						<h2>Wallpaper source</h2>
 						<div id="wallpaperSource" class="radioGroup subOptions">
 							<label for="wallpaperSourceDB"><input type="radio" name="wallpaperSource" value="current" id="wallpaperSourceDB" checked /> From current folders</label>
@@ -581,7 +771,7 @@
 						</div>
 						<input type="hidden" id="wallpaperLastChange"/>
 					</div>
-					<div class="note"><a class="goToTab" data-highlight=".filterSaving" href="#filters">Create filters here</a></div>
+					<div class="note foldersOnly"><a class="goToTab" data-highlight=".filterSaving" href="#filters">Create filters here</a></div>
 
 					<div class="set">
 						<div class="clear"></div>
@@ -593,7 +783,7 @@
 				</li>
 
 				<li class="set" id="tabMonitors">
-					<h1>Monitor settings</h1>
+					<h1>Monitors</h1>
 					<div class="monitors">
 						<div id="M1" class="monitor multimonitor">
 							<h2>Monitor 1</h2>
@@ -607,28 +797,10 @@
 									</div>
 									<div class="note">Applies the next time the screensaver starts. If no monitor is set to Photos, monitor 1 shows photos.</div>
 								</div>
-								<div class="set">
-									<h3>Information</h3>
-									<label for="showFilenameM1" class="tooltip" data-title="Toggle with F key whilst screensaver is running. Show advanced settings to set which parts of the filepath to show."><input type="checkbox" id="showFilenameM1" checked /> Show filename</label><br/>
-									<label for="showQuickMetadataM1" class="tooltip" data-title="Toggle with N key whilst screensaver is running"><input type="checkbox" id="showQuickMetadataM1" checked /> Show quick metadata</label><br/>
-									<label for="showIndexProgressM1" class="tooltip" data-title="Show info on number of files: in database, selected by filter, metadata queue and files/folders scanned"><input type="checkbox" id="showIndexProgressM1" checked /> Show database / index / filter info</label>
-								</div>
-								<div class="set radioGroup">
-									<h3>Clock</h3>
-									<div id="clockM1">
-										<label for="noClockM1"><input id="noClockM1" type="radio" name="clockM1" value="none" checked/>No clock</label>
-										<label for="currentClockM1"><input id="currentClockM1" type="radio" name="clockM1" value="current"/>Current time</label>
-										<label for="elapsedClockM1"><input id="elapsedClockM1" type="radio" name="clockM1" value="elapsed"/>Screensaver running time</label>
-									</div>
-									<label for="clockFormatM1" data-title="Toggle with F key whilst screensaver is running">Clock format <!--span id="clockPreviewM1">14:23:01</span--></label>
-									<!--input type="text" id="clockFormatM1" class="clockFormat" value="HH:mm:ss" /-->
-									<textarea id="clockFormatM1" class="clockFormat">HH:mm:ss</textarea>
-								</div>
 							</div>
 						</div>
 					</div>
 					<div class="clear"></div>
-					<div class="note">Clock format examples:<br/>Use hh:mm:ss for 12 hour clock<br/>Example of date and escaping text try: To\d\ay i\s D MMM YYYY<br/><a class="external" href="http://momentjs.com/docs/#year-month-and-day-tokens">See momentjs.com for date/time formatting info.</a></div>
 					<div class="set multiOnly">
 						<h2>Multi monitors</h2>
 						<label for="stretchPanoramas" title="Panoramas are only stretched to higher numbered monitors"><input type="checkbox" id="stretchPanoramas" checked /> Stretch panoramas across multiple monitors</label>
@@ -645,15 +817,6 @@
 							<label for="mmImagesSlide" class="tooltip" data-title="Show image on monitor 1 then on monitor 2, ..."><input type="radio" id="mmImagesSlide" name="mmImages" value="slide"/> Slide images across each monitor in sequence</label>
 						</div>
 					</div>
-					<div class="pathParts">
-						<h3>Show filename parts</h3>
-						<!--div id="pathExample">Example: <span class="showPathRoot">C:\my photos\</span><span class="showPathSubfolders">sub\folder\</span><span class="showPathFilename">img_0001</span><span class="showPathExtension">.jpg</span></div-->
-						<label for="showPathRoot"><input type="checkbox" id="showPathRoot" data-value="root" checked /> Photos folder (C:\my photos\)</label>
-						<label for="showPathSubfolders"><input type="checkbox" id="showPathSubfolders" data-value="subfolders" checked /> Sub folder(s) (sub\folder\)</label>
-						<label for="showPathFilename"><input type="checkbox" id="showPathFilename" data-value="filename" checked /> Filename (img_0001)</label>
-						<label for="showPathExtension"><input type="checkbox" id="showPathExtension" data-value="extension" checked /> Extension (.jpg)</label>
-						<div class="keywords">paths filenames</div>
-					</div>
 				</li>
 
 				<li class="set" id="tabInput">
@@ -661,11 +824,13 @@
 					<h2>Keyboard settings</h2>
 					<label for="onlyEscapeExits" class="tooltip" data-title="Only escape key closes screensaver (separate from mouse movement)."><input type="checkbox" id="onlyEscapeExits"/> Only escape key exits screensaver</label><br/>
 					<label for="closeAfterImageLocate" class="tooltip" data-title="Close screensaver after locating images (E key / Ctrl + E keys)."><input type="checkbox" id="closeAfterImageLocate"/> Close screensaver after image locate (E key / Ctrl + E keys)</label><br/>
-					<label for="externalEditor" class="tooltip" data-title="Custom editor to use to open current image(s) (Ctrl + E).">Custom editor (?)</label><br/>
-					<div class="browseFile"><input type="text" id="externalEditor" data-filter="Executable files (*.exe)|*.exe" value="" /><a id="externalEditorBrowse" class="button" href="#">Browse</a></div>
+					<label for="externalEditor" class="tooltip foldersOnly" data-title="Custom editor to use to open current image(s) (Ctrl + E).">Custom editor (?)</label><br/>
+					<div class="browseFile foldersOnly"><input type="text" id="externalEditor" data-filter="Executable files (*.exe)|*.exe" value="" /><a id="externalEditorBrowse" class="button" href="#">Browse</a></div>
 
 					<label for="deleteKey" class="tooltip" data-title="Delete key removes the photo or video shown on the selected monitor(s)"><input type="checkbox" id="deleteKey" checked/> Enable delete key</label>
 					<div id="deleteKeyOptions" class="subOptions">
+						<div class="note immichOnly">The Delete key tags the photo <strong>RPS/Retire</strong> in Immich and stops showing it. The photo itself isn't touched: the separate RPS Retire utility, run where it can reach the original files, moves tagged photos into a zip in their own folder. Take the tag off in Immich to bring a photo back.</div>
+						<div class="foldersOnly">
 						<label for="deleteToRecycleBin" class="tooltip" data-title="Move the file to the Recycle Bin"><input type="radio" id="deleteToRecycleBin" name="deleteAction" value="recycle" checked/> Move to the Recycle Bin</label>
 						<label for="deleteToZip" class="tooltip" data-title="Move the file into a zip file in its own folder. It is no longer shown, and unzipping the zip in that folder brings it back. The original is only removed after its copy in the zip has been checked."><input type="radio" id="deleteToZip" name="deleteAction" value="retire"/> Soft delete: move into a zip file in the photo's folder (?)</label>
 						<div class="deleteToZip retireZip">
@@ -673,6 +838,7 @@
 							<input type="text" id="retireZipName" value="_retired.zip"/>
 							<div id="retireZipNameWarning" class="note important" style="display: none"></div>
 							<div class="note">One zip per folder, so files can be unzipped back where they were. Runs in the background; you'll see a message if the folder can't be written to.</div>
+						</div>
 						</div>
 						<label for="deleteKeyConfirmation" class="tooltip" data-title="Ask before deleting or moving the file"><input type="checkbox" id="deleteKeyConfirmation"  checked/> Show confirm dialog</label>
 					</div>
@@ -746,11 +912,11 @@
 <tr><td class='header' colspan='4'>Actions</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>C</td><td></td><td>Copy path<span class="multiOnly">(s)</span> of current media to clipboard</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Ctrl+C</td><td></td><td>Copy available metadata information of current media to clipboard</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>E</td><td></td><td>Open windows explorer window<span class="multiOnly">(s)</span> with current media selected</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Cltr+E</td><td></td><td>Open current media in external editor (if specified)</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>H</td><td></td><td>Set/clear hidden file attribute to media</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F2</td><td></td><td>Rename current media file<span class="multiOnly">(s)</span></td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Delete</td><td></td><td>Place media in recycling bin</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>E</td><td></td><td><span class="foldersOnly">Open windows explorer window<span class="multiOnly">(s)</span> with current media selected</span><span class="immichOnly">Open the current photo in Immich, in the browser</span></td></tr>
+	<tr class='multiMonitor foldersOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Cltr+E</td><td></td><td>Open current media in external editor (if specified)</td></tr>
+	<tr class='multiMonitor foldersOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>H</td><td></td><td>Set/clear hidden file attribute to media</td></tr>
+	<tr class='multiMonitor foldersOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F2</td><td></td><td>Rename current media file<span class="multiOnly">(s)</span></td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Delete</td><td></td><td><span class="foldersOnly">Place media in recycling bin</span><span class="immichOnly">Tag the photo RPS/Retire in Immich and stop showing it</span></td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>W</td><td></td><td>Set current image<span class="multiOnly">(s)</span> as wallpaper</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Control + 0...5</td><td></td><td>Set rating for current image<span class="multiOnly">(s)</span></td></tr>
 <tr><td class='header' colspan='4'>Rotate image</td></tr>
@@ -761,7 +927,7 @@
 <tr><td class='header' colspan='4'>Display</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F</td><td>NumPad 7</td><td>Switch filename<span class="multiOnly">(s)</span> on/off</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>I</td><td></td><td>Show selected monitor<span class="multiOnly">(s)</span></td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>N/M</td><td></td><td>Switch quick metadata on/off</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>N/M</td><td></td><td>Switch photo details on/off</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>T</td><td>NumPad 5</td><td>Switch between current time, screensaver running time and no clock</td></tr>
 	<tr><td></td><td></td><td></td><td></td></tr>
 <tr><td class='header' colspan='4'>Updates</td></tr>
@@ -797,6 +963,8 @@
 					<li>Added per-monitor display choices (photos, black screen or desktop), the Explode and Grow transitions and a Motion setting</li>
 					<li>Added year and month quick filters, a quick metadata line, sorting by date taken and a faster random order for large libraries</li>
 					<li>Added a soft delete option that moves files into a zip in their folder</li>
+					<li>Added photos from an Immich server, with their own filters, and the separate RPS Retire program</li>
+					<li>Added the On screen page, to choose what the slides show in which corner</li>
 					<li>Fixed many crashes and display issues, and added an automated test suite</li>
 					</ul>
 

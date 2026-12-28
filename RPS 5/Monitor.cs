@@ -55,6 +55,9 @@ namespace RPS {
         //string metadata;
         public MetadataTemplate quickMetadata;
         Hashtable imageSettings = new Hashtable();
+        /// <summary>Whether quickMetadata belongs to the current photo, and what went wrong reading it.</summary>
+        private bool hasMetadata = false;
+        private string metadataMessage;
 
         #region Win32 API functions
 
@@ -74,7 +77,7 @@ namespace RPS {
 
         /// <summary>URL the monitor page loads a photo or video from (served by PhotoServer, any drive or network share)</summary>
         private string ConvertFilePathToVirtualUrl(string filePath) {
-            if (string.IsNullOrEmpty(filePath) || !Path.IsPathFullyQualified(filePath)) return filePath;
+            if (string.IsNullOrEmpty(filePath) || !Path.IsPathFullyQualified(filePath) && !ImmichPath.Is(filePath)) return filePath;
             return PhotoServer.UrlFor(filePath);
         }
 
@@ -306,7 +309,29 @@ namespace RPS {
         [DllImport("user32.dll")]
         static extern bool IsWindow(IntPtr hWnd);
 
+        OnScreenLayout onScreenLayout() {
+            Config config = this.screensaver.config;
+            return OnScreenLayout.Parse(config.hasPersistantKey(OnScreenLayout.SettingKey) ? config.getPersistantString(OnScreenLayout.SettingKey) : null);
+        }
+
+        /// <summary>The current photo's details for the layout: item id and HTML (see showItems in monitor.js).</summary>
+        Dictionary<string, string> onScreenValues() {
+            if (!this.hasMetadata) return new Dictionary<string, string>();
+            Config config = this.screensaver.config;
+            OnScreenLayout layout = this.onScreenLayout();
+            var values = QuickMetadataItems.Values(this.quickMetadata.metadata, layout.Details, config.hasPersistantKey("quickMetadataDateFormat") ? config.getPersistantString("quickMetadataDateFormat") : null);
+            if (layout.Has(OnScreenLayout.Template)) values[OnScreenLayout.Template] = this.quickMetadata.fillTemplate(Utils.HtmlDecode(config.getPersistantString("quickMetadata")));
+            return values;
+        }
+
+        /// <summary>Shows the layout and the current photo's details again after a change in the settings.</summary>
+        public void refreshOnScreen() {
+            this.PostScript("setLayout", this.onScreenLayout().ToJson());
+            this.PostScript("showItems", JsonConvert.SerializeObject(this.onScreenValues()), this.metadataMessage ?? "");
+        }
+
         public void defaultShowHide() {
+            this.PostScript("setLayout", this.onScreenLayout().ToJson());
             this.PostScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
             this.PostScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + this.screenNumber)) });
             this.PostScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + this.screenNumber)) });
@@ -551,7 +576,8 @@ namespace RPS {
             this.resizeRatio(Convert.ToInt32(this.imageSettings["exifRotate"]));
             this.browser.PostScript("setImageRotation", Convert.ToString(this.imageSettings["exifRotate"]), this.imageSettings["resizeRatio"].ToString());
 
-            if (this.screensaver.config.getPersistantBool("saveExifOnRotation")) {
+            // Photos in Immich are only turned on the screen: RPS has no access to their files
+            if (this.screensaver.config.getPersistantBool("saveExifOnRotation") && !ImmichPath.Is(this.imagePath())) {
                 bool backedUp = backupImageCheck(this.screensaver.config.getPersistantBool("backupExifOnRotation"));
 
                 if (backedUp) {
@@ -599,6 +625,11 @@ namespace RPS {
         }
 
         public void rateImage(int rating) {
+            if (ImmichPath.Is(this.imagePath())) {
+                this.showInfoOnMonitor(rating > 0 ? "Rating the photo in Immich..." : "Removing the rating in Immich...");
+                this.screensaver.changeImmichPhoto(this.id, Convert.ToInt64(this.currentImage["id"]), this.imagePath(), rating);
+                return;
+            }
             //deg = ;
             if (this.screensaver.config.getPersistantBool("saveExifRating")) {
                 bool backedUp = backupImageCheck(this.screensaver.config.getPersistantBool("backupOnExifRating"));
@@ -706,9 +737,12 @@ namespace RPS {
                 string rawMetadata = null;
 
                 this.imageSettings.Clear();
-                this.imageSettings["metadata"] = "";
+                this.hasMetadata = false;
+                this.metadataMessage = null;
 
                 string path = Convert.ToString(this.currentImage["path"]);
+                bool immich = ImmichPath.Is(path);
+                if (immich) path = QuickMetadataItems.EncodeHtml(ImmichPath.Display(path), true); // shown as HTML; Linux allows < and & in names
                 string root = "";
                 string filename = Path.GetFileNameWithoutExtension(path);
                 string extension = Path.GetExtension(path);
@@ -732,30 +766,29 @@ namespace RPS {
                 }
                 if (rawMetadata == null || rawMetadata == "") {
                     rawMetadata = this.screensaver.fileNodes.getMetadataById(Convert.ToInt32(this.currentImage["id"]));
-                    if (rawMetadata == null) {
+                    if (rawMetadata == null && !immich) {
                         try {
                             rawMetadata = this.screensaver.fileNodes.exifToolGetMetadata(Convert.ToString(this.currentImage["path"]) + Constants.ExifToolMetadataOptions, Convert.ToInt32(this.currentImage["id"]));
                         } catch (System.IO.FileNotFoundException) {
-                            this.imageSettings["metadata"] = "ExifTool not found: '" + this.screensaver.config.getPersistant("exifTool") + "'";
+                            this.metadataMessage = "ExifTool not found: '" + this.screensaver.config.getPersistant("exifTool") + "'";
                         } catch (Exception e) {
-                            this.imageSettings["metadata"] = e.Message;
+                            this.metadataMessage = e.Message;
                         }
                     }
                 }
                 if (rawMetadata != null && rawMetadata != "") {
-                    Config config = this.screensaver.config;
-                    this.quickMetadata = new MetadataTemplate(rawMetadata, Utils.HtmlDecode(config.getPersistantString("quickMetadata")));
-                    string Setting(string key) => config.hasPersistantKey(key) ? config.getPersistantString(key) : null;
-                    if (Setting("quickMetadataMode") == "template") {
-                        this.imageSettings["metadata"] = this.quickMetadata.fillTemplate();
-                    } else {
-                        // The items ticked on the Metadata tab (QuickMetadataItems)
-                        var items = QuickMetadataItems.Selected(key => config.hasPersistantKey(key) ? config.getPersistantBool(key) : (bool?)null);
-                        this.imageSettings["metadata"] = QuickMetadataItems.Format(this.quickMetadata.metadata, items, Setting("quickMetadataDateFormat"));
-                    }
+                    this.quickMetadata = new MetadataTemplate(rawMetadata);
+                    this.hasMetadata = true;
                 }
+                this.imageSettings["items"] = this.onScreenValues();
+                this.imageSettings["metadataMessage"] = this.metadataMessage ?? "";
                 this.imageSettings["mediatype"] = "image";
-                if (MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")), Convert.ToString(this.currentImage["path"]))) {
+                if (immich) {
+                    // Videos WebView2 can't play (.avi, .3gp) are shown as the still picture Immich has of them
+                    if (MediaFormats.BrowserVideoExtensions.Contains(extension)) this.imageSettings["mediatype"] = "video";
+                    // Full size photos come as they are in the file: the page turns them upright
+                    else this.imageSettings["upright"] = true;
+                } else if (MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("videoExtensions")), Convert.ToString(this.currentImage["path"]))) {
                     this.imageSettings["mediatype"] = "video";
                 }
                 // IE played .wmv/.avi through the Windows Media Player ActiveX control ("object"); WebView2 plays
@@ -876,12 +909,18 @@ namespace RPS {
                     bgw.DoWork += (object sender, DoWorkEventArgs e) => {
                         try {
                             e.Result = this.screensaver.fileNodes.checkImageCache(Convert.ToString(this.currentImage["path"]), this.id, ref this.imageSettings);
+                        } catch (Exception f) when (f is ImmichException || f is IOException && this.screensaver.fileNodes.immich != null) {
+                            e.Result = f; // skipped below, on the UI thread
                         } catch (Exception f) {
                             // Error message is never displayed?!?
                             this.screensaver.monitors[this.id].showInfoOnMonitor(f.Message, true);
                         }
                     };
                     bgw.RunWorkerCompleted += (object sender, RunWorkerCompletedEventArgs e) => {
+                        if (e.Result is Exception problem) {
+                            this.immichPhotoFailed(problem);
+                            return;
+                        }
                         if (this.imageSettings.ContainsKey("raw") && Convert.ToBoolean(this.imageSettings["raw"])) {
                             this.imageSettings["exifRotate"] = 0;
                             this.imageSettings["resizeRatio"] = 1;
@@ -942,6 +981,7 @@ namespace RPS {
                             this.shownFile = Convert.ToString(e.Result);
                             string imageUrl = ConvertFilePathToVirtualUrl(this.shownFile);
                             string displayPath = Convert.ToString(this.currentImage["path"]);
+                            if (ImmichPath.Is(displayPath)) displayPath = QuickMetadataItems.EncodeHtml(ImmichPath.Display(displayPath), true);
 
                             Debug.WriteLine($"[Monitor {this.id}] Calling showImage with URL: {imageUrl}");
                             this.browser.PostScript("showImage", imageUrl, "<span class='folder'>" + displayPath + "</span>", JsonConvert.SerializeObject(this.imageSettings));
@@ -981,6 +1021,10 @@ namespace RPS {
         }
 
         public void renameFile() {
+            if (ImmichPath.Is(this.imagePath())) {
+                this.showInfoOnMonitor("Photos in Immich can't be renamed from RPS");
+                return;
+            }
             this.Focus();
             string input = Microsoft.VisualBasic.Interaction.InputBox("New name", "Rename", Path.GetFileName(Convert.ToString(this.currentImage["path"])));
             if (input != "" && input != Path.GetFileName(Convert.ToString(this.currentImage["path"]))) {
@@ -1013,7 +1057,7 @@ namespace RPS {
          * Return true if file exists otherwise false
          **/
         public bool fileExistsOnDisk(DataRow dr) {
-            if (dr == null) return true;
+            if (dr == null || ImmichPath.Is(Convert.ToString(dr["path"]))) return true;
 
             bool delete = false;
             if (!File.Exists(Convert.ToString(dr["path"]))) delete = true;
@@ -1270,6 +1314,19 @@ namespace RPS {
         private int skippedMedia = 0;
         internal const int MaxSkippedMedia = 10;
 
+        /// <summary>A photo didn't arrive from Immich: say why and go on with the next one, a few times at most.</summary>
+        private void immichPhotoFailed(Exception problem) {
+            if (this.IsDisposed || this.currentImage == null) return;
+            if (problem is ImmichException e && (e.Status == System.Net.HttpStatusCode.NotFound || e.Status == System.Net.HttpStatusCode.BadRequest)) {
+                // Removed in Immich since the last update
+                this.screensaver.fileNodes.deleteFromDB(Convert.ToInt64(this.currentImage["id"]));
+            }
+            this.showInfoOnMonitor(QuickMetadataItems.EncodeHtml(problem.Message, true), true);
+            if (++this.skippedMedia > MaxSkippedMedia) return;
+            this.nextImage(1, false);
+            if (this.currentImage != null) this.showImage(true);
+        }
+
         /// <summary>
         /// Called by monitor.js when the browser can't decode the shown media (e.g. .avi/.wmv/.mpg videos, which IE
         /// played through the Windows Media Player ActiveX control, or JPEG XR images): skip to the next item
@@ -1287,7 +1344,8 @@ namespace RPS {
                 this.showInfoOnMonitor("Can't display '" + Path.GetFileName(path) + "' (format not supported)");
                 return;
             }
-            this.showInfoOnMonitor("Skipped '" + Path.GetFileName(path) + "' (format not supported)");
+            bool noServer = ImmichPath.Is(path) && this.screensaver.fileNodes.immich != null && this.screensaver.fileNodes.immich.Problem != null;
+            this.showInfoOnMonitor("Skipped '" + Path.GetFileName(path) + "' (" + (noServer ? "Immich can't be reached" : "format not supported") + ")");
             bool timerRunning = this.timer.Enabled;
             this.timer.Stop();
             this.nextImage(1, false);

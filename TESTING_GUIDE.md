@@ -60,6 +60,14 @@ Based on the code in RPS.cs, here are all available modes:
 | `/a <path>` | Admin | Set as current screensaver |
 | `/o on/off` | Toggle | Turn screensaver on/off |
 | `/x <path>` | Set Wallpaper | Set specific wallpaper |
+| `/r` | Reset | Reset the photo index (`/r /q` without a message) |
+
+### Testing without touching your own settings
+
+| Environment variable | Effect |
+|---|---|
+| `RPS_DATA_FOLDER` | Keeps the settings, databases, logs and caches in this folder instead of the usual places |
+| `RPS_SPLIT_SCREEN=1` | Splits a single monitor, to try the settings for several monitors |
 
 ## Important: WebView2 Runtime Required
 
@@ -98,10 +106,30 @@ if (Test-Path $webview2Path) {
 - [ ] Check if settings load on restart
 
 ### Known Limitations
-- All modes (`/c`, `/s`, `/p`, `/w`) use WebView2; nothing uses the IE `WebBrowser` control any more.
+- The settings (`/c`) and the slideshow (`/s`) use WebView2. The preview (`/p`) only draws one photo or the logo,
+  without WebView2. Nothing uses the IE `WebBrowser` control any more.
 - Only formats Chromium decodes are shown; see "Supported formats" in `readme.md` (the lists are in
   `RPS 5/MediaFormats.cs`). Others (`.avi`, `.wmv`, `.mpg`, `.tif`, JPEG XR `.wmp`, HEVC without hardware support)
   are skipped with a "format not supported" message, and the settings page warns when the extension lists include them.
+
+## What to Test: On screen page
+
+- [ ] Upgrading keeps the filename, clock and photo details that were chosen before
+- [ ] Items can be placed in each corner and stacked, and the sample screen shows the result
+- [ ] The slides show the same as the sample screen, also with different choices per monitor
+
+## What to Test: Photos from Immich
+
+The automated tests use a stand-in server (`RPS.Tests/Immich/FakeImmich.cs`). With a real one, use an API key with
+the permissions listed in `readme.md` and no delete permission.
+
+- [ ] Photos > "An Immich server": Connect accepts a good address and key, and explains what is wrong with a bad one
+- [ ] The number of matching photos follows the filters; "Leave out folders" hides those folders in the slideshow
+- [ ] The slideshow goes on with downloaded photos when the server can't be reached
+- [ ] Ctrl+0 to Ctrl+5 rates the photo in Immich
+- [ ] Delete adds the tag `RPS/Retire` and stops showing the photo; taking the tag off brings it back
+- [ ] Switching back to folders restores the folder index, filters and history
+- [ ] `RPSRetire` lists the tagged photos and changes nothing. Try `RPSRetire --apply` on copies of photos first
 
 ## Troubleshooting
 
@@ -173,7 +201,7 @@ When you run `/c`, you should see:
 1. **Splash/Loading**: Brief initialization
 2. **Config Window Opens**: ~800x700 window titled "Configuration Random Photo Screensaver™"
 3. **HTML Renders**: WebView2 shows the config interface
-4. **Navigation Bar**: Tabs: Folders, Slideshow, Filters, Media, Metadata, etc.
+4. **Navigation Bar**: Tabs: Photos, Slideshow, Media, On screen, Metadata, etc.
 5. **Version Display**: Shows "RPS 5.x" (without IE version - that's been removed)
 
 ## Next Steps After Testing

@@ -1,7 +1,7 @@
 Random Photo Screensaver 5
 ==========================
 
-Random Photo Screensaver 5 (RPS 5) shows your photos and videos as a Windows screensaver, on one or more monitors.
+Random Photo Screensaver 5 (RPS 5) shows your photos and videos as a Windows screensaver, on one or more monitors. The photos come from folders on your computer or network, or from an [Immich](https://immich.app) server.
 
 **This is an independent continuation of Random Photo Screensaver 4 by Marijn Kampf.** RPS 5 is developed and released here, in [mpautler/Random-Photo-Screensaver](https://github.com/mpautler/Random-Photo-Screensaver). It started as a fork of [marijnkampf/Random-Photo-Screensaver](https://github.com/marijnkampf/Random-Photo-Screensaver) and isn't affiliated with or endorsed by abScreensavers.com.
 
@@ -11,7 +11,7 @@ Random Photo Screensaver 5 (RPS 5) shows your photos and videos as a Windows scr
 | Source | this repository | [marijnkampf/Random-Photo-Screensaver](https://github.com/marijnkampf/Random-Photo-Screensaver) |
 | Built on | .NET 10 and Microsoft Edge WebView2 | .NET Framework and Internet Explorer |
 
-See [History](#history) for what has changed, [Supported formats](#supported-formats) for the photos and videos it shows, and [Removed and deprecated features](#removed-and-deprecated-features) for what RPS 4 had and RPS 5 doesn't.
+See [Photos from Immich](#photos-from-immich) to use an Immich server, [History](#history) for what has changed, [Supported formats](#supported-formats) for the photos and videos it shows, and [Removed and deprecated features](#removed-and-deprecated-features) for what RPS 4 had and RPS 5 doesn't.
 
 Installation
 ------------
@@ -27,6 +27,47 @@ Download `RPS5-<version>-x64.msi` from the [latest release](https://github.com/m
 **Updates:** the update check (U key, and automatically) looks at this project's GitHub Releases over HTTPS. An installer is only downloaded and run if its SHA-256 checksum matches; otherwise you get a link to the release page.
 
 **Windows 7, 8 and 8.1:** use the original RPS 4 from [abScreensavers.com](http://www.abscreensavers.com/random-photo-screensaver).
+
+Photos from Immich
+------------------
+RPS can show the photos on an [Immich](https://immich.app) server (3.2 or later) instead of those in folders. It then needs no access to the files themselves. It is one or the other: each has its own photo index, filters and slide history, and you can switch back at any time.
+
+**Setting it up:** in Immich, make an API key under Account settings > API keys. In RPS, open Settings > Photos, choose "An Immich server", enter the address and the key, and click Connect.
+
+| Permissions of the key | For |
+|---|---|
+| `asset.read`, `asset.view`, `asset.download`, `asset.statistics` | Finding, showing and counting photos and videos |
+| `album.read`, `person.read`, `tag.read` | Filtering by album, person and tag |
+| `tag.create`, `tag.asset` | Retiring photos with the Delete key |
+| `asset.update` | Rating photos with Ctrl+0 to Ctrl+5 |
+
+RPS never deletes anything in Immich, so don't give the key a delete permission. The key is stored encrypted for your Windows account only. Another person who uses the same PC enters their own.
+
+**What to expect**
+- **Filters** (Settings > Photos): dates, people, albums, tags, places, cameras, rating, favorites, folders, what is in the photo ("sunset at the beach"), and folders, people, albums or tags to leave out. The page shows how many photos match.
+- **Folders in the filters:** "Only folders" and "Leave out folders" take one folder per line, and a photo in any of them counts. Part of a path is enough, and upper and lower case are the same: `/Phones/Anna/` is that folder with its subfolders, and `/Phones/Anna` also matches `/Phones/Anna.2024/`. "Browse" lists the folders once the photo index has been read.
+- **Photo index:** the first start reads the list of photos (about half a minute for 120,000), while the slideshow already runs. After that only changes are read. Archived, hidden and locked photos aren't shown.
+- **Without the server:** the slideshow goes on with the photos downloaded last (500 MB by default, Settings > Media).
+- **Photo size:** Immich's preview of about 1440 pixels, or full size (Settings > Media).
+- **Videos** play from the server as they are, so the same formats work as from folders (see below). Others show a still picture.
+- **On the slides:** Settings > On screen can also show the names of the people in a photo, the state or region, and a heart on favorites. A name you add or change in Immich can take up to a week to appear, because Immich doesn't report it as a change to the photo.
+- **Order:** "Path and filename" sorts by the folder and filename in Immich.
+- **Different from folders:** E opens the photo in Immich, rotating only turns it on the screen, and renaming, hiding and the external editor aren't available.
+
+### Retiring photos: RPS Retire
+With photos from Immich, the Delete key tags the photo `RPS/Retire` and stops showing it; the file isn't touched. To bring it back, take the tag off in Immich.
+
+`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip (`_retired.zip`) in its own folder, checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file. Don't put it in the RPS installation folder: the launcher starts the newest `RPS*.exe` there as the screensaver.
+
+| Command | What it does |
+|---|---|
+| `RPSRetire setup` | Asks for the server, an API key (`asset.read`, `tag.read`, `tag.create`, `tag.asset`) and where the folders in Immich are on this computer |
+| `RPSRetire` | Lists what would be moved; changes nothing |
+| `RPSRetire --apply` | Moves the photos |
+
+- Only photos in an external library are moved, and only if the file is there and as large as Immich says. The rest are skipped, reported, and tried again next time.
+- `.xmp` files and the video file of a live photo go along. With write access to the library, Immich itself writes an `.xmp` file next to a photo when its tags or rating change.
+- To run it regularly, make a task in Windows Task Scheduler for `RPSRetire --apply`, as the same Windows user who ran the setup. The log is `%localappdata%\RPS Retire\retire.log`. The exit code is 0 if all went well, 1 if photos were skipped, and 2 if it couldn't run.
 
 Supported formats
 -----------------
@@ -61,6 +102,7 @@ These relied on Internet Explorer or on services that are no longer used:
 | Internet Explorer 8+ requirement, IE version display and IE8 notes on the settings page | Removed | Uses the WebView2 Runtime |
 | Update check and installer download from abscreensavers.com (MD5 check, settings window only) | Replaced | GitHub Releases with SHA-256 check, in every mode |
 | Loading the sample `_custom.monitor.css` | Removed | Your own `css\custom.monitor.css` (ProgramData, user or install data folder) is still loaded |
+| Placing the filename, clock, status or metadata with your own CSS | Changed | Choose their corners in Settings > On screen. CSS rules that move `#filename`, `#clock`, `#indexprogress` or `#quickMetadata` no longer do; colors, fonts and sizes still work (`.quickMetadata` for the photo details) |
 | Windows 7, 8 and 8.1, and 32-bit Windows | Not supported | Use the original RPS 4 |
 
 Compiling from source
@@ -76,12 +118,13 @@ cd Random-Photo-Screensaver
 |---|---|
 | Build the installer | `dotnet build installer\RPS.Installer.wixproj -c Release` |
 | Build only the screensaver | `dotnet build "RPS 5\RPS 5.csproj"` |
+| Build RPS Retire (one file, in `RPS Retire\bin\Release\net10.0-windows\win-x64\publish`) | `dotnet publish "RPS Retire" -c Release` |
 | Run the tests | `dotnet test --project RPS.Tests\RPS.Tests.csproj` |
 
 - The installer is written to `installer\bin\Release\RPS5-<version>-x64.msi`. Building it also builds the screensaver and the launcher. See [installer/README.md](installer/README.md).
 - The first build needs an internet connection: it restores the NuGet packages and downloads ExifTool, which is checked against its SHA-256 and isn't stored in git.
 - The tests need the 32-bit (x86) .NET 10 runtime. They open real windows for a few minutes: close RPS first, and leave the windows alone while they run.
-- To work in Visual Studio, use a version that supports .NET 10 (Visual Studio 2026) and open `RPS 5.sln`. It contains only the screensaver; the launcher, tests and installer are separate projects.
+- To work in Visual Studio, use a version that supports .NET 10 (Visual Studio 2026) and open `RPS 5.sln`. It contains the screensaver and RPS Retire; the launcher, tests and installer are separate projects.
 
 History
 -------
@@ -135,6 +178,12 @@ History
     - Opening and closing the settings quickly from Screen Saver Settings no longer shows "WebView2 Initialization Error (0x8007139F)": the screensaver file Windows runs now takes RPS with it when Windows closes the preview (the preview used to keep running unseen), and RPS waits up to 15 seconds for another copy to let go of WebView2's data folder instead of failing
     - The preview in Screen Saver Settings is now just a picture: one random photo from the photo index, or the logo and name if there are no photos. It no longer runs the whole screensaver (no browser, folder scan or ExifTool, about 10 MB instead of almost 200 MB), only reads the photo index, and no longer makes settings opened next to it read only. The Preview button still runs the full screensaver
     - Delete key (#19): a file that can't be deleted (no permission, read-only folder, in use) is reported once on the slide instead of an error dialog that kept coming back. Network and removable drives have no Recycle Bin, so Delete there asks before deleting permanently (with the confirm dialog on) or leaves the file and says why (with it off); use soft delete to keep a copy
+- **Next version**
+    - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, folders to show or leave out, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
+    - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
+    - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
+    - After installing or upgrading, the setup offers to open the settings
+    - With a filter on, a photo removed from the index can no longer come up again until the filter is refreshed
 
 Design rationale
 ----------------
@@ -146,17 +195,19 @@ From Marijn Kampf, about RPS 4:
 
 ## Structure
 
-RPS consists of two programs: a small [launcher](RPS%20Launcher) in the Windows folder, which Windows runs as the screensaver, and the [screensaver itself](RPS%205) with its libraries in the installation folder. This keeps the Windows folder clean and avoids conflicts with other programs' libraries.
+RPS consists of two programs (and [RPS Retire](#retiring-photos-rps-retire), an optional one): a small [launcher](RPS%20Launcher) in the Windows folder, which Windows runs as the screensaver, and the [screensaver itself](RPS%205) with its libraries in the installation folder. This keeps the Windows folder clean and avoids conflicts with other programs' libraries.
 
 ### Folder Organization
 ```
 Random-Photo-Screensaver/
 ├── RPS Launcher/              # The small .scr in the Windows folder that starts RPS 5
 │   └── RPS Launcher.sln       # Separate project for launcher
+├── RPS Retire/                # Moves photos retired in Immich into a zip (separate console program)
 ├── RPS.Tests/                 # Unit and end-to-end tests
 ├── installer/                 # Windows Installer package (WiX)
 └── RPS 5/                     # The screensaver
     ├── RPS 5.csproj           # SDK-style .NET 10 project
+    ├── Immich/                # Photos from an Immich server
     ├── data/                  # Web UI resources
     │   ├── config.html        # Settings page
     │   ├── monitor.html       # Slideshow page
@@ -173,6 +224,7 @@ Random-Photo-Screensaver/
   - `meta.sqlite` - Metadata read from the photos and videos
 - `%localappdata%\Random Photo Screensaver\` (one user): a file that exists here is used instead of the shared one. The two are not merged.
 - `%localappdata%\RandomPhotoScreensaver\`: JPEG copies of HEIC photos (`HeifCache`) and WebView2's own data (`WebView2`)
+- With Immich: `immich-store.sqlite` and `immich-meta.sqlite` next to the files above, and in `%localappdata%\RandomPhotoScreensaver\` the encrypted connection (`immich-connection.dat`) and downloaded photos (`immich-cache`)
 
 ### How the parts connect
 
@@ -191,6 +243,8 @@ graph TB
     Config --> Update["UpdateChecker.cs<br/>GitHub Releases"]
     MonitorPage -->|photos and videos| Server["PhotoServer.cs"]
 
+    Nodes --> Immich["ImmichSource.cs, ImmichIndexer.cs<br/>Immich server"]
+    Server --> Immich
     Nodes --> ExifTool["ExifToolWrapper.cs<br/>exiftool.exe"]
     Nodes --> FileDB["FileDatabase.cs"]
     FileDB --> Index[("store.sqlite<br/>meta.sqlite")]
@@ -213,8 +267,10 @@ graph TB
 | **DBConnector.cs**, **DBTableDefinition.cs** | SQLite connections and table definitions (Microsoft.Data.Sqlite) |
 | **RandomOrder.cs** | Random order: fewer repeats, and "Show every photo once before repeating" |
 | **ExifToolWrapper.cs** | Runs `exiftool.exe` to read metadata |
-| **Metadata.cs**, **QuickMetadataItems.cs** | The metadata text on the slides: custom template and Quick metadata items |
+| **Metadata.cs**, **QuickMetadataItems.cs** | The photo details on the slides: custom template and separate items |
+| **OnScreenLayout.cs** | Which item is in which corner of the slides (Settings > On screen) |
 | **MediaFormats.cs** | Supported formats and the image/video extension lists |
+| **Immich/** | Photos from Immich: requests (`ImmichClient.cs`), index (`ImmichIndexer.cs`), filters (`ImmichFilter.cs`), downloaded photos (`ImmichMedia.cs`) and the encrypted key (`ImmichConnection.cs`) |
 | **HeifImages.cs** | Converts HEIC photos to JPEG through Windows |
 | **Wallpaper.cs** | Creates and sets the desktop wallpaper |
 | **Recycler.cs**, **Retirer.cs** | Delete key: Recycle Bin or permanent delete, and soft delete into a zip file |

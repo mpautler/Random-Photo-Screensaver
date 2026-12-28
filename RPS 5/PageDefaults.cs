@@ -28,6 +28,7 @@ namespace RPS {
                 var a = Attributes(m.Groups[1].Value);
                 string type = (Get(a, "type") ?? "text").ToLowerInvariant();
                 string? id = Get(a, "id");
+                if ((" " + Get(a, "class") + " ").Contains(" noSetting ")) continue; // not a setting (say, the Immich API key box)
                 if (type == "radio") {
                     string? name = Get(a, "name");
                     if (!string.IsNullOrEmpty(name) && a.ContainsKey("checked")) {

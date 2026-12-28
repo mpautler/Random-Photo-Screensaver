@@ -33,6 +33,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RPS 5\RPS 5.csproj" />
+    <!-- RPS Retire shares source files with RPS 5, so only its own part is compiled in here -->
+    <Compile Include="..\RPS Retire\RetireRunner.cs" Link="Immich\RetireRunner.cs" />
   </ItemGroup>
 
   <ItemGroup>

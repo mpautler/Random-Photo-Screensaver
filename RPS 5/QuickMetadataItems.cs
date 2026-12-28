@@ -8,8 +8,8 @@ using System.Text.RegularExpressions;
 
 namespace RPS {
     /// <summary>
-    /// The quick metadata line on the slides, built from the items ticked on the Metadata tab (date taken, camera,
-    /// exposure ...) instead of a hand-written template. Values come from the metadata ExifTool returned (tag names
+    /// The photo details that can be placed on the slides (On screen tab, see <see cref="OnScreenLayout"/>): date taken,
+    /// camera, exposure ... Values come from the metadata ExifTool returned (tag names
     /// lower case, see <see cref="MetadataTemplate.parseMetadata"/>; dates as "yyyy.MM.dd HH:mm:ss"). Items a photo
     /// doesn't have are left out. Values are HTML-encoded: they are the photo's own text (captions, keywords).
     /// </summary>
@@ -25,14 +25,13 @@ namespace RPS {
                 Id = id; Label = label; Group = group; OnByDefault = onByDefault; Value = value;
             }
 
-            /// <summary>The checkbox's setting: quickMetadataItem + Id with a capital, e.g. quickMetadataItemDateTaken.</summary>
+            /// <summary>Its checkbox before the On screen tab: quickMetadataItem + Id with a capital, e.g. quickMetadataItemDateTaken.</summary>
             public string SettingKey => "quickMetadataItem" + char.ToUpperInvariant(Id[0]) + Id.Substring(1);
         }
 
-        public const string Separator = " | ";
         public const string DefaultDateFormat = "medium";
 
-        /// <summary>The Metadata tab's original template: setups still using it show the default items instead.</summary>
+        /// <summary>The original template: setups still using it show the default items instead.</summary>
         public const string DefaultTemplate = "<#{ExposureTime} | #><#{FNumber} | #><#{ISO} | #><#{FocalLength}#>";
 
         /// <summary>Date formats offered (the quickMetadataDateFormat setting).</summary>
@@ -44,10 +43,12 @@ namespace RPS {
             { "iso", "yyyy-MM-dd HH:mm" },         // 2024-12-20 06:38
         };
 
-        /// <summary>Every item, in the order they are shown on the slide.</summary>
+        /// <summary>Every item, in the order they had on the slide before it could be chosen.</summary>
         public static readonly IReadOnlyList<Item> All = new List<Item> {
             new Item("dateTaken", "Date taken", "When and where", true, DateTaken),
+            new Item("yearsAgo", "How long ago", "When and where", false, (m, _) => TakenDate(m) is DateTime d ? Ago(d, DateTime.Today) : null),
             new Item("location", "Location (city, country)", "When and where", false, (m, _) => Location(m)),
+            new Item("cityState", "Location (city, state or region)", "When and where", false, (m, _) => CityState(m)),
             new Item("gps", "GPS coordinates", "When and where", false, (m, _) => Gps(m)),
             new Item("camera", "Camera", "Camera", false, (m, _) => Camera(m)),
             new Item("lens", "Lens", "Camera", false, (m, _) => First(m, "lensid", "lensmodel", "lens")),
@@ -57,9 +58,11 @@ namespace RPS {
             new Item("focalLength", "Focal length", "Exposure", true, (m, _) => FocalLength(m)),
             new Item("exposureCompensation", "Exposure compensation", "Exposure", false, (m, _) => ExposureCompensation(m)),
             new Item("flash", "Flash fired", "Exposure", false, (m, _) => Flash(m)),
+            new Item("people", "People", "Description", false, (m, _) => First(m, "personinimage", "regionname")),
             new Item("title", "Title / caption", "Description", false, (m, _) => Title(m)),
             new Item("keywords", "Keywords / tags", "Description", false, (m, _) => First(m, "keywords", "subject", "xpkeywords")),
             new Item("rating", "Rating (stars)", "Description", false, (m, _) => Rating(m)),
+            new Item("favorite", "Favorite", "Description", false, (m, _) => First(m, "favorite") == null ? null : "\u2665"),
             new Item("copyright", "Artist / copyright", "Description", false, (m, _) => Copyright(m)),
             new Item("dimensions", "Dimensions / megapixels", "File", false, (m, _) => Dimensions(m)),
             new Item("fileSize", "File size", "File", false, (m, _) => First(m, "filesize")),
@@ -68,18 +71,18 @@ namespace RPS {
 
         public static Item? Find(string id) => All.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The line for the ticked items, HTML-encoded and joined with " | "; "" if the photo has none of them.</summary>
-        public static string Format(IReadOnlyDictionary<string, string>? metadata, IEnumerable<string> itemIds, string? dateFormat) {
-            if (metadata == null || metadata.Count == 0) return "";
-            var ids = new HashSet<string>(itemIds ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-            var parts = new List<string>();
-            foreach (Item item in All) {
-                if (!ids.Contains(item.Id)) continue;
+        /// <summary>The photo's values for these items by item id, HTML-encoded; without the items it doesn't have.</summary>
+        public static Dictionary<string, string> Values(IReadOnlyDictionary<string, string>? metadata, IEnumerable<string> itemIds, string? dateFormat) {
+            var values = new Dictionary<string, string>();
+            if (metadata == null || metadata.Count == 0) return values;
+            foreach (string id in itemIds) {
+                Item? item = Find(id);
+                if (item == null) continue;
                 string? value = null;
                 try { value = item.Value(metadata, dateFormat ?? DefaultDateFormat); } catch (Exception) { }
-                if (!string.IsNullOrWhiteSpace(value)) parts.Add(EncodeHtml(value.Trim(), false));
+                if (!string.IsNullOrWhiteSpace(value)) values[item.Id] = EncodeHtml(value.Trim(), false);
             }
-            return string.Join(Separator, parts);
+            return values;
         }
 
         /// <summary>
@@ -91,7 +94,7 @@ namespace RPS {
             return quotes ? s.Replace("\"", "&quot;").Replace("'", "&#39;") : s;
         }
 
-        /// <summary>The items ticked in the settings (each item's checkbox setting; never-saved ones use the item's default).</summary>
+        /// <summary>The items ticked in settings from before the On screen tab (each item's checkbox setting; never-saved ones use the item's default).</summary>
         public static List<string> Selected(Func<string, bool?> setting) =>
             All.Where(i => setting(i.SettingKey) ?? i.OnByDefault).Select(i => i.Id).ToList();
 
@@ -133,23 +136,41 @@ namespace RPS {
         static string TrimNumber(string number) =>
             double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d.ToString("0.##", CultureInfo.InvariantCulture) : number;
 
-        static string? DateTaken(IReadOnlyDictionary<string, string> m, string format) {
+        static DateTime? TakenDate(IReadOnlyDictionary<string, string> m) {
             foreach (string tag in MetadataDates.DateTakenTags) {
                 string? parsed = MetadataDates.ParseDate(Get(m, tag));
-                if (parsed == null) continue;
-                DateTime date = DateTime.ParseExact(parsed, MetadataDates.StoredFormat, CultureInfo.InvariantCulture);
-                if (!DateFormats.TryGetValue(format, out string? pattern)) pattern = DateFormats[DefaultDateFormat];
-                // A date without a time (exactly midnight): don't show 12:00 AM
-                if (date.TimeOfDay == TimeSpan.Zero && pattern.Contains(", h:mm tt")) pattern = pattern.Replace(", h:mm tt", "");
-                if (date.TimeOfDay == TimeSpan.Zero && pattern.EndsWith(" HH:mm")) pattern = pattern.Substring(0, pattern.Length - 6);
-                return date.ToString(pattern, CultureInfo.GetCultureInfo("en-US"));
+                if (parsed != null) return DateTime.ParseExact(parsed, MetadataDates.StoredFormat, CultureInfo.InvariantCulture);
             }
             return null;
         }
 
-        static string? Location(IReadOnlyDictionary<string, string> m) {
-            var parts = new[] { First(m, "city", "locationshowncity"), First(m, "country", "country-primarylocationname", "locationshowncountryname") }
-                .Where(p => p != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        static string? DateTaken(IReadOnlyDictionary<string, string> m, string format) {
+            if (!(TakenDate(m) is DateTime date)) return null;
+            if (!DateFormats.TryGetValue(format, out string? pattern)) pattern = DateFormats[DefaultDateFormat];
+            // A date without a time (exactly midnight): don't show 12:00 AM
+            if (date.TimeOfDay == TimeSpan.Zero && pattern.Contains(", h:mm tt")) pattern = pattern.Replace(", h:mm tt", "");
+            if (date.TimeOfDay == TimeSpan.Zero && pattern.EndsWith(" HH:mm")) pattern = pattern.Substring(0, pattern.Length - 6);
+            return date.ToString(pattern, CultureInfo.GetCultureInfo("en-US"));
+        }
+
+        /// <summary>"5 years ago", "5 years ago today", "3 months ago"; null for the last month and for dates to come.</summary>
+        internal static string? Ago(DateTime taken, DateTime today) {
+            taken = taken.Date;
+            int months = (today.Year - taken.Year) * 12 + today.Month - taken.Month - (today.Day < taken.Day ? 1 : 0);
+            if (months < 1) return null;
+            int n = months < 12 ? months : months / 12;
+            string text = n + (months < 12 ? " month" : " year") + (n == 1 ? "" : "s") + " ago";
+            return months >= 12 && taken.Month == today.Month && taken.Day == today.Day ? text + " today" : text;
+        }
+
+        static string? Location(IReadOnlyDictionary<string, string> m) =>
+            Place(First(m, "city", "locationshowncity"), First(m, "country", "country-primarylocationname", "locationshowncountryname"));
+
+        static string? CityState(IReadOnlyDictionary<string, string> m) =>
+            Place(First(m, "city", "locationshowncity"), First(m, "state", "province-state", "locationshownprovincestate"));
+
+        static string? Place(params string?[] names) {
+            var parts = names.Where(p => p != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             return parts.Count == 0 ? null : string.Join(", ", parts);
         }
 

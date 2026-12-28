@@ -7,12 +7,14 @@
  * For quick testing open %programdata%\Random Photo Screensaver\data\monitor.html in your browser and use F5 to refresh page after making changes.
  *
  * Multi monitor systems
- * To target a specific monitor use .monitor#, for example to show the filename on monitor 2 in the top right corner use:
+ * To target a specific monitor use .monitor#, for example to show the filename on monitor 2 in yellow use:
  *
  * .monitor2 #filename {
- * 	left: auto;
- * 	right: 0.25em;
+ * 	color: yellow;
  * }
+ *
+ * Which corner things are shown in is chosen on the On screen tab of the settings. The corners are #topLeft, #topRight,
+ * #bottomLeft and #bottomRight; each holds lines (.line) of items.
  *
  ****/
  
@@ -29,27 +31,22 @@
 
 /*** Clock ***/
 #clock {
-	left: 0px; /* Move to the left of the screen */
-	right: auto; /* Disable default alignment */
 	font-size: 7.5em; /* Make clock bigger */
 }
 
 /*** Current filename ***/
 #filename { 
-	left: auto; /* Disable default alignment */
-	right: 0.25em; /* Align from right side */
+	font-weight: bold;
 }
 
 /*** Database and file/folder scanning progress ***/
 #indexprogress { 
-	bottom: 3em;
+	opacity: 0.75;
 }  
 
-/*** Database and file/folder scanning progress ***/
-#quickMetadata { 
-	top: 2em;
-	bottom: auto;
-	right: 0.25em; 
+/*** Photo details; a single one with for example .quickMetadata[data-item=dateTaken] ***/
+.quickMetadata { 
+	font-style: italic;
 }
 
 /*** Used to identify monitor (multi screen) ***/

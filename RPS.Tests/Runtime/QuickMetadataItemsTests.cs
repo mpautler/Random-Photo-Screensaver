@@ -3,12 +3,19 @@ using RPS;
 
 namespace RPS.Tests.Runtime;
 
-/// <summary>The quick metadata line built from the items ticked on the Metadata tab.</summary>
+/// <summary>The photo details for the slides (chosen on the On screen tab).</summary>
 public class QuickMetadataItemsTests
 {
     /// <summary>Metadata as ExifTool returns it (-s -t, dates "yyyy.MM.dd HH:mm:ss"), parsed like the slideshow does.</summary>
     static Dictionary<string, string> Meta(params string[] lines) =>
         new MetadataTemplate(string.Join(Environment.NewLine, lines)).metadata;
+
+    /// <summary>The values of the items the photo has, in the order asked for.</summary>
+    static string Line(Dictionary<string, string>? metadata, IEnumerable<string> items, string? dateFormat)
+    {
+        var values = QuickMetadataItems.Values(metadata, items, dateFormat);
+        return string.Join(" | ", items.Where(values.ContainsKey).Select(i => values[i]));
+    }
 
     // A real Canon photo's tags (values as stored in meta.sqlite)
     static readonly string[] Canon = {
@@ -25,13 +32,13 @@ public class QuickMetadataItemsTests
     public void DefaultItems_DateTakenAndExposure()
     {
         Assert.Equal(new[] { "dateTaken", "shutter", "aperture", "iso", "focalLength" }, Defaults);
-        Assert.Equal("1 Jan 2000, 1:07 AM | 1/160 s | f/13 | ISO 3200 | 24 mm", QuickMetadataItems.Format(Meta(Canon), Defaults, null));
+        Assert.Equal("1 Jan 2000, 1:07 AM | 1/160 s | f/13 | ISO 3200 | 24 mm", Line(Meta(Canon), Defaults, null));
     }
 
     [Fact]
     public void EveryItem_InTheOrderOfTheList_LeavingOutWhatThePhotoHasNot()
     {
-        string all = QuickMetadataItems.Format(Meta(Canon), QuickMetadataItems.All.Select(i => i.Id), "date");
+        string all = Line(Meta(Canon), QuickMetadataItems.All.Select(i => i.Id).Where(i => i != "yearsAgo"), "date");
         // No location/GPS/title/keywords; rating 0, no artist/copyright, exposure compensation 0, flash not fired: left out
         Assert.Equal("1 Jan 2000 | Canon EOS Rebel T7 | Canon EF-S 18-55mm f/3.5-5.6 IS II | 1/160 s | f/13 | ISO 3200 | 24 mm | " +
                      "2634 × 3512 (9.3 MP) | 2.0 MB", all);
@@ -40,10 +47,10 @@ public class QuickMetadataItemsTests
     [Fact]
     public void NoMetadata_OrNoneOfTheItems_ShowsNothing()
     {
-        Assert.Equal("", QuickMetadataItems.Format(null, Defaults, null));
-        Assert.Equal("", QuickMetadataItems.Format(Meta(), Defaults, null));
-        Assert.Equal("", QuickMetadataItems.Format(Meta("FileSize\t1 MB"), new[] { "dateTaken", "camera" }, null));
-        Assert.Equal("", QuickMetadataItems.Format(Meta(Canon), Array.Empty<string>(), null));
+        Assert.Equal("", Line(null, Defaults, null));
+        Assert.Equal("", Line(Meta(), Defaults, null));
+        Assert.Equal("", Line(Meta("FileSize\t1 MB"), new[] { "dateTaken", "camera" }, null));
+        Assert.Equal("", Line(Meta(Canon), Array.Empty<string>(), null));
     }
 
     [Theory]
@@ -56,16 +63,16 @@ public class QuickMetadataItemsTests
     [InlineData("unknown", "20 Dec 2024, 6:38 AM")]
     public void DateTaken_Formats(string? format, string expected)
     {
-        Assert.Equal(expected, QuickMetadataItems.Format(Meta("DateTimeOriginal\t2024.12.20 06:38:57"), new[] { "dateTaken" }, format));
+        Assert.Equal(expected, Line(Meta("DateTimeOriginal\t2024.12.20 06:38:57"), new[] { "dateTaken" }, format));
     }
 
     [Fact]
     public void DateTaken_FallsBackToCreateDate_IgnoresInvalidDates_AndHidesMidnight()
     {
-        Assert.Equal("3 Mar 2021, 2:05 PM", QuickMetadataItems.Format(Meta("DateTimeOriginal\t0000.00.00 00:00:00", "CreateDate\t2021.03.03 14:05:00"), new[] { "dateTaken" }, null));
-        Assert.Equal("5 Jul 2019", QuickMetadataItems.Format(Meta("DateTimeOriginal\t2019.07.05 00:00:00"), new[] { "dateTaken" }, "medium"));
-        Assert.Equal("2019-07-05", QuickMetadataItems.Format(Meta("DateTimeOriginal\t2019.07.05 00:00:00"), new[] { "dateTaken" }, "iso"));
-        Assert.Equal("", QuickMetadataItems.Format(Meta("DateTimeOriginal\tnot a date"), new[] { "dateTaken" }, null));
+        Assert.Equal("3 Mar 2021, 2:05 PM", Line(Meta("DateTimeOriginal\t0000.00.00 00:00:00", "CreateDate\t2021.03.03 14:05:00"), new[] { "dateTaken" }, null));
+        Assert.Equal("5 Jul 2019", Line(Meta("DateTimeOriginal\t2019.07.05 00:00:00"), new[] { "dateTaken" }, "medium"));
+        Assert.Equal("2019-07-05", Line(Meta("DateTimeOriginal\t2019.07.05 00:00:00"), new[] { "dateTaken" }, "iso"));
+        Assert.Equal("", Line(Meta("DateTimeOriginal\tnot a date"), new[] { "dateTaken" }, null));
     }
 
     [Theory]
@@ -85,6 +92,11 @@ public class QuickMetadataItemsTests
     [InlineData("flash", new[] { "Flash\tNo Flash" }, "")]
     [InlineData("location", new[] { "City\tParis", "Country\tFrance" }, "Paris, France")]
     [InlineData("location", new[] { "Country-PrimaryLocationName\tNetherlands" }, "Netherlands")]
+    [InlineData("cityState", new[] { "City\tSt. Louis", "State\tMissouri", "Country\tUnited States" }, "St. Louis, Missouri")]
+    [InlineData("cityState", new[] { "Province-State\tTexas" }, "Texas")]
+    [InlineData("people", new[] { "PersonInImage\tEmma, Jack" }, "Emma, Jack")]
+    [InlineData("people", new[] { "RegionName\tEmma" }, "Emma")]
+    [InlineData("favorite", new[] { "Favorite\tYes" }, "\u2665")]
     [InlineData("gps", new[] { "GPSPosition\t48 deg 51' 29.88\" N, 2 deg 17' 40.20\" E" }, "48°51' 29.88\" N, 2°17' 40.20\" E")]
     [InlineData("title", new[] { "Title\tGirls night", "ImageDescription\tsomething" }, "Girls night")]
     [InlineData("title", new[] { "ImageDescription\tSunset at the beach" }, "Sunset at the beach")]
@@ -101,13 +113,26 @@ public class QuickMetadataItemsTests
     [InlineData("duration", new[] { "Duration\t0:01:23" }, "0:01:23")]
     public void Items_ShowReadableValues(string item, string[] lines, string expected)
     {
-        Assert.Equal(expected, QuickMetadataItems.Format(Meta(lines), new[] { item }, null));
+        Assert.Equal(expected, Line(Meta(lines), new[] { item }, null));
     }
+
+    [Theory]
+    [InlineData("2020-06-15", "5 years ago")]
+    [InlineData("2020-06-16", "5 years ago today")]
+    [InlineData("2020-06-17", "4 years ago")]
+    [InlineData("2024-06-16", "1 year ago today")]
+    [InlineData("2024-07-01", "11 months ago")]
+    [InlineData("2025-05-16", "1 month ago")]
+    [InlineData("2025-05-20", null)]
+    [InlineData("2025-06-16", null)]
+    [InlineData("2030-01-01", null)]
+    public void YearsAgo(string taken, string? expected) =>
+        Assert.Equal(expected, QuickMetadataItems.Ago(DateTime.Parse(taken).AddHours(20), new DateTime(2025, 6, 16)));
 
     [Fact]
     public void Values_AreHtmlEncoded()
     {
-        string line = QuickMetadataItems.Format(Meta("Title\t<img src=x onerror=alert(1)> & co"), new[] { "title" }, null);
+        string line = Line(Meta("Title\t<img src=x onerror=alert(1)> & co"), new[] { "title" }, null);
         Assert.Equal("&lt;img src=x onerror=alert(1)&gt; &amp; co", line);
         // The custom template too: its own HTML stays, the photo's text is encoded
         var template = new MetadataTemplate(string.Join(Environment.NewLine, "Title\t<b>x</b>", "ISO\t100"), "<#<i>{Title}</i> #><#{ISO}#>");
@@ -145,19 +170,15 @@ public class QuickMetadataItemsTests
         Assert.Equal("items", settings["quickMetadataMode"]);
     }
 
-    /// <summary>The Metadata tab has a checkbox per item (its setting), ticked for the default items, and the date formats.</summary>
+    /// <summary>The On screen tab has a row for everything a layout can hold, and the date formats.</summary>
     [Fact]
-    public void SettingsPage_HasACheckboxPerItem_AndTheDateFormats()
+    public void SettingsPage_HasARowPerItem_AndTheDateFormats()
     {
         string html = File.ReadAllText(FindConfigHtml());
-        foreach (var item in QuickMetadataItems.All)
-        {
-            var box = Regex.Match(html, "<input type=\"checkbox\" id=\"" + item.SettingKey + "\"( checked)? />");
-            Assert.True(box.Success, "no checkbox for " + item.Id + " (" + item.SettingKey + ")");
-            Assert.Equal(item.OnByDefault, box.Groups[1].Success);
-        }
+        var rows = Regex.Matches(html, "class=\"onScreenItem[^\"]*\" data-item=\"(\\w+)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(QuickMetadataItems.All.Select(i => i.Id).Concat(new[] { "filename", "clock", "status", "template" }).Order(), rows.Order());
+        Assert.All(rows, id => Assert.True(OnScreenLayout.IsKnown(id)));
         foreach (string format in QuickMetadataItems.DateFormats.Keys) Assert.Contains("<option value=\"" + format + "\"", html);
-        Assert.Contains("name=\"quickMetadataMode\" id=\"quickMetadataModeItems\" value=\"items\" checked", html);
         // The template box's default is still the original template (setups that saved it get the items)
         Assert.Contains(QuickMetadataItems.DefaultTemplate + "</textarea>", html);
         var defaults = PageDefaults.FromHtml(html);
