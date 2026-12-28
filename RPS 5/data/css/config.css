@@ -702,3 +702,71 @@ label {
 #retireZipName {
 	width: 20em;
 }
+
+/* Photo source: options that only make sense for folders, or only for Immich. !important: the settings search
+   shows every matching .set */
+body.source-immich .foldersOnly, body:not(.source-immich) .immichOnly {
+	display: none !important;
+}
+.immichConnection label {
+	font-size: 1em;
+}
+.immichConnection input {
+	width: 32em;
+	max-width: 95%;
+	margin-bottom: 0.5em;
+}
+#immichResult.ok { color: #2a7a2a; }
+#immichResult.warning { color: #b02a00; }
+.immichGroups {
+	border: 1px solid #ccc;
+	border-radius: 5px;
+	padding: 10px;
+	background-color: #efefef;
+	margin-bottom: 1em;
+}
+.immichGroup {
+	margin-bottom: 0.7em;
+	padding-left: 9em;
+	min-height: 2em;
+	overflow: visible;
+}
+.immichGroup .immichLabel {
+	float: left;
+	width: 8.5em;
+	margin-left: -9em;
+	font-weight: bold;
+	line-height: 2em;
+}
+.immichGroup label {
+	display: inline-block;
+	clear: none;
+	float: none;
+	font-size: 1em;
+}
+.immichGroup input[type=text] {
+	width: 24em;
+}
+.immichGroup input.immichNumber, input.immichNumber {
+	width: 4.5em;
+}
+.immichDates {
+	margin-top: 0.5em;
+}
+.immichMonths .quickMonthLabel {
+	width: 5em;
+	white-space: nowrap;
+}
+.immichPicker .multiSelectPanel {
+	min-width: 24em;
+}
+.immichPicker .multiSelectActions .immichPickerSearch {
+	width: 15em;
+}
+.immichPicker .multiSelectList label {
+	display: block;
+}
+.immichPickerGroup {
+	padding: 6px 8px 2px;
+	font-weight: bold;
+}

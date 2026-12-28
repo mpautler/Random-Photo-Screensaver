@@ -54,10 +54,27 @@ namespace RPS {
         object bwSender;
         DoWorkEventArgs bwEvents;
 
+        /// <summary>
+        /// The Immich server when the photos come from there, or null when they come from folders. Decided when the
+        /// screensaver starts: the two sources have separate indexes and histories.
+        /// </summary>
+        public readonly ImmichSource immich;
+        // Stops requests to Immich when the update is cancelled; set while no update is running
+        CancellationTokenSource immichCancel = new CancellationTokenSource();
+        readonly ManualResetEventSlim immichIdle = new ManualResetEventSlim(true);
+        string immichStatus = null;
+        // A slideshow can run for days: look for changes now and then
+        System.Windows.Forms.Timer immichTimer;
+        const int ImmichUpdateMinutes = 60;
+
         public FileNodes(Config config, Screensaver screensaver) {
             this.config = config;
             this.screensaver = screensaver;
-            this.fileDatabase = new FileDatabase(this.screensaver.readOnly);
+            if (config.isImmich()) {
+                this.immich = new ImmichSource();
+                PhotoServer.Immich = this.immich;
+            }
+            this.fileDatabase = new FileDatabase(this.screensaver.readOnly, this.immich != null);
             //this.fileDatabase.MetadataReadEvent += new MetadataReadEventHandler(metadataShow);
 
             if (screensaver.action != Screensaver.Actions.Wallpaper) {
@@ -86,6 +103,7 @@ namespace RPS {
             this.nrUnprocessedMetadata = -1;
 
             this.watchers.Clear();
+            if (this.immich != null) return;
 
             this.folders = Utils.stringToConcurrentQueue(this.config.getPersistantString("folders"));
             //this.screensaver.fileNodes.resetFoldersQueue();
@@ -100,20 +118,30 @@ namespace RPS {
             //this.screensaver.monitors[imageMetadata.monitorId].showImage(false);
         }*/
 
+        /// <summary>The setting that turns the filter on: each photo source has its own filter.</summary>
+        string useFilterKey { get { return this.immich != null ? "immichUseFilter" : "useFilter"; } }
+
         public void setFilterSQL(string sql) {
-            this.config.setPersistant("useFilter", true);
+            if (this.immich != null) sql = FileDatabase.ImmichMatchSQL; // Immich finds the photos (ImmichIndexer)
+            this.config.setPersistant(this.useFilterKey, true);
             this.fileDatabase.setFilterSQL(sql);
             this.showProgress();
         }
 
+        /// <summary>Turns Immich's filter on or off as set, when starting and after it was changed in the settings.</summary>
+        public void applyImmichFilter() {
+            if (this.config.getPersistantBool("immichUseFilter")) this.fileDatabase.setFilterSQL(FileDatabase.ImmichMatchSQL);
+            else this.fileDatabase.clearFilter();
+        }
+
         public void clearFilter() {
-            this.config.setPersistant("useFilter", false);
+            this.config.setPersistant(this.useFilterKey, false);
             this.fileDatabase.clearFilter();
             this.showProgress();
         }
 
         public void resetFilter() {
-            if (this.config.getPersistantBool("useFilter")) {
+            if (this.config.getPersistantBool(this.useFilterKey)) {
                 this.fileDatabase.resetFilter();
             } else {
                 this.fileDatabase.clearFilter();
@@ -140,7 +168,8 @@ namespace RPS {
         }
 
         public void CancelBackgroundWorker() {
-            this.backgroundWorker.CancelAsync();
+            if (this.backgroundWorker != null) this.backgroundWorker.CancelAsync(); // first: updateFromImmich checks it after renewing the token
+            this.immichCancel.Cancel();
         }
 
         private bool bwCancelled() {
@@ -179,7 +208,7 @@ namespace RPS {
             if (this.backgroundWorker != null) {
                 if (this.backgroundWorker.IsBusy) {
                     this.restartBackgroundWorker = true;
-                    this.backgroundWorker.CancelAsync();
+                    this.CancelBackgroundWorker();
                 } else {
                     this.restartBackgroundWorker = false;
                     this.screensaver.fileNodes.resetFoldersQueue();
@@ -467,6 +496,11 @@ namespace RPS {
         }
 
         public string checkImageCache(string filename, long monitor, ref Hashtable settings) {
+            if (ImmichPath.Is(filename)) {
+                // Videos are played from the server as they are needed (PhotoServer)
+                if (this.immich == null || Convert.ToString(settings["mediatype"]) == "video") return filename;
+                return this.immich.GetImageAsync(filename, this.config.getPersistantString("immichQuality") == "full", CancellationToken.None).GetAwaiter().GetResult();
+            }
             string rawExtensions = Convert.ToString(this.config.getPersistant("rawExtensions"));
             bool rawUseConverter = this.config.getPersistantBool("rawUseConverter");
             //if ((this.config.getPersistant("rawExtensions").IndexOf(Path.GetExtension(filename).ToLower()) > -1) && this.config.getCheckboxValue("rawUseConverter")) {
@@ -558,7 +592,7 @@ namespace RPS {
             if (seedId == -1) {
                 try {
                     long imageId;
-                    imageId = Convert.ToInt32(this.config.getPersistant("sequentialStartImageId"));
+                    imageId = Convert.ToInt32(this.config.getPersistant(this.sourceKey("sequentialStartImageId")));
                     currentImage = this.fileDatabase.getImageById(imageId, (this.screensaver.monitors.Length - 1) * -1, sortByColumn, sortDirection);
                 } catch (Exception e) {
                     Debug.WriteLine("getSequentialImage " + e.Message); 
@@ -596,6 +630,10 @@ namespace RPS {
         /// repeating" deals every photo once per round.
         /// </summary>
         public DataRow getNextRandomImage() {
+            if (this.immich != null && this.immich.Offline) {
+                DataRow cached = this.getCachedImmichImage();
+                if (cached != null) return cached;
+            }
             bool everyPhotoOnce = this.config.hasPersistantKey("randomEveryPhotoOnce") && this.config.getPersistantBool("randomEveryPhotoOnce");
             long? id = this.fileDatabase.nextRandomId(everyPhotoOnce, this.screensaver.recentlyShown, out bool newRound);
             if (id == null) return null;
@@ -603,6 +641,78 @@ namespace RPS {
                 this.screensaver.showInfoOnMonitors(String.Format("All {0:##,#} photos and videos shown, starting over", this.fileDatabase.nrImagesFilter()));
             }
             return this.fileDatabase.getImageById(id.Value, 0);
+        }
+
+        /// <summary>
+        /// While Immich can't be reached: a random photo out of those downloaded earlier (and in the filter, if one is
+        /// on), if possible one not shown lately. Null if there is none.
+        /// </summary>
+        DataRow getCachedImmichImage() {
+            List<string> cached = this.immich.Media.CachedIds();
+            long candidate = 0, window = this.screensaver.recentlyShown.WindowFor(cached.Count);
+            for (int tries = 0; tries < 200 && cached.Count > 0; tries++) {
+                int i = Random.Shared.Next(cached.Count);
+                long id = this.fileDatabase.getIdFromImmichId(cached[i]);
+                cached.RemoveAt(i);
+                if (id == 0 || !this.fileDatabase.imageExists(id)) continue;
+                candidate = id;
+                if (!this.screensaver.recentlyShown.ShownWithin(id, window)) break;
+            }
+            return candidate == 0 ? null : this.fileDatabase.getImageById(candidate, 0);
+        }
+
+        /// <summary>
+        /// The name of a setting that holds photo ids (history, last photo): these mean something else in each index,
+        /// so each photo source has its own.
+        /// </summary>
+        public string sourceKey(string key) {
+            return this.immich != null ? "immich" + char.ToUpperInvariant(key[0]) + key.Substring(1) : key;
+        }
+
+        /// <summary>
+        /// Rates an Immich photo or tags it to be retired, in the background. <paramref name="done"/> gets the message
+        /// to show and whether it worked, on a background thread.
+        /// </summary>
+        public void changeImmichPhoto(long id, string path, int? stars, Action<string, bool> done) {
+            string immichId = ImmichPath.IdOf(path);
+            string name = Path.GetFileName(path);
+            if (immichId == null || this.immich == null) return;
+            Task change = Task.Run(async () => {
+                try {
+                    if (stars != null) {
+                        await this.immich.RateAsync(immichId, stars.Value);
+                        string metadata = this.fileDatabase.getMetadataById(id);
+                        if (metadata != null) this.fileDatabase.updateMetadataText(id, ImmichAsset.WithRating(metadata, stars.Value));
+                        done(stars.Value > 0 ? "Rated " + new string('\u2605', stars.Value) + " in Immich" : "Rating removed in Immich", true);
+                    } else {
+                        await this.immich.RetireAsync(immichId);
+                        this.fileDatabase.deleteFromDB(id);
+                        done("'" + name + "' is tagged " + ImmichTags.Retire + " in Immich", true);
+                    }
+                } catch (Exception e) {
+                    done("'" + name + "' was not " + (stars != null ? "rated" : "retired") + ": " + e.Message, false);
+                }
+            });
+            lock (this.immichChanges) {
+                this.immichChanges.RemoveAll(t => t.IsCompleted);
+                this.immichChanges.Add(change);
+            }
+        }
+
+        readonly List<Task> immichChanges = new List<Task>();
+
+        /// <summary>Lets ratings and retire tags on their way to Immich finish before the screensaver exits.</summary>
+        public void waitForImmichChanges(TimeSpan timeout) {
+            Task[] pending;
+            lock (this.immichChanges) pending = this.immichChanges.ToArray();
+            if (pending.Length > 0) Task.WaitAll(pending, timeout);
+        }
+
+        /// <summary>The picture file for the wallpaper: the photo itself, or the downloaded copy of one in Immich.</summary>
+        public string localPicture(string path) {
+            if (path == null || !ImmichPath.Is(path)) return path;
+            if (this.immich == null) return null;
+            return this.immich.GetImageAsync(path, this.config.getPersistantString("immichQuality") == "full").GetAwaiter().GetResult();
         }
 
         /// <summary>Whether the photo is still in the index (and in the filter, if one is on).</summary>
@@ -631,6 +741,7 @@ namespace RPS {
         }
 
         public int purgeNotMatchingParentFolders(ConcurrentQueue<string> folders) {
+            if (this.immich != null) return 0; // no folders: this would empty the index
             return this.fileDatabase.purgeNotMatchingParentFolders(folders, this.screensaver.config.getPersistantBool("excludeAllSubfolders"), Utils.stringToList(this.screensaver.config.getPersistantString("excludedSubfolders")));
         }
 
@@ -666,6 +777,8 @@ namespace RPS {
                 }
                 // Date taken for photos listed by an earlier version (sequential order by date taken), before the
                 // folder scan, which can take long on a network share
+                if (this.immich != null) this.updateFromImmich();
+                else {
                 if (this.fileDatabase.syncDateTaken(false) > 0) this.fileDatabase.resetIfChangedFilter();
                 this.swFileScan = new System.Diagnostics.Stopwatch();
                 this.swMetadata = new System.Diagnostics.Stopwatch();
@@ -678,6 +791,7 @@ namespace RPS {
                 this.processMetadata();
                 this.swMetadata.Stop();
                 Debug.WriteLine("Metadata: " + swMetadata.ElapsedMilliseconds + "ms");
+                }
             }
 
             if (!this.backgroundWorker.CancellationPending) this.fileDatabase.purgeMetadata();
@@ -692,6 +806,10 @@ namespace RPS {
                             wallpaper.generateWallpaper();
                         break;
                         case "filter":
+                            if (this.immich != null) { // its SQL is about folders; Immich has its own filter
+                                wallpaper.generateWallpaper();
+                                break;
+                            }
                             string sql = this.config.getPersistantString("wallpaperSourceFilterSQL");
                             if (sql != "") wallpaper.generateWallpaperFromSQL(sql);
                         break;
@@ -710,6 +828,36 @@ namespace RPS {
             */
         }
 
+        /// <summary>The photo list and the filter from Immich, in place of the folder scan (on the scan's thread).</summary>
+        void updateFromImmich() {
+            this.immichCancel = new CancellationTokenSource();
+            this.immichIdle.Reset();
+            try {
+                if (this.bwCancelled()) return; // cancelled just before the new token
+                ImmichFilter filter = this.config.getPersistantBool("immichUseFilter") ? ImmichFilter.Parse(this.config.getPersistantString("immichFilter")) : null;
+                var indexer = new ImmichIndexer(this.immich, this.fileDatabase, status => {
+                    this.immichStatus = status;
+                    if (this.bwCancelled()) throw new OperationCanceledException(); // also reports progress
+                });
+                indexer.RunAsync(filter, this.immichCancel.Token).GetAwaiter().GetResult();
+                this.immichStatus = null;
+                if (!int.TryParse(this.config.getPersistantString("immichCacheMB"), out int cacheMB) || cacheMB < 50) cacheMB = ImmichMedia.DefaultLimitMB;
+                this.immich.Media.Prune(cacheMB * 1024L * 1024L);
+            } catch (OperationCanceledException) {
+                this.bwEvents.Cancel = true;
+            } catch (ImmichException e) {
+                this.immichStatus = e.Message;
+            } finally {
+                this.immichIdle.Set();
+            }
+        }
+
+        /// <summary>Why there is nothing to show, when the photos come from Immich.</summary>
+        string noImmichPhotosMessage() {
+            if (this.immich.Problem != null) return "<p>" + QuickMetadataItems.EncodeHtml(this.immich.Problem, true) + "</p>" + Constants.PressSForSetup;
+            return this.config.getPersistantBool("immichUseFilter") ? "<p>No photos in Immich match the filter.</p>" + Constants.PressSForSetup : "<p>Immich has no photos to show.</p>";
+        }
+
         private string showProgress() {
             String info = "";// = "No files found in folder(s) - Press 'S' key to show configuration screen";
             long nrImagesFiltered = this.fileDatabase.nrImagesFilter();
@@ -717,11 +865,13 @@ namespace RPS {
             if (nrImagesFiltered > 0 || nrImagesInDb > 0) {
                 info += String.Format("DB {0:##,#} images; ", nrImagesInDb);
             }
-            if (this.screensaver.config.getPersistantBool("useFilter")) {
+            if (this.screensaver.config.getPersistantBool(this.useFilterKey)) {
                 if (nrImagesFiltered == 0) info += " filter: no images found; ";
                 else info += String.Format("filtered {0:##,#} images; ", nrImagesFiltered);
             }
-            if (this.nrUnprocessedMetadata > 0) {
+            if (this.immich != null) {
+                if (this.immichStatus != null) info += QuickMetadataItems.EncodeHtml(this.immichStatus, true);
+            } else if (this.nrUnprocessedMetadata > 0) {
                 info += String.Format(" Metadata queue {0:##,#} files", this.nrUnprocessedMetadata);
             } else {
                 if (this.nrFiles > 0 || this.nrFolders > 0) {
@@ -779,7 +929,12 @@ namespace RPS {
                 Debug.WriteLine("BackgroundWorker Error: " + e.Error.Message);
             } else {
                 if (this.screensaver.fileNodes.fileDatabase.nrImagesFilter() == 0) {
-                    this.screensaver.showInfoOnMonitors(Monitor.NoImagesFoundMessage(this.screensaver.readOnly), true);
+                    this.screensaver.showInfoOnMonitors(this.immich != null ? this.noImmichPhotosMessage() : Monitor.NoImagesFoundMessage(this.screensaver.readOnly), true);
+                }
+                if (this.immich != null && !this.onExit && this.immichTimer == null) {
+                    this.immichTimer = new System.Windows.Forms.Timer { Interval = ImmichUpdateMinutes * 60 * 1000 };
+                    this.immichTimer.Tick += (s, a) => { if (!this.onExit && !this.backgroundWorker.IsBusy) this.restartBackgroundWorkerImageFolder(); };
+                    this.immichTimer.Start();
                 }
                 this.showProgress();
                 //if (this.screensaver.monitors != null) this.screensaver.monitors[0].browser.Document.InvokeScript("dbInfo", new String[] { this.getProgress() });
@@ -791,6 +946,9 @@ namespace RPS {
             if (!this.onExit) {
                 this.onExit = true;
                 this.CancelBackgroundWorker();
+                this.immichTimer?.Dispose();
+                // Let the update stop between two steps, not in the middle of writing (a moment: its requests are cancelled)
+                this.immichIdle.Wait(TimeSpan.FromSeconds(3));
                 //this.cancelCompleteEvent.WaitOne();
                 this.fileDatabase.storePersistant();
                 this.fileDatabase.CloseConnections();

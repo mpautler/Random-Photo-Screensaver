@@ -152,26 +152,45 @@ public sealed class ConfigWindow : IDisposable
     readonly Process process;
     readonly int port;
     readonly string dataFolder;
+    readonly string page, ready;
     ClientWebSocket? socket;
     int nextId;
 
-    ConfigWindow(Process process, int port, string dataFolder)
+    ConfigWindow(Process process, int port, string dataFolder, string page, string ready)
     {
+        this.page = page;
+        this.ready = ready;
         this.process = process;
         this.port = port;
         this.dataFolder = dataFolder;
     }
 
     /// <summary>Starts /c and waits until the settings are shown on the page (version filled in, filters read).</summary>
-    public static ConfigWindow Open(TestDataFolder data)
+    public static ConfigWindow Open(TestDataFolder data) => Open(data, "/c", "config.html",
+        "(function() { try { return typeof filters !== 'undefined' && filters.loaded === true && " +
+        "document.getElementById('version').textContent.trim().length > 0 && " +
+        "!!$.ui.fancytree.getTree('#transitionsFancyTree') && $.ui.fancytree.getTree('#transitionsFancyTree').count() > 0; } catch (e) { return false; } })()");
+
+    /// <summary>
+    /// Starts the slideshow (RPS5.exe /s) and waits for its first photo or video. Covers the screens until disposed;
+    /// the mouse is ignored, so a moving mouse doesn't end the test.
+    /// </summary>
+    public static ConfigWindow OpenSlideshow(TestDataFolder data)
+    {
+        data.SetSetting("mouseSensitivity", "none");
+        data.SetSetting("wallpaperChange", "never");
+        return Open(data, "/s", "monitor.html", "(function() { var m = document.querySelector('#rolodex img, #rolodex video'); return !!m && (m.tagName != 'IMG' || m.naturalWidth > 0); })()");
+    }
+
+    static ConfigWindow Open(TestDataFolder data, string arguments, string page, string ready)
     {
         string exe = Path.Combine(AppContext.BaseDirectory, "RPS5.exe");
         Assert.True(File.Exists(exe), "RPS5.exe not found next to the tests: " + exe);
         int port = FreePort();
-        var start = new ProcessStartInfo(exe, "/c") { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
+        var start = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
         start.Environment["RPS_DATA_FOLDER"] = data.Folder;
         start.Environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=" + port;
-        var window = new ConfigWindow(Process.Start(start)!, port, data.Folder);
+        var window = new ConfigWindow(Process.Start(start)!, port, data.Folder, page, ready);
         try
         {
             window.WaitUntilLoaded();
@@ -203,10 +222,7 @@ public sealed class ConfigWindow : IDisposable
             try
             {
                 socket ??= Connect();
-                if (socket != null &&
-                    Eval<bool>("(function() { try { return typeof filters !== 'undefined' && filters.loaded === true && " +
-                               "document.getElementById('version').textContent.trim().length > 0 && " +
-                               "!!$.ui.fancytree.getTree('#transitionsFancyTree') && $.ui.fancytree.getTree('#transitionsFancyTree').count() > 0; } catch (e) { return false; } })()"))
+                if (socket != null && Eval<bool>(ready))
                 {
                     Eval<string>("window.__alerts = []; window.alert = function(m) { window.__alerts.push(String(m)); }; 'ok'");
                     return;
@@ -268,7 +284,7 @@ public sealed class ConfigWindow : IDisposable
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         var targets = JArray.Parse(http.GetStringAsync("http://127.0.0.1:" + port + "/json").GetAwaiter().GetResult());
-        var page = targets.FirstOrDefault(t => (string?)t["type"] == "page" && ((string?)t["url"] ?? "").Contains("config.html"));
+        var page = targets.FirstOrDefault(t => (string?)t["type"] == "page" && ((string?)t["url"] ?? "").Contains(this.page));
         if (page == null) return null;
         var ws = new ClientWebSocket();
         ws.ConnectAsync(new Uri((string)page["webSocketDebuggerUrl"]!), CancellationToken.None).Wait(TimeSpan.FromSeconds(10));
@@ -312,6 +328,21 @@ public sealed class ConfigWindow : IDisposable
         } while (!r.EndOfMessage);
         return text.ToString();
     }
+
+    /// <summary>Waits until the expression is true on the page.</summary>
+    public void WaitFor(string expression, int seconds = 20)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!Eval<bool>("!!(" + expression + ")"))
+        {
+            Assert.True(watch.Elapsed.TotalSeconds < seconds, "Not true within " + seconds + " s: " + expression + " Page: " + Eval<string>("document.body.innerText.substring(0, 1500)"));
+            Thread.Sleep(200);
+        }
+    }
+
+    /// <summary>Presses a key on the page, as the program receives it.</summary>
+    public void Press(int keyCode, bool ctrl = false) =>
+        Eval<string>("chrome.webview.postMessage({ type: 'keydown', keyCode: " + keyCode + ", ctrl: " + (ctrl ? "true" : "false") + ", shift: false, alt: false }); 'sent'");
 
     /// <summary>Clicks Save settings; returns the alert it showed.</summary>
     public string ClickSave()

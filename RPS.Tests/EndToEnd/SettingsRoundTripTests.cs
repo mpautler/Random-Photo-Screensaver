@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace RPS.Tests.EndToEnd;
 
@@ -21,7 +21,7 @@ public class SettingsRoundTripTests
     /// </summary>
     const string SnapshotScript = @"(function() {
     var r = {};
-    function skip(e) { return (e.closest && e.closest('#filterLines')) || e.id === 'search' || e.id === 'networkFolderPath'; }
+    function skip(e) { return (e.closest && e.closest('#filterLines')) || e.id === 'search' || e.id === 'networkFolderPath' || e.classList.contains('noSetting'); }
     document.querySelectorAll('input').forEach(function(e) {
         if (skip(e)) return;
         var type = (e.getAttribute('type') || '').toLowerCase();
@@ -47,7 +47,7 @@ public class SettingsRoundTripTests
     var changed = [];
     function editable(e) {
         if (e.closest && e.closest('#filterLines')) return false;
-        if (e.disabled || e.readOnly || $(e).is('.quickMonth, .yearOption')) return false;
+        if (e.disabled || e.readOnly || $(e).is('.quickMonth, .yearOption, .noSetting')) return false;
         return (e.getAttribute('type') || '').toLowerCase() !== 'hidden';
     }
     function fire(e) { $(e).trigger('change'); $(e).trigger('keyup'); }

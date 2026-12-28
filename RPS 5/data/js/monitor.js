@@ -334,6 +334,7 @@ function showImage(source, displayPath, settings) {
 			// Background image covering entire screen (don't show for cover image)
 			if (settings["backgroundImage"] && settings["fitTo"] != "cover") {
 				html += '<img ';
+				if (settings["upright"]) coverStyle += 'image-orientation:from-image;';
 				if (coverStyle != '') html += 'style="' + coverStyle + '"';
 				// Use source directly - it may be a file:// path (legacy) or https:// virtual host URL (WebView2)
 				html += 'class="image background ' + coverClasses + 'media" crossorigin="anonymous" src="' + source + '"/>';
@@ -342,6 +343,9 @@ function showImage(source, displayPath, settings) {
 				mainStyle = coverStyle;
 				mainClasses = coverClasses;
 			}
+
+			// Immich photos: the page turns them upright (others are turned by the app, see image-orientation in monitor.css)
+			if (settings["upright"]) mainStyle += (mainStyle != '' && mainStyle.slice(-1) != ';' ? ';' : '') + 'image-orientation:from-image;';
 
 			// Main image
 			html += '<img ';

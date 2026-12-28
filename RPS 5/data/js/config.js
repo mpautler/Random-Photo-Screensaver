@@ -890,6 +890,8 @@ function clearFilter() {
 // Photos tab (#17): photos in the index, and how many the filters show
 function updatePhotosSummary() {
 	if (typeof(window.external.jsGetIndexSummary) === "undefined") return;
+	var fromImmich = $("#photoSourceImmich").prop("checked");
+	if (fromImmich) return $("#photosSummary").hide(); // the filters show the count from the server
 	var use = $("#useFilter").prop("checked");
 	var r;
 	try {
@@ -968,6 +970,7 @@ function persistantConfigLoaded() {
 	updateQuickFilterDisplay();
 	updateDeleteKeyOptions();
 	updateMouseSensitivityOptions();
+	if (typeof(immich) !== "undefined") immich.loaded();
 	setTimeout(updatePhotosSummary, 0);
 }
 
@@ -1506,12 +1509,13 @@ function initMonitors(count) {
 	// Assign change / keyups after monitors are initialised.
 	// Quick filter checkboxes are saved through their hidden input (quickFilterYears/quickFilterMonths)
 	// Filter editor lines are saved in the filters setting, not one setting per box
-	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input, #networkFolderPath").change(function() {
+	// .noSetting: controls that aren't settings of their own (Immich connection and filter)
+	$("input,textarea,select").not(".quickMonth, .yearOption, #filterLines :input, #networkFolderPath, .noSetting").change(function() {
 		settingChanged(this);
 	});
 
 	// ToDo: Test whether this slows down text entry?
-	$("input[type=text],textarea").not("#filterLines :input, #networkFolderPath").keyup(function() {
+	$("input[type=text],textarea").not("#filterLines :input, #networkFolderPath, .noSetting").keyup(function() {
 		settingChanged(this);
 	});
 

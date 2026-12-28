@@ -12,7 +12,7 @@ using System.Collections.Concurrent;
 //using System.Configuration;
 
 namespace RPS {
-    class FileDatabase {
+    partial class FileDatabase {
         DBConnector dbConnector;
         DBConnector metaDataDbConnector;
         // Batches metadata writes. Plain BEGIN/COMMIT, because an ADO.NET transaction in Microsoft.Data.Sqlite
@@ -35,13 +35,22 @@ namespace RPS {
         readonly HashSet<long> shown = new HashSet<long>();
         static readonly Random random = new Random();
 
-        public FileDatabase(bool readOnly) {
+        /// <summary>The photos come from Immich, not from folders: a separate index (see FileDatabase.Immich.cs).</summary>
+        readonly bool immich;
+
+        /// <summary>The index file: each photo source has its own, so switching keeps both.</summary>
+        public static string StorePath(bool immich) { return Constants.selectProgramAppDataFolder(immich ? Constants.ImmichDbFileName : Constants.DbFileName); }
+        public static string MetaPath(bool immich) { return Constants.selectProgramAppDataFolder(immich ? Constants.ImmichMetadataFileName : Constants.MetadataFileName); }
+
+        public FileDatabase(bool readOnly, bool immich = false) {
             this.readOnly = readOnly;
-            this.dbConnector = new DBConnector(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.FileNodesDefinition);
+            this.immich = immich;
+            this.dbConnector = new DBConnector(StorePath(immich), Constants.FileNodesDefinition);
             this.loadShown();
+            if (immich) this.createImmichTables();
 
             // Connect to metadata regardless so it can be switched on whilst running
-            string mdbPath = Constants.selectProgramAppDataFolder(Constants.MetadataFileName);
+            string mdbPath = MetaPath(immich);
             this.metaDataDbConnector = new DBConnector(
                 mdbPath, 
                 Constants.MetadataDefinition, 
@@ -362,6 +371,12 @@ namespace RPS {
             SqliteCommand command = new SqliteCommand("DELETE FROM `FileNodes` WHERE id = @id;", this.dbConnector.connection);
             command.Parameters.AddWithValue("@id", id);
             int r = command.ExecuteNonQuery();
+            if (tableName != "FileNodes") {
+                // Also from the filtered list, or the photo could come up again until the list is made anew
+                command = new SqliteCommand("DELETE FROM `" + tableName + "` WHERE id = @id;", this.dbConnector.connection);
+                command.Parameters.AddWithValue("@id", id);
+                command.ExecuteNonQuery();
+            }
             if (r > 0) this.contentChanged();
             command = new SqliteCommand("DELETE FROM `Metadata` WHERE id = @id;", this.metaDataDbConnector.connection);
             command.Parameters.AddWithValue("@id", id);
@@ -392,6 +407,7 @@ namespace RPS {
             if (this.readOnly) throw new InvalidOperationException("The photo index is in use by another copy of RPS");
             this.toggleMetadataTransaction(true);
             this.dbConnector.ExecuteNonQuery("DELETE FROM `FileNodes`; DELETE FROM `Shown`;");
+            if (this.immich) this.dbConnector.ExecuteNonQuery("DELETE FROM ImmichMatch; DELETE FROM ImmichState;");
             this.metaDataDbConnector.ExecuteNonQuery("DELETE FROM `Metadata`;");
             this.shown.Clear();
             this.contentChanged();
@@ -406,8 +422,8 @@ namespace RPS {
         /// <see cref="resetIndex"/> when no slideshow is running in this process (settings window, /r). The caller makes
         /// sure no other copy of RPS has the databases open.
         /// </summary>
-        public static void ResetIndexFiles() {
-            var database = new FileDatabase(false);
+        public static void ResetIndexFiles(bool immich = false) {
+            var database = new FileDatabase(false, immich);
             try {
                 database.resetIndex();
             } finally {

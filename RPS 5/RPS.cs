@@ -127,7 +127,9 @@ namespace RPS {
             }
             this.configInitialised = true;
             this.fileNodes = new FileNodes(this.config, this);
-            if (this.config.getPersistantBool("useFilter")) {
+            if (this.fileNodes.immich != null) {
+                this.fileNodes.applyImmichFilter();
+            } else if (this.config.getPersistantBool("useFilter")) {
                 try {
                     this.fileNodes.setFilterSQL(this.config.getPersistantString("filter"));
                 } catch (Exception) {
@@ -319,9 +321,10 @@ namespace RPS {
             if (this.monitors != null) {
                 for (int i = 0; i < this.monitors.Length; i++) {
                     if (this.monitors[i] == null) continue;
-                    if (this.config.hasPersistantKey("historyM" + (this.monitors[i].screenNumber - 1)) && this.config.hasPersistantKey("historyOffsetM" + (this.monitors[i].screenNumber - 1))) {
+                    string historyKey = this.fileNodes.sourceKey("historyM") + (this.monitors[i].screenNumber - 1);
+                    if (this.config.hasPersistantKey(historyKey) && this.config.hasPersistantKey(this.fileNodes.sourceKey("historyOffsetM") + (this.monitors[i].screenNumber - 1))) {
                         try {
-                            List<long> history = JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant("historyM" + (this.monitors[i].screenNumber - 1))) ?? new List<long>();
+                            List<long> history = JsonConvert.DeserializeObject<List<long>>((string)this.config.getPersistant(historyKey)) ?? new List<long>();
                             this.monitors[i].setHistory(history);
                             // Remembered history keeps those photos from coming up again soon in this session
                             this.recentlyShown.AddRange(history);
@@ -387,6 +390,7 @@ namespace RPS {
             } else {
                 try {
                     FileDatabase.ResetIndexFiles();
+                    if (File.Exists(FileDatabase.StorePath(true))) FileDatabase.ResetIndexFiles(true);
                     ok = true;
                     message = "The photo index was emptied. Settings, filters and history are kept." + Environment.NewLine +
                               "The folders are scanned and the photos' metadata read again the next time the screensaver starts.";
@@ -447,6 +451,27 @@ namespace RPS {
                 }
                 this.showInfoOnMonitorLater(monitorId, result.Message, !result.Success || !result.SourceRemoved);
             });
+        }
+
+        /// <summary>Rates a photo in Immich, or tags it to be retired (<paramref name="stars"/> null), and says how it went.</summary>
+        internal void changeImmichPhoto(int monitorId, long id, string path, int? stars) {
+            this.fileNodes.changeImmichPhoto(id, path, stars, (message, ok) => this.showInfoOnMonitorLater(monitorId, QuickMetadataItems.EncodeHtml(message, true), !ok));
+        }
+
+        /// <summary>Delete key for a photo in Immich: tagged there, and moved into the zip later by the RPS Retire utility.</summary>
+        private void retireImmichPhoto(int monitorId, bool confirm) {
+            Monitor monitor = this.monitors[monitorId];
+            string path = monitor.imagePath();
+            if (confirm) {
+                Cursor.Show();
+                monitor.Focus();
+                string question = "Tag '" + Path.GetFileName(path) + "' to be retired in Immich (" + ImmichTags.Retire + ")?" + Environment.NewLine +
+                    "It won't be shown any more. The photo itself stays where it is until the RPS Retire utility moves it into a zip; take the tag off in Immich to bring it back.";
+                bool yes = DialogResult.Yes == MessageBox.Show(question, "Confirm Retire", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                Cursor.Hide();
+                if (!yes) return;
+            }
+            this.changeImmichPhoto(monitorId, Convert.ToInt64(monitor.currentImage["id"]), path, null);
         }
 
         /// <summary>Shows a message on a monitor from any thread (page calls must run on the UI thread).</summary>
@@ -718,7 +743,7 @@ namespace RPS {
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
                                     if (this.monitors[i].imagePath() != null) {
-                                        c += this.monitors[i].imagePath() + Environment.NewLine;
+                                        c += ImmichPath.Display(this.monitors[i].imagePath()) + Environment.NewLine;
                                         if (e.Control) {
                                             c += this.monitors[i].quickMetadata.getAsString() + Environment.NewLine + Environment.NewLine;
                                             this.monitors[i].showInfoOnMonitor("Metadata copied to clipboard");
@@ -734,7 +759,12 @@ namespace RPS {
                         case Keys.E:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    if (this.monitors[i].imagePath() != null) {
+                                    if (ImmichPath.Is(this.monitors[i].imagePath())) {
+                                        string server = this.fileNodes.immich == null ? null : this.fileNodes.immich.Server;
+                                        if (server != null && Utils.RunTaskScheduler(@"OpenUrl" + Convert.ToString(i), ImmichClient.WebPage(server, ImmichPath.IdOf(this.monitors[i].imagePath())))) {
+                                            this.monitors[i].showInfoOnMonitor("Opened in Immich", false, true);
+                                        }
+                                    } else if (this.monitors[i].imagePath() != null) {
                                         if (e.Control) {
                                             if (!File.Exists(Convert.ToString(this.config.getPersistant("externalEditor")))) {
                                                 this.monitors[i].showInfoOnMonitor("External editor: '" + this.config.getPersistant("externalEditor") + "' not found.", true, true);
@@ -766,7 +796,9 @@ namespace RPS {
                         case Keys.H:
                             for (int i = 0; i < this.monitors.Length; i++) {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
-                                    if (this.monitors[i].imagePath() != null) {
+                                    if (ImmichPath.Is(this.monitors[i].imagePath())) {
+                                        this.monitors[i].showInfoOnMonitor("Photos in Immich can't be hidden from RPS; use Delete to retire one");
+                                    } else if (this.monitors[i].imagePath() != null) {
                                         FileAttributes attributes = File.GetAttributes(this.monitors[i].imagePath());
                                         if ((attributes & FileAttributes.Hidden) == FileAttributes.Hidden) {
                                             attributes = attributes & ~FileAttributes.Hidden;
@@ -1020,7 +1052,8 @@ namespace RPS {
                                     if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
                                         bool deleteFile = true;
                                         string filename = this.monitors[i].imagePath();
-                                        if (filename != null && filename.Length > 0 && File.Exists(filename)) {
+                                        if (ImmichPath.Is(filename)) this.retireImmichPhoto(i, confirm);
+                                        else if (filename != null && filename.Length > 0 && File.Exists(filename)) {
                                             // Network shares and removable drives have no Recycle Bin: Windows deletes from them for good
                                             bool permanent = !retire && !Recycler.HasRecycleBin(filename);
                                             if (permanent && !confirm) {
@@ -1070,8 +1103,9 @@ namespace RPS {
             // Let a soft delete in progress finish; if it doesn't in time, it stops safely (the original and the zip stay as they were)
             if (this.retireQueue.Pending > 0) this.retireQueue.WaitAll(TimeSpan.FromSeconds(10));
             if (this.fileNodes != null) {
+                this.fileNodes.waitForImmichChanges(TimeSpan.FromSeconds(5));
                 this.fileNodes.CancelBackgroundWorker();
-                this.config.setPersistant("sequentialStartImageId", this.fileNodes.currentSequentialSeedId.ToString());
+                this.config.setPersistant(this.fileNodes.sourceKey("sequentialStartImageId"), this.fileNodes.currentSequentialSeedId.ToString());
             }
             this.config.savePersistantConfig();
             if (this.fileNodes != null) this.fileNodes.OnExitCleanUp();

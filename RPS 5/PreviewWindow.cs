@@ -183,7 +183,43 @@ namespace RPS {
 
         /// <summary>A random photo from the index, upright and shrunk to fit the box; null if there is none to show.</summary>
         public static Bitmap? Load(Size box) {
-            return Load(Constants.selectProgramAppDataFolder(Constants.DbFileName), Constants.selectProgramAppDataFolder(Constants.MetadataFileName), box);
+            string settings = Constants.selectProgramAppDataFolder(Constants.PersistantConfigFileName);
+            if (Setting(settings, ImmichSource.Setting) == ImmichSource.SettingValue) {
+                using var source = new ImmichSource();
+                return LoadImmich(FileDatabase.StorePath(true), source, box, (Setting(settings, "immichUseFilter") ?? "").Equals("true", StringComparison.OrdinalIgnoreCase));
+            }
+            return Load(FileDatabase.StorePath(false), FileDatabase.MetaPath(false), box);
+        }
+
+        /// <summary>A photo from Immich: any from the index, or one downloaded earlier when the server is off.</summary>
+        public static Bitmap? LoadImmich(string storePath, ImmichSource source, Size box, bool filtered) {
+            if (box.Width < 1 || box.Height < 1) return null;
+            int tries = 0;
+            foreach (var (_, path) in RandomPhotos(storePath, filtered ? " WHERE " + FileDatabase.ImmichMatchSQL : "")) {
+                if (!Wallpaper.canUseForWallpaper(path)) continue;
+                try {
+                    // The preview has no EXIF orientation: it is upright
+                    return Shrink(source.GetImageAsync(path, false).GetAwaiter().GetResult(), box, null);
+                } catch (Exception e) {
+                    Debug.WriteLine("[Preview] '" + path + "' skipped: " + e.Message);
+                    // Server off: the tries after the first only look among the downloaded pictures
+                    if (!source.Offline && ++tries >= 3) return null;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>A saved setting; null if it isn't there or the settings can't be read.</summary>
+        static string? Setting(string settingsPath, string key) {
+            if (!File.Exists(settingsPath)) return null;
+            try {
+                using var c = OpenReadOnly(settingsPath);
+                using var command = new SqliteCommand("SELECT value FROM Setting WHERE key = @key", c);
+                command.Parameters.AddWithValue("@key", key);
+                return Convert.ToString(command.ExecuteScalar());
+            } catch (SqliteException) {
+                return null;
+            }
         }
 
         public static Bitmap? Load(string storePath, string metaPath, Size box) {
@@ -209,12 +245,12 @@ namespace RPS {
         }
 
         /// <summary>Read in one go, so the index isn't kept locked while photos load.</summary>
-        static List<(long id, string path)> RandomPhotos(string storePath) {
+        static List<(long id, string path)> RandomPhotos(string storePath, string where = "") {
             var photos = new List<(long, string)>();
             if (!File.Exists(storePath)) return photos;
             try {
                 using var c = OpenReadOnly(storePath);
-                using var command = new SqliteCommand("SELECT id, path FROM FileNodes WHERE id IN (SELECT id FROM FileNodes ORDER BY RANDOM() LIMIT " + Candidates + ") ORDER BY RANDOM()", c);
+                using var command = new SqliteCommand("SELECT id, path FROM FileNodes WHERE id IN (SELECT id FROM FileNodes" + where + " ORDER BY RANDOM() LIMIT " + Candidates + ") ORDER BY RANDOM()", c);
                 using var reader = command.ExecuteReader();
                 while (reader.Read()) if (!reader.IsDBNull(1)) photos.Add((reader.GetInt64(0), reader.GetString(1)));
             } catch (SqliteException e) {

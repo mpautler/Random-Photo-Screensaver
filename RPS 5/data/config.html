@@ -16,6 +16,7 @@
 	<link rel='stylesheet' href='vendor/spectrum/spectrum.min.css' />
 
 	<script src="js/config.js"></script>
+	<script src="js/immich.js"></script>
 	<link rel="stylesheet" href="css/config.css"/>
 </head>
 <body class="">
@@ -48,6 +49,96 @@
 				<li class="set" id="tabFolders">
 					<h1>Photos</h1>
 					<div id="photosSummary" class="photosSummary" style="display: none"></div>
+					<div class="set" id="photoSource">
+						<h2>Show photos from</h2>
+						<label for="photoSourceFolders"><input type="radio" id="photoSourceFolders" name="photoSource" value="folders" checked/> Folders on this computer or the network</label>
+						<label for="photoSourceImmich"><input type="radio" id="photoSourceImmich" name="photoSource" value="immich"/> An Immich server</label>
+						<div class="note">One or the other. Each keeps its own photo index, filters and slide history, so you can switch back at any time.</div>
+						<div class="keywords">source folders immich server</div>
+					</div>
+
+					<div class="set immichOnly" id="immichSection">
+						<h2>Immich server</h2>
+						<div id="immichRunning" class="note important" style="display: none">The slideshow behind this window keeps its current photo source until it is started again.</div>
+						<div class="immichConnection">
+							<label for="immichServer">Address</label>
+							<input type="text" id="immichServer" class="noSetting" data-no-setting="1" placeholder="https://photos.example.com or http://192.168.1.10:2283" spellcheck="false" autocomplete="off"/>
+							<label for="immichKey">API key</label>
+							<input type="password" id="immichKey" class="noSetting" data-no-setting="1" placeholder="Paste the API key" spellcheck="false" autocomplete="off"/>
+							<a id="immichConnect" class="button" href="#">Connect</a>
+							<a id="immichDisconnect" class="button" href="#" style="display: none">Remove from this computer</a>
+						</div>
+						<div id="immichResult" class="note" style="display: none"></div>
+						<div class="note">Make a key in Immich under Account settings &gt; API keys (Immich 3.2 or later) with these permissions: <code>asset.read</code>, <code>asset.view</code>, <code>asset.download</code>, <code>asset.statistics</code>, <code>album.read</code>, <code>person.read</code>, <code>tag.read</code>. Add <code>tag.create</code> and <code>tag.asset</code> to retire photos with the Delete key, and <code>asset.update</code> to rate them. RPS never deletes anything in Immich, so don't give it a delete permission. The key is stored encrypted, for your Windows account only.</div>
+						<div class="keywords">server url api key connect login photos library</div>
+					</div>
+
+					<div class="set immichOnly" id="immichFilters">
+						<h2>Filters</h2>
+						<label for="immichUseFilter"><input type="checkbox" id="immichUseFilter"/> Use filters</label>
+						<a id="immichClearFilter" class="button" href="#">Clear filters</a>
+						<input type="hidden" id="immichFilter" value=""/>
+						<div id="immichCount" class="photosSummary"></div>
+						<div class="immichGroups">
+							<div class="immichGroup"><span class="immichLabel">Show</span>
+								<select class="noSetting" data-field="type"><option value="">Photos and videos</option><option value="IMAGE">Photos only</option><option value="VIDEO">Videos only</option></select>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Dates</span>
+								<select class="noSetting" data-field="dateMode"><option value="">Any date</option><option value="years">Years and months</option><option value="range">Between two dates</option><option value="recent">The last days</option><option value="day">Around today, in every year</option></select>
+								<div class="immichDates" data-mode="years">
+									<div class="immichPicker" data-picker="years"></div>
+									<div class="immichMonths">
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="1"/> Jan</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="2"/> Feb</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="3"/> Mar</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="4"/> Apr</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="5"/> May</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="6"/> Jun</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="7"/> Jul</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="8"/> Aug</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="9"/> Sep</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="10"/> Oct</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="11"/> Nov</label>
+									<label class="quickMonthLabel"><input type="checkbox" class="noSetting immichMonth" value="12"/> Dec</label>
+									</div>
+								</div>
+								<div class="immichDates" data-mode="range">
+									<input type="date" class="noSetting" data-field="from" aria-label="From"/> to <input type="date" class="noSetting" data-field="to" aria-label="To"/>
+								</div>
+								<div class="immichDates" data-mode="recent">
+									The last <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="recentDays" data-number="1" min="1" max="36500" aria-label="Number of days"/> days
+								</div>
+								<div class="immichDates" data-mode="day">
+									Up to <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="dayWindow" data-number="1" min="0" max="180" aria-label="Days before and after today"/> days before or after today's date
+								</div>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">People</span>
+								<div class="immichPicker" data-picker="people"></div>
+								<label class="immichPeopleAll"><input type="checkbox" class="noSetting" data-field="peopleAll"/> All of them in the same photo</label>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Albums</span><div class="immichPicker" data-picker="albums"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Tags</span><div class="immichPicker" data-picker="tags"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Places</span><div class="immichPicker" data-picker="places"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Cameras</span><div class="immichPicker" data-picker="cameras"></div></div>
+							<div class="immichGroup"><span class="immichLabel">Rating</span>
+								<select class="noSetting" data-field="rating" data-number="1"><option value="0">Any, or not rated</option><option value="1">1 star or more</option><option value="2">2 stars or more</option><option value="3">3 stars or more</option><option value="4">4 stars or more</option><option value="5">5 stars</option></select>
+								<label class="immichInline"><input type="checkbox" class="noSetting" data-field="favorite"/> Favorites only</label>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">What's in it</span>
+								<input type="text" class="noSetting" data-field="search" placeholder="for example: sunset at the beach" spellcheck="false" autocomplete="off"/>
+								<span class="immichSearchLimit">the best <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="searchLimit" data-number="1" min="1" max="10000" aria-label="Number of matches"/> matches</span>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Path contains</span>
+								<input type="text" class="noSetting" data-field="folder" placeholder="part of a folder or file name in Immich" spellcheck="false" autocomplete="off"/>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Leave out</span><div class="immichPicker" data-picker="without"></div></div>
+						</div>
+						<div class="note">A photo has to match every line you fill in; choices within a line are alternatives (Italy or France). Only people you named in Immich are listed. The filter keeps working while the server is off, with the photos found last. Archived, hidden and locked photos are never shown.</div>
+						<div class="keywords">filter filters exclude include year month date people person face album tag place city country camera rating favorite search content</div>
+						<div class="clear"></div>
+					</div>
+
+					<div class="foldersOnly">
 					<div class="note photosHelp">Choose the folders to show photos from, then narrow them down with filters if you like.
 						<ul>
 							<li><strong>Exclude a folder</strong> (right-click it in the tree, or "Exclude subfolders") to stop it being scanned at all: faster, and it is left out of the wallpaper too.</li>
@@ -229,6 +320,7 @@
 							</div>
 						</div>
 					</div>
+					</div><!-- foldersOnly -->
 				</li>
 
 				<li class="set" id="tabSlideshow">
@@ -353,7 +445,7 @@
 								<label for="fitToContain" class="tooltip" data-title="Scale image so it fits entirely on the display (background visible)."><input type="radio" id="fitToContain" name="fitTo" value="contain" checked /> contain (?)</label>
 								<label for="fitToCover" class="tooltip"  data-title="Scale image so that it covers the entire display (no background visible).">						<input type="radio" id="fitToCover" name="fitTo" value="cover"/> cover (?)</label>
 							</div>
-							<label for="exifRotate"><input type="checkbox" id="exifRotate" checked/> Rotate image based on EXIF orientation <span class="multiOnly"><br/></span>(if available<span class="multiOnly">, not applied to multi monitor panoramas</span>)</label>
+							<label for="exifRotate" class="foldersOnly"><input type="checkbox" id="exifRotate" checked/> Rotate image based on EXIF orientation <span class="multiOnly"><br/></span>(if available<span class="multiOnly">, not applied to multi monitor panoramas</span>)</label>
 							<div class="keywords">photos photographs pictures</div>
 					</div>
 					<div class="set">
@@ -373,7 +465,28 @@
 						<div class="clear"></div>
 					</div>
 
+					<div class="set immichOnly">
+						<h2>Photos from Immich</h2>
+						<div id="immichQuality" class="radioGroup">
+							<label for="immichQualityPreview"><input type="radio" id="immichQualityPreview" name="immichQuality" value="preview" checked/> Immich's preview (about 1440 pixels, fast)</label>
+							<label for="immichQualityFull"><input type="radio" id="immichQualityFull" name="immichQuality" value="full"/> Full size (sharper on a 4K screen, more to download)</label>
+						</div>
+						<label for="immichCacheMB">Keep up to this many MB of downloaded photos on this computer</label>
+						<input type="text" inputmode="numeric" id="immichCacheMB" class="immichNumber" value="500"/>
+						<div class="note">While the server can't be reached, the slideshow goes on with these. Videos are played from the server and not kept.</div>
+						<div class="keywords">quality preview original resolution cache offline size</div>
+					</div>
+
 					<div class="set">
+						<h2>Photo index</h2>
+						<a id="resetIndex" class="button" href="#">Reset photo index</a>
+						<div id="resetIndexResult" class="note" style="display: none"></div>
+						<div class="note foldersOnly">Empties the list of photos and the metadata read from them, then scans your folders again. Settings, filters and slide history are kept. Reading the metadata again can take hours for a large library; until then, date taken, quick filters and the photo details on the slides fill in gradually. From the command line: <code>RPS5.exe /r</code>.</div>
+						<div class="note immichOnly">Empties the list of photos and reads it from Immich again, which takes about a minute for 100,000 photos. Settings and filters are kept. From the command line: <code>RPS5.exe /r</code>.</div>
+						<div class="keywords">reset rebuild reindex re-index database index clear empty rescan scan</div>
+					</div>
+
+					<div class="set foldersOnly">
 						<h2 id="RAW">RAW files</h2>
 						<div class="note">To display RAW files JPG versions are created and stored on your harddisk. Please note screensaver may slow down whilst images are being converted.</div>
 						<label for="rawUseConverter"><input type="checkbox" id="rawUseConverter"/> Show RAW files (cached as JPG)</label>
@@ -398,13 +511,6 @@
 								<div class="keywords">filenames extensions types</div>
 							</div>
 
-							<div class="set">
-								<h3>Photo index</h3>
-								<a id="resetIndex" class="button" href="#">Reset photo index</a>
-								<div id="resetIndexResult" class="note" style="display: none"></div>
-								<div class="note">Empties the list of photos and the metadata read from them, then scans your folders again. Settings, filters and slide history are kept. Reading the metadata again can take hours for a large library; until then, date taken, quick filters and the photo details on the slides fill in gradually. From the command line: <code>RPS5.exe /r</code>.</div>
-								<div class="keywords">reset rebuild reindex re-index database index clear empty rescan scan</div>
-							</div>
 
 							<div class="rawUseConverter">
 								<div class="hasRaw">
@@ -508,13 +614,19 @@
 						<div class="keywords">metadata iptc xmp exif date taken camera lens exposure shutter aperture iso focal flash location gps caption title keywords tags rating copyright dimensions size duration</div>
 					</div>
 
-					<div class="set">
+					<div class="set foldersOnly">
 						<h2>ExifTool</h2>
 							<label for="exifTool">Location of ExifTool</label>
 						<input type="text" id="exifTool" value=".\vendor\exiftool.exe" />
 					</div>
 
-					<div class="set">
+					<div class="set immichOnly">
+						<h3>Rating and rotating</h3>
+						<div class="note">Control + 0 ... 5 rates the photo on the slide in Immich (the API key needs <code>asset.update</code>). Rotating with [ ] and + only turns the photo on the screen.</div>
+						<div class="keywords">rate rating stars rotate</div>
+					</div>
+
+					<div class="set foldersOnly">
 						<h3>Image rotation</h3>
 						<label for="saveExifOnRotation"><input type="checkbox" id="saveExifOnRotation" checked/> Save Orientation to Exif in file</label>
 						<label for="backupExifOnRotation"><input type="checkbox" id="backupExifOnRotation" checked/> Backup before rotation (filename.bak)</label>
@@ -527,10 +639,11 @@
 							] rotate image 90&deg; CW<br/>
 							+ rotate image 180&deg;<br/>
 							<span class="mutliOnly"><br/>Select monitors with 1 ... 9 or 0 for all.</span>
+						</div>
 						<div class="keywords">turning rotate rotating</div>
 					</div>
 
-					<div class="set">
+					<div class="set foldersOnly">
 						<h3>Image rating</h3>
 						<label for="saveExifRating"><input type="checkbox" id="saveExifRating" checked/> Save Rating to Exif in file</label>
 						<label for="backupOnExifRating"><input type="checkbox" id="backupOnExifRating" checked/> Backup before rotation (filename.bak)</label>
@@ -539,6 +652,7 @@
 						</div>
 						<div class="clear note">Use Control + 0 ... 5 keys to rate images(s)<br/>
 							<span class="mutliOnly"><br/>Select monitors with 1 ... 9 or 0 for all.</span>
+						</div>
 						<div class="keywords">add starring make favourite rate</div>
 					</div>
 					<div class="keywords">metadata iptc xmp exif</div>
@@ -563,7 +677,8 @@
 					<label><input type="text" id="wallpaperBackgroundColour" value="#000000" /> Background colour</label>
 					<h2>Customisation</h2>
 					<label for="wallpaperFilenames"><input type="checkbox" id="wallpaperFilenames" checked /> Include filename(s) on wallpaper</label>
-					<div class="set radioGroup">
+					<div class="note immichOnly">The wallpaper shows photos from Immich that match the filters on the Photos tab.</div>
+					<div class="set radioGroup foldersOnly">
 						<h2>Wallpaper source</h2>
 						<div id="wallpaperSource" class="radioGroup subOptions">
 							<label for="wallpaperSourceDB"><input type="radio" name="wallpaperSource" value="current" id="wallpaperSourceDB" checked /> From current folders</label>
@@ -581,7 +696,7 @@
 						</div>
 						<input type="hidden" id="wallpaperLastChange"/>
 					</div>
-					<div class="note"><a class="goToTab" data-highlight=".filterSaving" href="#filters">Create filters here</a></div>
+					<div class="note foldersOnly"><a class="goToTab" data-highlight=".filterSaving" href="#filters">Create filters here</a></div>
 
 					<div class="set">
 						<div class="clear"></div>
@@ -661,11 +776,13 @@
 					<h2>Keyboard settings</h2>
 					<label for="onlyEscapeExits" class="tooltip" data-title="Only escape key closes screensaver (separate from mouse movement)."><input type="checkbox" id="onlyEscapeExits"/> Only escape key exits screensaver</label><br/>
 					<label for="closeAfterImageLocate" class="tooltip" data-title="Close screensaver after locating images (E key / Ctrl + E keys)."><input type="checkbox" id="closeAfterImageLocate"/> Close screensaver after image locate (E key / Ctrl + E keys)</label><br/>
-					<label for="externalEditor" class="tooltip" data-title="Custom editor to use to open current image(s) (Ctrl + E).">Custom editor (?)</label><br/>
-					<div class="browseFile"><input type="text" id="externalEditor" data-filter="Executable files (*.exe)|*.exe" value="" /><a id="externalEditorBrowse" class="button" href="#">Browse</a></div>
+					<label for="externalEditor" class="tooltip foldersOnly" data-title="Custom editor to use to open current image(s) (Ctrl + E).">Custom editor (?)</label><br/>
+					<div class="browseFile foldersOnly"><input type="text" id="externalEditor" data-filter="Executable files (*.exe)|*.exe" value="" /><a id="externalEditorBrowse" class="button" href="#">Browse</a></div>
 
 					<label for="deleteKey" class="tooltip" data-title="Delete key removes the photo or video shown on the selected monitor(s)"><input type="checkbox" id="deleteKey" checked/> Enable delete key</label>
 					<div id="deleteKeyOptions" class="subOptions">
+						<div class="note immichOnly">The Delete key tags the photo <strong>RPS/Retire</strong> in Immich and stops showing it. The photo itself isn't touched: the separate RPS Retire utility, run where it can reach the original files, moves tagged photos into a zip in their own folder. Take the tag off in Immich to bring a photo back.</div>
+						<div class="foldersOnly">
 						<label for="deleteToRecycleBin" class="tooltip" data-title="Move the file to the Recycle Bin"><input type="radio" id="deleteToRecycleBin" name="deleteAction" value="recycle" checked/> Move to the Recycle Bin</label>
 						<label for="deleteToZip" class="tooltip" data-title="Move the file into a zip file in its own folder. It is no longer shown, and unzipping the zip in that folder brings it back. The original is only removed after its copy in the zip has been checked."><input type="radio" id="deleteToZip" name="deleteAction" value="retire"/> Soft delete: move into a zip file in the photo's folder (?)</label>
 						<div class="deleteToZip retireZip">
@@ -673,6 +790,7 @@
 							<input type="text" id="retireZipName" value="_retired.zip"/>
 							<div id="retireZipNameWarning" class="note important" style="display: none"></div>
 							<div class="note">One zip per folder, so files can be unzipped back where they were. Runs in the background; you'll see a message if the folder can't be written to.</div>
+						</div>
 						</div>
 						<label for="deleteKeyConfirmation" class="tooltip" data-title="Ask before deleting or moving the file"><input type="checkbox" id="deleteKeyConfirmation"  checked/> Show confirm dialog</label>
 					</div>
@@ -746,11 +864,11 @@
 <tr><td class='header' colspan='4'>Actions</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>C</td><td></td><td>Copy path<span class="multiOnly">(s)</span> of current media to clipboard</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Ctrl+C</td><td></td><td>Copy available metadata information of current media to clipboard</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>E</td><td></td><td>Open windows explorer window<span class="multiOnly">(s)</span> with current media selected</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Cltr+E</td><td></td><td>Open current media in external editor (if specified)</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>H</td><td></td><td>Set/clear hidden file attribute to media</td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F2</td><td></td><td>Rename current media file<span class="multiOnly">(s)</span></td></tr>
-	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Delete</td><td></td><td>Place media in recycling bin</td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>E</td><td></td><td><span class="foldersOnly">Open windows explorer window<span class="multiOnly">(s)</span> with current media selected</span><span class="immichOnly">Open the current photo in Immich, in the browser</span></td></tr>
+	<tr class='multiMonitor foldersOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Cltr+E</td><td></td><td>Open current media in external editor (if specified)</td></tr>
+	<tr class='multiMonitor foldersOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>H</td><td></td><td>Set/clear hidden file attribute to media</td></tr>
+	<tr class='multiMonitor foldersOnly'><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>F2</td><td></td><td>Rename current media file<span class="multiOnly">(s)</span></td></tr>
+	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Delete</td><td></td><td><span class="foldersOnly">Place media in recycling bin</span><span class="immichOnly">Tag the photo RPS/Retire in Immich and stop showing it</span></td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>W</td><td></td><td>Set current image<span class="multiOnly">(s)</span> as wallpaper</td></tr>
 	<tr class='multiMonitor '><td><img class="multiOnly" src="images/multi-monitor.png" title="Select monitor with 0 (all) or 1&ndash;9"/></td><td>Control + 0...5</td><td></td><td>Set rating for current image<span class="multiOnly">(s)</span></td></tr>
 <tr><td class='header' colspan='4'>Rotate image</td></tr>

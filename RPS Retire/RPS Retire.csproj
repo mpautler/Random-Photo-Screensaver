@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RPS Retire: moves photos tagged RPS/Retire in Immich into a zip in their own folder. A console program on its
+       own, for a computer that can reach the original files (see readme.md). Not part of the RPS 5 installer.
+       Single file to copy: dotnet publish "RPS Retire" -c Release -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>RPS</RootNamespace>
+    <AssemblyName>RPSRetire</AssemblyName>
+    <Nullable>enable</Nullable>
+    <Version>1.0.0</Version>
+    <Product>RPS Retire</Product>
+    <Description>Moves photos tagged RPS/Retire in Immich into a zip in their own folder</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The same code RPS 5 uses, so both agree on the tags, the zip and the connection -->
+    <Compile Include="..\RPS 5\Immich\ImmichClient.cs" Link="Shared\ImmichClient.cs" />
+    <Compile Include="..\RPS 5\Immich\ImmichAsset.cs" Link="Shared\ImmichAsset.cs" />
+    <Compile Include="..\RPS 5\Immich\ImmichFilter.cs" Link="Shared\ImmichFilter.cs" />
+    <Compile Include="..\RPS 5\Immich\ImmichConnection.cs" Link="Shared\ImmichConnection.cs" />
+    <Compile Include="..\RPS 5\Retirer.cs" Link="Shared\Retirer.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+  </ItemGroup>
+</Project>

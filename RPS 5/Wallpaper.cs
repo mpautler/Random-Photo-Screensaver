@@ -54,6 +54,8 @@ namespace RPS {
 
         /// <summary>The wallpaper is drawn with System.Drawing, which reads fewer formats than the screensaver shows.</summary>
         internal static bool canUseForWallpaper(string path) {
+            // Immich makes a JPEG of every photo, whatever its format
+            if (ImmichPath.Is(path)) return !MediaFormats.BrowserVideoExtensions.Contains(Path.GetExtension(path));
             string ext = Path.GetExtension(path ?? "");
             return MediaFormats.WallpaperImageExtensions.Contains(ext) || MediaFormats.ConvertedImageExtensions.Contains(ext);
         }
@@ -176,11 +178,14 @@ namespace RPS {
                     Image image = null;
                     try {
                         // System.Drawing can't read HEIC (also when named .jpg): use its JPEG copy
-                        image = Image.FromFile(HeifImages.DisplayPath(paths[i]) ?? paths[i]);
+                        string picture = this.screensaver.fileNodes != null ? this.screensaver.fileNodes.localPicture(paths[i]) : paths[i];
+                        image = Image.FromFile(HeifImages.DisplayPath(picture) ?? picture);
                         ApplyExifOrientation(image);
                         readSuccess = true;
+                    } catch (ImmichException e) {
+                        this.showInfo(i, e.Message);
                     } catch (OutOfMemoryException) {
-                        this.showInfo(i, "Out of memory reading '" + paths[i] + "' for wallpaper");
+                        this.showInfo(i, "Out of memory reading '" + ImmichPath.Display(paths[i]) + "' for wallpaper");
                     } catch (FileNotFoundException) {
                         this.showInfo(i, "File not found '" + paths[i] + "' for wallpaper");
                     } catch (System.ArgumentNullException) {
@@ -188,7 +193,7 @@ namespace RPS {
                     }
                     if (readSuccess) {
                         float imgRatio = (float)image.Width / (float)image.Height;
-                        string path = paths[i];
+                        string path = ImmichPath.Display(paths[i]);
                         // Panorama
                         Rectangle bounds;
                         if (i == 0 && this.screensaver.config.getPersistantBool("stretchPanoramas") && imgRatio >= (this.screensaver.desktopRatio * (1 - Convert.ToDouble(this.screensaver.config.getPersistant("stretchPanoramaTolerance"))/100))) {

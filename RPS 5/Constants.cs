@@ -20,6 +20,9 @@ namespace RPS {
         public const int reloadFilters = 500;
         public const string DbFileName = "store.sqlite";
         public const string MetadataFileName = "meta.sqlite";
+        // The same two files when the photos come from Immich
+        public const string ImmichDbFileName = "immich-store.sqlite";
+        public const string ImmichMetadataFileName = "immich-meta.sqlite";
         public const string PersistantConfigFileName = "settings.sqlite";
         public const string WallpaperFileName = AppSettings.Abbr + "background.bmp";
 

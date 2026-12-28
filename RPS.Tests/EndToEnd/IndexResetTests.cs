@@ -54,7 +54,7 @@ public class IndexResetTests
         SeedSettings(data);
         using (var window = ConfigWindow.Open(data))
         {
-            Assert.Equal("Photo index", window.Eval<string>("$('#resetIndex').closest('.set').find('h3').text()"));
+            Assert.Equal("Photo index", window.Eval<string>("$('#resetIndex').closest('.set').find('h2').text()"));
             string message = window.Eval<string>("window.confirm = function() { return true; }; $('#resetIndex').click(); $('#resetIndexResult').text()");
             Assert.Contains("was emptied", message);
             Assert.Equal((0L, 0L, 0L), Drop(data.IndexCounts()));
