@@ -135,6 +135,32 @@ namespace RPS {
             return ImmichAsset.Parse(json.RootElement) ?? throw new ImmichException("Immich sent an answer RPS doesn't understand");
         }
 
+        /// <summary>
+        /// The faces Immich found in the photo, except of people hidden in Immich. The places are measured on Immich's
+        /// upright picture of it. Needs face.read.
+        /// </summary>
+        public async Task<ImmichFaces?> FacesAsync(string id, CancellationToken cancel = default) {
+            using var json = await this.JsonAsync(HttpMethod.Get, "faces?id=" + Uri.EscapeDataString(id), null, cancel).ConfigureAwait(false);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) return null;
+            double ratio = 0;
+            var faces = new List<ImmichFace>();
+            foreach (JsonElement f in json.RootElement.EnumerateArray()) {
+                double width = Num(f, "imageWidth"), height = Num(f, "imageHeight");
+                if (width <= 0 || height <= 0) continue;
+                bool named = false;
+                if (f.TryGetProperty("person", out JsonElement person) && person.ValueKind == JsonValueKind.Object) {
+                    if (Bool(person, "isHidden")) continue;
+                    named = !string.IsNullOrWhiteSpace(Str(person, "name"));
+                }
+                double Part(string side, double of) => Math.Clamp(Num(f, side) / of, 0, 1);
+                var face = new ImmichFace(Part("boundingBoxX1", width), Part("boundingBoxY1", height), Part("boundingBoxX2", width), Part("boundingBoxY2", height), named);
+                if (face.Width <= 0 || face.Height <= 0) continue;
+                ratio = width / height;
+                faces.Add(face);
+            }
+            return faces.Count == 0 ? null : new ImmichFaces(ratio, faces);
+        }
+
         /// <summary>Random photos matching the filter, with details.</summary>
         public async Task<IReadOnlyList<ImmichAsset>> RandomAsync(JsonObject filter, int size, CancellationToken cancel = default) {
             var body = new JsonObject { ["size"] = Math.Clamp(size, 1, PageSize), ["withExif"] = true, ["withPeople"] = true, ["filter"] = filter.DeepClone() };

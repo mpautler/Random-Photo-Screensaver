@@ -299,6 +299,7 @@ function showIndexProgress(info) {
 }
 
 function setImageRotation(deg, scale) {
+	if (collage.isShown()) return collage.rotate(deg);
 	$(".card .image").last().attr("style", "transform:rotate(" + deg + "deg) scale(" + scale + ");");
 }
 
@@ -360,6 +361,7 @@ function showImage(source, displayPath, settings) {
 	var html = '';
 	//var stretch = false;
 	if (settings.mediatype == undefined) settings.mediatype = "image";
+	if (settings["collage.layout"] && settings.mediatype == "image") return collage.load(source, settings, ++showImageSeq);
 
 	switch(settings.mediatype) {
 		case "image":
@@ -435,20 +437,19 @@ function showImage(source, displayPath, settings) {
 	// Fix video pausing after show animation completes
 	if (settings.mediatype == "video") $("video",card).on(videoFixEvents.join(" "), function (e) { }).one("suspend pause",function(){this.play()})
 	var effect = "";
-	var effectCSS = "";
+	var movement = null;
 	if (settings.animated == "true" && settings.effect != undefined) {
 		effect = JSON.parse(settings.effect);
 		if (effect.effect == "panzoom") {
-			effectCSS = " \
-				@keyframes panzoom { \
-					from { transform: scale(" + settings["panzoom.scale.from"] + ") " + settings["panzoom.offset.from"] + settings["panzoom.rotate"] + " } \
-					to { transform:  scale(" + settings["panzoom.scale.to"] + ") " + settings["panzoom.offset.to"] + settings["panzoom.rotate"] + " } \
-				} \
-				\
-				.front { \
-					animation: panzoom " + settings["panzoom.interval"] + "s linear alternate infinite; \
-				} \
-			";
+			// Each photo has its own movement, so the one that leaves goes on moving as it did
+			if (settings["panzoom.from"]) {
+				$(".front", card).addClass("wholeScreen");
+				movement = [settings["panzoom.from"], settings["panzoom.to"]];
+			} else {
+				movement = ["from", "to"].map(function(end) {
+					return "scale(" + settings["panzoom.scale." + end] + ") " + settings["panzoom.offset." + end] + settings["panzoom.rotate"];
+				});
+			}
 			effect.effect = "fade";
 		}
 	}
@@ -460,7 +461,7 @@ function showImage(source, displayPath, settings) {
 		return img.decode ? img.decode().catch(function () { }) : Promise.resolve(); // a photo that fails still shows (mediaFailed)
 	}));
 	var giveUp = new Promise(function (resolve) { setTimeout(resolve, maxImageWaitMs); });
-	Promise.race([loaded, giveUp]).then(function () { revealCard(card, seq, effect, effectCSS, settings); });
+	Promise.race([loaded, giveUp]).then(function () { revealCard(card, seq, effect, movement, settings); });
 }
 
 // Each showImage call; a photo that finishes loading after a newer one was shown (keys pressed quickly) is dropped
@@ -468,46 +469,49 @@ var showImageSeq = 0;
 // Show the next card anyway if its photo hasn't loaded by then
 var maxImageWaitMs = 15000;
 
-function revealCard(card, seq, effect, effectCSS, settings) {
+function revealCard(card, seq, effect, movement, settings) {
 	if (seq < $("#rolodex").data("shownSeq")) {
 		card.remove();
 		return;
 	}
 	$("#rolodex").data("shownSeq", seq);
-	try {
-		$("#panzoom")[0].innerHTML = effectCSS;
-	} catch(e) { }
+	if (movement) {
+		$(".front", card)[0].animate([{ transform: movement[0] }, { transform: movement[1] }],
+			{ duration: settings["panzoom.interval"] * 1000, direction: "alternate", iterations: Infinity });
+	}
+	if (settings.animated == "true" && settings.effect != undefined) card.show(effect);
+	else card.show("fade", 250);
+	leaveOnly(card);
+	showDetails(settings);
+}
 
-	(function() {
-		if (settings.animated == "true" && settings.effect != undefined) card.show(effect);
-		else card.show("fade", 250);
-		// Keep only the photo on screen now (shown under the transition); older cards and photos still loading
-		// from earlier key presses go. Cards loading for later key presses stay.
-		// (descendants, not siblings: some jQuery UI effects wrap the card while they run)
-		var cards = $("#rolodex .card"), older = cards.slice(0, cards.index(card)), current = older.filter(":visible").last();
-		older.not(current).remove();
+// Removes the cards before this one, except the one it covers during the transition
+function leaveOnly(card) {
+	// Keep only the photo on screen now (shown under the transition); older cards and photos still loading
+	// from earlier key presses go. Cards loading for later key presses stay.
+	// (descendants, not siblings: some jQuery UI effects wrap the card while they run)
+	var cards = $("#rolodex .card"), older = cards.slice(0, cards.index(card)), current = older.filter(":visible").last();
+	older.not(current).remove();
 
-		if (current.length) {
-			first = current;
-			if ($(first.get(0).childNodes[0]).hasClass("video")) {
-				if(typeof first.get(0).childNodes[0].pause === 'function') {
-					//Pausing doesn't work, video sound is continued on showImage exit
-					first.get(0).childNodes[0].pause();
-					first.remove();
-				}
+	if (current.length) {
+		first = current;
+		if ($(first.get(0).childNodes[0]).hasClass("video")) {
+			if(typeof first.get(0).childNodes[0].pause === 'function') {
+				//Pausing doesn't work, video sound is continued on showImage exit
+				first.get(0).childNodes[0].pause();
+				first.remove();
 			}
 		}
+	}
+}
 
-		$("#filename .root")[0].innerHTML = settings["path.root"];
-		$("#filename .subfolders")[0].innerHTML = settings["path.subfolders"];
-		$("#filename .filename")[0].innerHTML = settings["path.filename"];
-		$("#filename .extension")[0].innerHTML = settings["path.extension"];
-		onScreen.showItems(settings["items"], settings["metadataMessage"]);
-
-		if (settings["pano"] != undefined && settings["pano"] == true) {
-	//				window.prompt("Copy to clipboard: Ctrl+C, Enter", html);
-		}
-	})();
+// The filename and photo details in the corners
+function showDetails(settings) {
+	$("#filename .root")[0].innerHTML = settings["path.root"];
+	$("#filename .subfolders")[0].innerHTML = settings["path.subfolders"];
+	$("#filename .filename")[0].innerHTML = settings["path.filename"];
+	$("#filename .extension")[0].innerHTML = settings["path.extension"];
+	onScreen.showItems(settings["items"], settings["metadataMessage"]);
 }
 
 function resize() {
@@ -545,6 +549,7 @@ function clockTick() {
 
 window.onresize = function() {
 	resize();
+	collage.resize();
 }
 
 $(function(){

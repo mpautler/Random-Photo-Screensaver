@@ -71,7 +71,7 @@
 							<a id="immichDisconnect" class="button" href="#" style="display: none">Remove from this computer</a>
 						</div>
 						<div id="immichResult" class="note" style="display: none"></div>
-						<div class="note">Make a key in Immich under Account settings &gt; API keys (Immich 3.2 or later) with these permissions: <code>asset.read</code>, <code>asset.view</code>, <code>asset.download</code>, <code>asset.statistics</code>, <code>album.read</code>, <code>person.read</code>, <code>tag.read</code>. Add <code>tag.create</code> and <code>tag.asset</code> to retire photos with the Delete key, and <code>asset.update</code> to rate them. RPS never deletes anything in Immich, so don't give it a delete permission. The key is stored encrypted, for your Windows account only.</div>
+						<div class="note">Make a key in Immich under Account settings &gt; API keys (Immich 3.2 or later) with these permissions: <code>asset.read</code>, <code>asset.view</code>, <code>asset.download</code>, <code>asset.statistics</code>, <code>album.read</code>, <code>person.read</code>, <code>tag.read</code>. Add <code>face.read</code> to keep faces in view when photos move, <code>tag.create</code> and <code>tag.asset</code> to retire photos with the Delete key, and <code>asset.update</code> to rate them. RPS never deletes anything in Immich, so don't give it a delete permission. The key is stored encrypted, for your Windows account only.</div>
 						<div class="keywords">server url api key connect login photos library</div>
 					</div>
 
@@ -401,8 +401,26 @@
 						<label for="backgroundColour"><input type="text" id="backgroundColour" value="#c9daf8" /> Background colour</label>
 					</div>
 					<div class="set">
+						<h2>Slides</h2>
+						<div id="slideStyle" class="subOptions">
+							<label for="slideStyleSingle"><input type="radio" id="slideStyleSingle" name="slideStyle" value="single" checked/> One photo at a time, with the effects below</label>
+							<label for="slideStyleCollage"><input type="radio" id="slideStyleCollage" name="slideStyle" value="collage"/> A collage that photos are added to</label>
+							<div class="slideStyleCollage">
+								<label for="collageTable"><input type="checkbox" id="collageTable" checked/> Prints scattered on a table</label>
+								<label for="collagePile"><input type="checkbox" id="collagePile" checked/> A pile of large photos on top of each other</label>
+								<label for="collageGrid"><input type="checkbox" id="collageGrid" checked/> A grid that fills the screen</label>
+								<label for="collageStrip"><input type="checkbox" id="collageStrip" checked/> A strip of film that moves along</label>
+								<label for="collageFeatured"><input type="checkbox" id="collageFeatured" checked/> The newest photo large, the ones before it small</label>
+								<div class="note">With several ticked, they take turns. While a collage fills up, a photo is added every 3 seconds; after that each new one replaces an older one after the time set above. Photos in the grid are cropped. Videos fill the screen in between. The keys and the details in the corners are for the newest photo.</div>
+							</div>
+						</div>
+						<label for="followFaces" class="immichOnly tooltip" data-title="For the 'Zoom and pan' effect and for photos cropped in a collage. The API key needs the permission face.read."><input type="checkbox" id="followFaces" checked/> Keep the faces Immich found in view when photos move or are cropped (?)</label>
+						<div class="keywords">collage layout table scattered pile overlay overlap grid mosaic film strip featured faces people heads ken burns zoom pan</div>
+						<div class="clear"></div>
+					</div>
+					<div class="set">
 						<h2>Effects</h2>
-						<div class="set">
+						<div class="set slideStyleSingle">
 							<label for="useTransitions" class="tooltip" data-title="Unselecting option will default to quick fade effect."><input type="checkbox" id="useTransitions" checked/> Use selected transition effects</label>
 							<div id="transitions">
 								<div id="transitionsFancyTree"></div>

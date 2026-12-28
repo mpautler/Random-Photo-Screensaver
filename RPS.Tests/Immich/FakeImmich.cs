@@ -26,6 +26,8 @@ public sealed class FakeAsset
     public string? Country, State, City, Camera;
     /// <summary>Names of the people in the photo; "-" before the name: hidden in Immich, "": not named.</summary>
     public List<string> People = new();
+    /// <summary>Faces in pixels of the 640 x 480 photo, with a name as in <see cref="People"/>.</summary>
+    public List<(int x1, int y1, int x2, int y2, string name)> Faces = new();
     public Color Colour = Color.SteelBlue;
     public HashSet<string> Tags = new();
 }
@@ -44,7 +46,7 @@ public sealed class FakeImmich : IDisposable
     public string Url { get; }
     public List<FakeAsset> Assets { get; } = new();
     public Dictionary<string, string> Tags { get; } = new(); // id, name
-    public List<string> Permissions { get; } = new() { "asset.read", "asset.view", "asset.download", "asset.statistics", "asset.update", "album.read", "person.read", "tag.read", "tag.create", "tag.asset" };
+    public List<string> Permissions { get; } = new() { "asset.read", "asset.view", "asset.download", "asset.statistics", "asset.update", "album.read", "person.read", "tag.read", "tag.create", "tag.asset", "face.read" };
     public ConcurrentQueue<string> Requests { get; } = new();
     public ConcurrentQueue<string> KeylessRequests { get; } = new();
     public byte[] Video { get; } = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
@@ -133,6 +135,14 @@ public sealed class FakeImmich : IDisposable
         {
             case "GET api-keys": Json(context, new { permissions = Permissions }); return;
             case "GET people": Json(context, new { people = new[] { new { id = "22222222-2222-4222-8222-222222222222", name = "Anna" }, new { id = "33333333-3333-4333-8333-333333333333", name = "" } }, hasNextPage = false }); return;
+            case "GET faces":
+                if (!Permissions.Contains("face.read")) { Json(context, new { message = "Missing required permission: face.read" }, 403); return; }
+                Json(context, Assets.First(a => a.Id == request.QueryString["id"]).Faces.Select(f => new
+                {
+                    id = Guid.NewGuid(), imageWidth = 640, imageHeight = 480, boundingBoxX1 = f.x1, boundingBoxY1 = f.y1, boundingBoxX2 = f.x2, boundingBoxY2 = f.y2,
+                    person = f.name == "" ? null : new { id = "p-" + f.name, name = f.name.TrimStart('-'), isHidden = f.name.StartsWith('-') },
+                }));
+                return;
             case "GET albums": Json(context, new[] { new { id = "44444444-4444-4444-8444-444444444444", albumName = "Holiday <b>2020</b>", assetCount = 2 } }); return;
             case "GET tags": Json(context, Tags.Select(t => new { id = t.Key, name = t.Value.Split('/').Last(), value = t.Value })); return;
             case "GET timeline": Json(context, Assets.Where(Shown).GroupBy(a => a.TakenUtc.ToString("yyyy-MM-01", CultureInfo.InvariantCulture)).Select(g => new { timeBucket = g.Key, count = g.Count() })); return;

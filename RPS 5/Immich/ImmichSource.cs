@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -22,6 +23,9 @@ namespace RPS {
         readonly string connectionFile;
         volatile ImmichClient? client;
         long offlineUntilTicks;
+        readonly ConcurrentDictionary<string, ImmichFaces?> faces = new ConcurrentDictionary<string, ImmichFaces?>();
+        /// <summary>The key may not read faces, so don't ask for every photo.</summary>
+        volatile bool facesRefused;
 
         public ImmichMedia Media { get; }
         /// <summary>The last problem with the server, for messages; null when it works.</summary>
@@ -42,6 +46,8 @@ namespace RPS {
             ImmichClient? created = null;
             try { if (connection != null) created = new ImmichClient(connection.Server, connection.Key); } catch (ArgumentException) { }
             this.client = created;
+            this.faces.Clear();
+            this.facesRefused = false;
             this.Problem = created == null ? "Immich isn't connected yet" : null;
             Interlocked.Exchange(ref this.offlineUntilTicks, 0);
         }
@@ -93,6 +99,30 @@ namespace RPS {
             }
         }
 
+        /// <summary>
+        /// The faces in the photo of an index path; null without any, or if Immich doesn't say (soon enough): the slide
+        /// goes on without them.
+        /// </summary>
+        public async Task<ImmichFaces?> GetFacesAsync(string path) {
+            string? id = ImmichPath.IdOf(path);
+            if (id == null) return null;
+            if (this.faces.TryGetValue(id, out ImmichFaces? known)) return known;
+            ImmichClient? c = this.client;
+            if (c == null || this.facesRefused || this.Offline) return null;
+            try {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                ImmichFaces? found = await c.FacesAsync(id, limit.Token).ConfigureAwait(false);
+                if (this.faces.Count > 5000) this.faces.Clear();
+                this.faces[id] = found;
+                return found;
+            } catch (ImmichException e) {
+                if (e.Status == HttpStatusCode.Forbidden) this.facesRefused = true;
+                return null;
+            } catch (OperationCanceledException) {
+                return null;
+            }
+        }
+
         public Task<ImmichRange> GetVideoAsync(string id, long from, long to) => this.TryAsync(c => c.VideoAsync(id, from, to));
 
         /// <summary>
@@ -116,7 +146,7 @@ namespace RPS {
             var uses = new (string permission, string use)[] {
                 ("asset.read", "find photos"), ("asset.view", "show photos and videos"), ("asset.download", "show full size photos and moving GIFs"),
                 ("asset.statistics", "count photos"), ("album.read", "filter by album"), ("person.read", "filter by person"), ("tag.read", "filter by tag"),
-                ("tag.create", "retire"), ("tag.asset", "retire"), ("asset.update", "rate"),
+                ("tag.create", "retire"), ("tag.asset", "retire"), ("asset.update", "rate"), ("face.read", "keep faces in view"),
             };
             return uses.Where(u => !granted.Contains(u.permission)).Select(u => u.permission + " (" + u.use + ")").ToList();
         }
