@@ -35,6 +35,10 @@ namespace RPS {
         private bool infoPersistent = false;
         /// <summary>The file the current slide was loaded from: the photo, or its converted copy (RAW, HEIC).</summary>
         private string shownFile;
+        /// <summary>The address the page loaded it from.</summary>
+        internal string shownUrl;
+        /// <summary>Layouts of the collage, when the slides are shown in one.</summary>
+        private readonly CollagePlan collagePlan = new CollagePlan();
 
         // Random photo history
         public List<long> history;
@@ -853,7 +857,7 @@ namespace RPS {
 
                             }*/
 
-                            if (rotate != 90 && rotate != 270 && this.screensaver.getNrMonitors() > 1 && this.screensaver.config.getPersistantBool("stretchPanoramas") && imgRatio >= (this.screensaver.desktopRatio * (1 - Convert.ToDouble(this.screensaver.config.getPersistant("stretchPanoramaTolerance"))/100))) {
+                            if (rotate != 90 && rotate != 270 && this.collageLayouts() == null && this.screensaver.getNrMonitors() > 1 && this.screensaver.config.getPersistantBool("stretchPanoramas") && imgRatio >= (this.screensaver.desktopRatio * (1 - Convert.ToDouble(this.screensaver.config.getPersistant("stretchPanoramaTolerance"))/100))) {
                                 if (this.screensaver.config.getPersistantBool("stretchSmallImages") || width > this.Bounds.Width || height > this.Bounds.Height) {
                                     //this.imageSettings["fitToDimension"] = "width";
                                     this.imageSettings["pano"] = true;
@@ -892,7 +896,15 @@ namespace RPS {
             }
         }
 
-        public void showImage(bool animated) {
+        /// <summary>The chosen collage layouts, or null when photos are shown one at a time.</summary>
+        private IReadOnlyList<string> collageLayouts() {
+            Config config = this.screensaver.config;
+            if (!config.hasPersistantKey(CollagePlan.Setting) || config.getPersistantString(CollagePlan.Setting) != CollagePlan.SettingValue) return null;
+            return CollagePlan.Chosen(setting => config.hasPersistantKey(setting) && config.getPersistantBool(setting));
+        }
+
+        /// <param name="byUser">Shown because of a key: in a collage, the photo then stands out from the others</param>
+        public void showImage(bool animated, bool byUser = false) {
             Debug.WriteLine($"[Monitor {this.id}] showImage START - currentImage: {(this.currentImage != null ? "not null" : "null")}");
             if (this.currentImage != null) {
                 Debug.WriteLine($"[Monitor {this.id}] showImage - path: {Convert.ToString(this.currentImage["path"])}");
@@ -901,6 +913,20 @@ namespace RPS {
                 if (animated) {
                     this.imageSettings["effect"] = this.screensaver.config.getRandomEffect();
                 }
+                bool isImage = Convert.ToString(this.imageSettings["mediatype"]) == "image";
+                IReadOnlyList<string> layouts = isImage ? this.collageLayouts() : null;
+                if (layouts != null) {
+                    this.collagePlan.Next(layouts);
+                    this.imageSettings["collage.layout"] = this.collagePlan.Layout;
+                    this.imageSettings["collage.board"] = this.collagePlan.Board;
+                    this.imageSettings["byUser"] = byUser;
+                    this.imageSettings["effect"] = null;
+                } else this.collagePlan.Interrupt();
+                bool panzoom = animated && Convert.ToString(this.imageSettings["effect"]).IndexOf("panzoom") > 0;
+                // Where the faces are, for zoom and pan and for photos cropped in a collage
+                bool useFaces = isImage && (layouts != null || panzoom && !Convert.ToBoolean(this.imageSettings["pano"])) && this.screensaver.fileNodes.immich != null
+                    && this.screensaver.config.hasPersistantKey("followFaces") && this.screensaver.config.getPersistantBool("followFaces");
+                ImmichFaces faces = null;
                 try {
                     var bgw = new BackgroundWorker();
                     if (this.screensaver.config.getPersistantBool("rawUseConverter") && MediaFormats.HasExtension(Convert.ToString(this.screensaver.config.getPersistant("rawExtensions")), Convert.ToString(this.currentImage["path"]))) {
@@ -909,6 +935,7 @@ namespace RPS {
                     bgw.DoWork += (object sender, DoWorkEventArgs e) => {
                         try {
                             e.Result = this.screensaver.fileNodes.checkImageCache(Convert.ToString(this.currentImage["path"]), this.id, ref this.imageSettings);
+                            if (useFaces) faces = this.screensaver.fileNodes.immich.GetFacesAsync(Convert.ToString(this.currentImage["path"])).GetAwaiter().GetResult();
                         } catch (Exception f) when (f is ImmichException || f is IOException && this.screensaver.fileNodes.immich != null) {
                             e.Result = f; // skipped below, on the UI thread
                         } catch (Exception f) {
@@ -926,7 +953,17 @@ namespace RPS {
                             this.imageSettings["resizeRatio"] = 1;
                             this.imageSettings["rawCached"] = e.Result;
                         }
-                        if (animated && this.imageSettings.ContainsKey("effect") && this.imageSettings["effect"] != null && this.imageSettings["effect"].ToString().IndexOf("panzoom") > 0) {
+                        ImmichFace heads = FaceMotion.Heads(faces);
+                        if (heads != null) {
+                            this.imageSettings["focus.x"] = (heads.Left + heads.Right) / 2;
+                            this.imageSettings["focus.y"] = (heads.Top + heads.Bottom) / 2;
+                        }
+                        if (panzoom && heads != null) {
+                            var (from, to) = FaceMotion.Plan(faces.Ratio, heads, (double)this.Bounds.Width / this.Bounds.Height, rnd);
+                            this.imageSettings["panzoom.interval"] = this.timer.Interval / 1000 + 2;
+                            this.imageSettings["panzoom.from"] = from.Css;
+                            this.imageSettings["panzoom.to"] = to.Css;
+                        } else if (panzoom) {
                             try {
                                 Rectangle covered = Constants.FitIntoBounds(new Rectangle(new Point(0, 0), new Size(Convert.ToInt32(this.imageSettings["width"]), Convert.ToInt32(this.imageSettings["height"]))), this.Bounds, true, false);
                                 Rectangle fit = Constants.FitIntoBounds(new Rectangle(new Point(0, 0), new Size(Convert.ToInt32(this.imageSettings["width"]), Convert.ToInt32(this.imageSettings["height"]))), this.Bounds, true, true);
@@ -980,6 +1017,7 @@ namespace RPS {
                             // Convert file path to virtual host URL for WebView2
                             this.shownFile = Convert.ToString(e.Result);
                             string imageUrl = ConvertFilePathToVirtualUrl(this.shownFile);
+                            this.shownUrl = imageUrl;
                             string displayPath = Convert.ToString(this.currentImage["path"]);
                             if (ImmichPath.Is(displayPath)) displayPath = QuickMetadataItems.EncodeHtml(ImmichPath.Display(displayPath), true);
 
@@ -1382,6 +1420,10 @@ namespace RPS {
                     if (min < 1000) min = 1000;
                     if (max < min) max = min;
                     timeout = rnd.Next(min, max);
+                }
+                // An empty collage fills up quickly
+                if (this.collageLayouts() is IReadOnlyList<string> layouts && Convert.ToString(this.imageSettings["mediatype"]) == "image" && this.collagePlan.FillsAfterNext(layouts)) {
+                    timeout = Math.Min(timeout, CollagePlan.FillInterval);
                 }
                 this.timer.Interval = timeout;
             }

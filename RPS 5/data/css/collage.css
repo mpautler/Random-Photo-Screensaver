@@ -1,0 +1,59 @@
+/* Collage slides (js/collage.js). Colours can be changed in custom.monitor.css. */
+#collageLoading {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	visibility: hidden;
+}
+.collage .print {
+	position: absolute;
+	box-sizing: border-box;
+	overflow: hidden;
+	transition: left 0.9s, top 0.9s, width 0.9s, height 0.9s, opacity 0.9s, transform 0.9s, filter 0.3s;
+	transition-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.collage .print img {
+	position: absolute;
+	object-fit: cover;
+	transition: left 0.9s, top 0.9s, width 0.9s, height 0.9s;
+	transition-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+/* After going to a photo with a key: that one is meant by the other keys */
+.collage.chosen .print:not(.newest) {
+	filter: brightness(0.35);
+}
+
+.collage-table .print, .collage-pile .print {
+	background: #faf8f3;
+	box-shadow: 0 0.6vh 2vh rgba(0, 0, 0, 0.55);
+}
+.collage-featured .print {
+	background: #faf8f3;
+	box-shadow: 0 0.4vh 1.5vh rgba(0, 0, 0, 0.45);
+}
+.card.collage-table {
+	background:
+		radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.5) 100%),
+		repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0, rgba(0, 0, 0, 0.5) 0.3vh, transparent 0.3vh, transparent 16.6vh),
+		repeating-linear-gradient(0.4deg, rgba(0, 0, 0, 0.09) 0, rgba(0, 0, 0, 0.09) 0.3vh, transparent 0.5vh, transparent 1.3vh),
+		repeating-linear-gradient(-0.3deg, rgba(255, 220, 170, 0.05) 0, rgba(255, 220, 170, 0.05) 0.4vh, transparent 0.7vh, transparent 2.9vh),
+		#5b3d28;
+}
+/* Film: black with holes along both edges */
+.collage-strip::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 22vh;
+	height: 56vh;
+	background: #111;
+}
+.collage-strip .print {
+	background-color: #111;
+	background-image: linear-gradient(90deg, transparent 29%, #e8e6e0 29%, #e8e6e0 71%, transparent 71%), linear-gradient(90deg, transparent 29%, #e8e6e0 29%, #e8e6e0 71%, transparent 71%);
+	background-size: 4.8vh 2.6vh;
+	background-repeat: round no-repeat;
+	background-position: 0 1.7vh, 0 calc(100% - 1.7vh);
+}

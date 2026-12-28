@@ -422,6 +422,7 @@ namespace RPS {
         /// showed "File Access Denied" up to 100 times, and Cancel didn't stop it). The result is shown on the slide.
         /// </summary>
         private void recycleFile(int monitorId, string filename, bool permanent) {
+            string shown = this.monitors[monitorId].shownUrl;
             var thread = new Thread(() => {
                 RecycleResult result;
                 try {
@@ -432,6 +433,7 @@ namespace RPS {
                 if (result.Success && this.fileNodes != null) {
                     try { this.fileNodes.deleteFromDB(filename); } catch (Exception e) { Debug.WriteLine("delete deleteFromDB: " + e.Message); }
                 }
+                if (result.Success) this.removeFromCollagesLater(shown);
                 this.showInfoOnMonitorLater(monitorId, result.Message, !result.Success);
             });
             thread.IsBackground = true;
@@ -444,18 +446,24 @@ namespace RPS {
 
         /// <summary>Soft delete: moves the file into the zip in its folder in the background and says how it went.</summary>
         private void retireFile(int monitorId, string filename, string zipName) {
+            string shown = this.monitors[monitorId].shownUrl;
             this.showInfoOnMonitorLater(monitorId, "Retiring '" + Path.GetFileName(filename) + "'...");
             this.retireQueue.Enqueue(filename, zipName, result => {
                 if (result.Success && result.SourceRemoved && this.fileNodes != null) {
                     try { this.fileNodes.deleteFromDB(filename); } catch (Exception e) { Debug.WriteLine("retire deleteFromDB: " + e.Message); }
                 }
+                if (result.Success && result.SourceRemoved) this.removeFromCollagesLater(shown);
                 this.showInfoOnMonitorLater(monitorId, result.Message, !result.Success || !result.SourceRemoved);
             });
         }
 
         /// <summary>Rates a photo in Immich, or tags it to be retired (<paramref name="stars"/> null), and says how it went.</summary>
         internal void changeImmichPhoto(int monitorId, long id, string path, int? stars) {
-            this.fileNodes.changeImmichPhoto(id, path, stars, (message, ok) => this.showInfoOnMonitorLater(monitorId, QuickMetadataItems.EncodeHtml(message, true), !ok));
+            string shown = this.monitors[monitorId].shownUrl;
+            this.fileNodes.changeImmichPhoto(id, path, stars, (message, ok) => {
+                if (ok && stars == null) this.removeFromCollagesLater(shown);
+                this.showInfoOnMonitorLater(monitorId, QuickMetadataItems.EncodeHtml(message, true), !ok);
+            });
         }
 
         /// <summary>Delete key for a photo in Immich: tagged there, and moved into the zip later by the RPS Retire utility.</summary>
@@ -472,6 +480,17 @@ namespace RPS {
                 if (!yes) return;
             }
             this.changeImmichPhoto(monitorId, Convert.ToInt64(monitor.currentImage["id"]), path, null);
+        }
+
+        /// <summary>Takes a deleted photo out of the collages it is in, from any thread.</summary>
+        private void removeFromCollagesLater(string url) {
+            if (url == null || this.monitors == null) return;
+            foreach (Monitor monitor in this.monitors) {
+                if (monitor == null || monitor.IsDisposed || !monitor.IsHandleCreated) continue;
+                try {
+                    monitor.BeginInvoke(new Action(() => { if (!monitor.IsDisposed) monitor.PostScript("removeFromCollage", url); }));
+                } catch (InvalidOperationException) { }
+            }
         }
 
         /// <summary>Shows a message on a monitor from any thread (page calls must run on the UI thread).</summary>
@@ -581,7 +600,7 @@ namespace RPS {
                         //this.monitors[i].showInfoOnMonitor(">>>" + s);
                     } else {
                         Console.WriteLine("Show:" + i + " " + this.monitors[i].currentImage["path"]);*/
-                        this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"));
+                        this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"), true);
                     //}
                 }
             }
@@ -611,7 +630,7 @@ namespace RPS {
                     } else {
                         this.monitors[i].previousImage(step, panoramaShownPreviously);
                     }
-                    this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"));
+                    this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"), true);
                 }
             }
             this.startTimers();
@@ -970,7 +989,7 @@ namespace RPS {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
                                     this.monitors[i].timer.Stop();
                                     this.monitors[i].offsetImage(this.getStep(e));
-                                    this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"));
+                                    this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"), true);
                                     this.monitors[i].showInfoOnMonitor("v (" + this.monitors[i].offset + ")");
                                     this.monitors[i].startTimer();
                                 }
@@ -983,7 +1002,7 @@ namespace RPS {
                                 if (this.currentMonitor == CM_ALL || this.currentMonitor == i) {
                                     this.monitors[i].timer.Stop();
                                     this.monitors[i].offsetImage(this.getStep(e)*-1);
-                                    this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"));
+                                    this.monitors[i].showImage(this.config.getPersistantBool("useTransitionsOnInput"), true);
                                     this.monitors[i].showInfoOnMonitor("^ (" + this.monitors[i].offset + ")");
                                     this.monitors[i].startTimer();
                                 }

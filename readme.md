@@ -40,6 +40,7 @@ RPS can show the photos on an [Immich](https://immich.app) server (3.2 or later)
 | `album.read`, `person.read`, `tag.read` | Filtering by album, person and tag |
 | `tag.create`, `tag.asset` | Retiring photos with the Delete key |
 | `asset.update` | Rating photos with Ctrl+0 to Ctrl+5 |
+| `face.read` | Keeping faces in view when photos move or are cropped |
 
 RPS never deletes anything in Immich, so don't give the key a delete permission. The key is stored encrypted for your Windows account only. Another person who uses the same PC enters their own.
 
@@ -52,6 +53,7 @@ RPS never deletes anything in Immich, so don't give the key a delete permission.
 - **Photo size:** Immich's preview of about 1440 pixels, or full size (Settings > Media).
 - **Videos** play from the server as they are, so the same formats work as from folders (see below). Others show a still picture.
 - **On the slides:** Settings > On screen can also show the names of the people in a photo, the state or region, and a heart on favorites. A name you add or change in Immich can take up to a week to appear, because Immich doesn't report it as a change to the photo.
+- **Faces stay in view:** the "Zoom and pan" effect moves so that the heads of the people in the photo stay on the screen, and collages crop photos around them (Settings > Slideshow, on by default). Much smaller faces in the background only count if the person has a name in Immich.
 - **Order:** "Path and filename" sorts by the folder and filename in Immich.
 - **Different from folders:** E opens the photo in Immich, rotating only turns it on the screen, and renaming, hiding and the external editor aren't available.
 
@@ -182,6 +184,8 @@ History
 - **Next version**
     - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, folders to show or leave out, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
     - On this day (Settings > Photos): show only photos from around today's date in earlier years, for folders and Immich. Up to 2 days before or after by default. It follows the date, also when the slideshow runs past midnight, and on days without such photos the others are shown
+    - Collages (Settings > Slideshow > Slides) instead of one photo at a time: prints scattered on a table, a pile of large photos, a grid, a strip of film, or the newest photo large with the ones before it small. Tick several and they take turns
+    - Zoom and pan keeps faces in view for photos from Immich
     - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
     - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
     - After installing or upgrading, the setup offers to open the settings
@@ -271,8 +275,9 @@ graph TB
 | **ExifToolWrapper.cs** | Runs `exiftool.exe` to read metadata |
 | **Metadata.cs**, **QuickMetadataItems.cs** | The photo details on the slides: custom template and separate items |
 | **OnScreenLayout.cs** | Which item is in which corner of the slides (Settings > On screen) |
+| **CollagePlan.cs** | Which collage layout a monitor shows, and when the next one starts (drawn by `collage.js`) |
 | **MediaFormats.cs** | Supported formats and the image/video extension lists |
-| **Immich/** | Photos from Immich: requests (`ImmichClient.cs`), index (`ImmichIndexer.cs`), filters (`ImmichFilter.cs`), downloaded photos (`ImmichMedia.cs`) and the encrypted key (`ImmichConnection.cs`) |
+| **Immich/** | Photos from Immich: requests (`ImmichClient.cs`), index (`ImmichIndexer.cs`), filters (`ImmichFilter.cs`), downloaded photos (`ImmichMedia.cs`), movement that follows faces (`FaceMotion.cs`) and the encrypted key (`ImmichConnection.cs`) |
 | **HeifImages.cs** | Converts HEIC photos to JPEG through Windows |
 | **Wallpaper.cs** | Creates and sets the desktop wallpaper |
 | **Recycler.cs**, **Retirer.cs** | Delete key: Recycle Bin or permanent delete, and soft delete into a zip file |
@@ -291,7 +296,7 @@ graph TB
   - SQLite for local data persistence
   - EXIF metadata extraction via external tool
   - Multi-monitor support
-  - Photo slideshow with transition effects
+  - Photo slideshow with transition effects or as a collage
 
 **RPS Launcher** is a separate, lightweight Windows Screensaver Launcher that:
 - Resides in the Windows folder (`C:\Windows\Random Photo Screensaver.scr`)
