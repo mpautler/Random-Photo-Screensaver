@@ -148,6 +148,44 @@ public sealed class ImmichIndexTests : IDisposable
         Assert.Equal(expected, await ImmichIndexer.CountAsync(source.Client!, filter, null, Cancel));
     }
 
+    [Theory]
+    [InlineData(false)] // the filter is there before the index: the first photos come from it too
+    [InlineData(true)]
+    public async Task OnThisDay_ShowsEarlierYears_OrTheOtherChoicesWhenThereAreNone(bool indexed)
+    {
+        DateTime noon = DateTime.Today.AddHours(12).ToUniversalTime();
+        server.Add("/library/today.jpg", a => a.TakenUtc = noon);
+        for (int i = 0; i < 3; i++) server.Add($"/library/other{i}.jpg", a => { a.TakenUtc = noon.AddDays(-100); a.Favorite = i > 0; });
+        var filter = new ImmichFilter { DateMode = "day", Favorite = true };
+        if (indexed) await Update();
+        await Update(filter);
+        db.setFilterSQL(FileDatabase.ImmichMatchSQL);
+        Assert.Equal(2, db.nrImagesFilter()); // no such day: the favorites
+
+        var memory = server.Add("/library/memory.jpg", a => { a.TakenUtc = noon.AddYears(-2).AddDays(1); a.Favorite = true; a.UpdatedUtc = DateTime.UtcNow; });
+        server.Add("/library/too far.jpg", a => { a.TakenUtc = noon.AddYears(-2).AddDays(4); a.Favorite = true; a.UpdatedUtc = DateTime.UtcNow; });
+        await Update(filter);
+        Assert.Equal(1, db.nrImagesFilter());
+        Assert.Equal(memory.Id, ImmichPath.IdOf((string)db.getRandomImage(0)["path"]));
+    }
+
+    [Fact]
+    public async Task AFilterOnToday_IsAppliedAgain_AfterMidnight()
+    {
+        server.Add("/library/a.jpg", a => a.TakenUtc = DateTime.Today.AddYears(-1).AddHours(12).ToUniversalTime());
+        await Update();
+        var day = typeof(FileDatabase).GetField("filterDay", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        db.setFilterSQL(MetadataDates.WithOnThisDay("", 2));
+        day.SetValue(db, DateTime.Today.AddDays(-1));
+        Assert.Equal(1, db.nrImagesFilter());
+        Assert.Equal(DateTime.Today, day.GetValue(db));
+        // Other filters stay as they are
+        db.setFilterSQL("size > 0");
+        day.SetValue(db, DateTime.Today.AddDays(-1));
+        Assert.Equal(1, db.nrImagesFilter());
+        Assert.NotEqual(DateTime.Today, day.GetValue(db));
+    }
+
     [Fact]
     public async Task FolderList_CountsSubfolders()
     {

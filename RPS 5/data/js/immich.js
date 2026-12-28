@@ -30,7 +30,7 @@ var immich = (function() {
 
 	function defaults() {
 		return { type: "", favorite: false, rating: 0, people: [], peopleAll: false, albums: [], tags: [], notPeople: [], notAlbums: [], notTags: [],
-			countries: [], states: [], cities: [], cameras: [], dateMode: "", years: [], months: [], from: "", to: "", recentDays: 365, dayWindow: 3,
+			countries: [], states: [], cities: [], cameras: [], dateMode: "", years: [], months: [], from: "", to: "", recentDays: 365, dayWindow: 2,
 			folders: [], notFolders: [], search: "", searchLimit: 500 };
 	}
 
@@ -40,6 +40,7 @@ var immich = (function() {
 		names = saved.names || {};
 		filter = $.extend(defaults(), saved);
 		delete filter.names;
+		if (filter.dateMode != "day") filter.dayWindow = defaults().dayWindow; // never used, so not a choice (it used to be 3)
 		if ($.trim(filter.folder)) filter.folders = list("folders").concat($.trim(filter.folder)); // "Path contains", from before there could be several
 		delete filter.folder;
 	}
@@ -150,6 +151,7 @@ var immich = (function() {
 		if (r.error) return $("#immichCount").addClass("important").text(r.error);
 		var n = Number(r.count).toLocaleString(), text;
 		if (!$("#immichUseFilter").prop("checked")) text = "Filters are off: all " + n + " photos and videos are shown.";
+		else if (r.count == 0 && filter.dateMode == "day") text = "No photos around today's date in earlier years: until there are, the other choices apply to photos of any date.";
 		else if (r.count == 0) text = "No photos match. Leave out one of the choices.";
 		else if (r.best) text = "Shows the " + n + " best matches.";
 		else text = "Shows " + n + " of " + Number(r.total).toLocaleString() + " photos and videos.";

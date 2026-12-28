@@ -41,7 +41,7 @@ namespace RPS {
         public string From { get; set; } = "";            // yyyy-MM-dd
         public string To { get; set; } = "";
         public int RecentDays { get; set; } = 365;
-        public int DayWindow { get; set; } = 3;           // days around today, in every year
+        public int DayWindow { get; set; } = 2;           // days around today, in earlier years
         public string[] Folders { get; set; } = Array.Empty<string>();    // text in the path or file name
         public string[] NotFolders { get; set; } = Array.Empty<string>(); // see LeavesOut
         public string Folder { get; set; } = "";          // before there could be several: moved to Folders by Parse
@@ -95,6 +95,17 @@ namespace RPS {
         ImmichFilter With(IEnumerable<string> folders) {
             var copy = (ImmichFilter)this.MemberwiseClone();
             copy.Folders = folders.ToArray();
+            return copy;
+        }
+
+        /// <summary>
+        /// "On this day": the other choices alone, for a day without photos in earlier years, so that there is always
+        /// something to show. Null for any other filter.
+        /// </summary>
+        public ImmichFilter? WhenNoneOnThisDay() {
+            if (this.DateMode != "day") return null;
+            var copy = (ImmichFilter)this.MemberwiseClone();
+            copy.DateMode = "";
             return copy;
         }
 
@@ -207,6 +218,7 @@ namespace RPS {
                     foreach (int y in knownYears.Where(ValidYear).SelectMany(y => new[] { y - 1, y, y + 1 }).Where(ValidYear).Distinct().OrderBy(y => y)) {
                         // 29 February: the 28th in other years
                         DateTime day = new DateTime(y, today.Month, Math.Min(today.Day, DateTime.DaysInMonth(y, today.Month)));
+                        if (day > today.Date.AddDays(-180)) continue; // only earlier years
                         Append(ranges, day.AddDays(-window), day.AddDays(window + 1));
                     }
                     return ranges;

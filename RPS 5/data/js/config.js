@@ -803,7 +803,8 @@ function combinedFilterSql(custom) {
 		return window.external.jsQuickFilterSql(
 			$("#quickFilterYears").val() || "", $("#quickFilterYearsHide").prop("checked") ? "1" : "0",
 			$("#quickFilterMonths").val() || "", $("#quickFilterMonthsHide").prop("checked") ? "1" : "0",
-			custom || "");
+			custom || "",
+			$("#quickFilterOnThisDay").prop("checked") ? $("#quickFilterDays").val().trim() || "2" : "");
 	}
 	return custom;
 }
@@ -850,7 +851,7 @@ function updateQuickFilterDisplay() {
 // A quick filter changed: save it and apply the filter straight away
 function quickFilterChanged() {
 	updateQuickFilterDisplay();
-	var any = quickFilterList("quickFilterYears").length + quickFilterList("quickFilterMonths").length > 0;
+	var any = quickFilterList("quickFilterYears").length + quickFilterList("quickFilterMonths").length > 0 || $("#quickFilterOnThisDay").prop("checked");
 	if (any && !$("#useFilter").prop("checked")) {
 		$("#useFilter").prop("checked", true);
 		settingChanged($("#useFilter")[0]);
@@ -1295,7 +1296,7 @@ $(function(){
 		$(".quickMonth:checked").each(function() { months.push($(this).val()); });
 		setQuickFilterValue("quickFilterMonths", months);
 	});
-	$("#quickFilterYearsHide, #quickFilterMonthsHide").change(function() {
+	$("#quickFilterYearsHide, #quickFilterMonthsHide, #quickFilterOnThisDay, #quickFilterDays").change(function() {
 		quickFilterChanged();
 	});
 

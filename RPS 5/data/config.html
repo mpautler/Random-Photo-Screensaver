@@ -86,7 +86,7 @@
 								<select class="noSetting" data-field="type"><option value="">Photos and videos</option><option value="IMAGE">Photos only</option><option value="VIDEO">Videos only</option></select>
 							</div>
 							<div class="immichGroup"><span class="immichLabel">Dates</span>
-								<select class="noSetting" data-field="dateMode"><option value="">Any date</option><option value="years">Years and months</option><option value="range">Between two dates</option><option value="recent">The last days</option><option value="day">Around today, in every year</option></select>
+								<select class="noSetting" data-field="dateMode"><option value="">Any date</option><option value="years">Years and months</option><option value="range">Between two dates</option><option value="recent">The last days</option><option value="day">On this day, in earlier years</option></select>
 								<div class="immichDates" data-mode="years">
 									<div class="immichPicker" data-picker="years"></div>
 									<div class="immichMonths">
@@ -111,7 +111,7 @@
 									The last <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="recentDays" data-number="1" min="1" max="36500" aria-label="Number of days"/> days
 								</div>
 								<div class="immichDates" data-mode="day">
-									Up to <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="dayWindow" data-number="1" min="0" max="180" aria-label="Days before and after today"/> days before or after today's date
+									Up to <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="dayWindow" data-number="1" min="0" max="180" aria-label="Days before and after today"/> days before or after today's date. On days without such photos, those of any date are shown.
 								</div>
 							</div>
 							<div class="immichGroup"><span class="immichLabel">People</span>
@@ -220,6 +220,11 @@
 						<h3 id="quickFiltersSection">Quick filters</h3>
 						<div id="quickFilters">
 							<div class="quickGroup">
+								<label class="quickLabel">On this day</label>
+								<label for="quickFilterOnThisDay" class="quickHide"><input type="checkbox" id="quickFilterOnThisDay"/> Only photos from around today's date in earlier years</label>
+								<div class="quickDays">Up to <input type="text" inputmode="numeric" id="quickFilterDays" class="immichNumber" value="2" aria-label="Days before and after today"/> days before or after today's date (at most 30). On days without such photos, the others are shown.</div>
+							</div>
+							<div class="quickGroup">
 								<label class="quickLabel">Years</label>
 								<div id="yearPicker" class="multiSelect">
 									<a href="#" id="yearPickerButton" class="multiSelectButton" title="Select one or more years"><span class="text">All years</span><span class="arrow">&#9662;</span></a>
@@ -250,12 +255,12 @@
 								<label for="quickFilterMonthsHide" class="quickHide" title="Show every month except the selected ones"><input type="checkbox" id="quickFilterMonthsHide"/> Hide selected months instead</label>
 								<input type="hidden" id="quickFilterMonths" value=""/>
 							</div>
-							<div class="note">Years and months use the date the photo or video was taken (from its metadata), or the file's modified date when it has none. Selecting several years or months shows any of them; years, months and the custom filter below are combined (a photo must match all of them). Leave a group empty to not filter on it. Changes apply straight away.</div>
+							<div class="note">On this day, years and months use the date the photo or video was taken (from its metadata), or the file's modified date when it has none. Selecting several years or months shows any of them; on this day, years, months and the custom filter below are combined (a photo must match all of them). Leave a group empty to not filter on it. Changes apply straight away.</div>
 						</div>
 						<h3 id="customFilterSection">Custom filter</h3>
 						<div class="note">Note: after making changes to Current filter below, click 'Apply filter' button above to test/use filter.</div>
 						<div class="note">Only one custom filter is used at a time: the one in the editor below. To leave out several paths, add an <em>Exclude</em> line for each and join them with <strong>and</strong> (joined with <em>or</em>, almost every photo matches).</div>
-						<div class="keywords">filter filters exclude include year month</div>
+						<div class="keywords">filter filters exclude include year month on this day today anniversary memories</div>
 						<div class="clear"></div>
 						<label for="filter">Current filter</label>
 						<div id="filterLines" class="filterLines">

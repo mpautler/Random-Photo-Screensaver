@@ -646,6 +646,9 @@ label {
 #quickFilters .quickHide {
 	font-size: 1em;
 }
+#quickFilters .quickDays {
+	margin: 0.3em 0 0.8em 1.8em;
+}
 #quickMonths .quickMonthLabel {
 	display: inline-block;
 	clear: none;

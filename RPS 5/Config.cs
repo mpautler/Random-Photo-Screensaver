@@ -304,8 +304,11 @@ namespace RPS {
         /// SQL for the quick filters (comma separated years and months, hide "1" to hide the selection instead of
         /// showing only it), ANDed with the custom filter lines. Empty when nothing restricts.
         /// </summary>
-        public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom) {
-            return QuickFilterSql(years, yearsHide == "1" || yearsHide == "true", months, monthsHide == "1" || monthsHide == "true", custom);
+        /// <param name="onThisDay">"On this day": days before and after today, or empty when it is off.</param>
+        public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom, string onThisDay) {
+            string sql = QuickFilterSql(years, yearsHide == "1" || yearsHide == "true", months, monthsHide == "1" || monthsHide == "true", custom);
+            if (string.IsNullOrWhiteSpace(onThisDay)) return sql;
+            return MetadataDates.WithOnThisDay(sql, int.TryParse(onThisDay, out int days) ? days : 2);
         }
 
         internal static string QuickFilterSql(string years, bool yearsHide, string months, bool monthsHide, string custom) {

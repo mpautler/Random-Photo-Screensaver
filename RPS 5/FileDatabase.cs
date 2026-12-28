@@ -22,6 +22,7 @@ namespace RPS {
         bool useFilter = false;
         public bool readOnly = false;
         string filterSQL = null;
+        DateTime filterDay; // when the filtered list was made: "on this day" is another list tomorrow
 
         // Photos in the current table (FileNodes or Filter); -1 when it has to be counted again
         long cachedCount = -1;
@@ -96,7 +97,9 @@ namespace RPS {
 
         public string filterReady(bool force) {
             if (!this.useFilter) return "FileNodes";
-            if (this.useFilter && (this.filterOutOfDate >= Constants.reloadFilters || force)) {
+            bool newDay = this.filterDay != DateTime.Today && this.filterSQL.Contains("'now'");
+            if (this.useFilter && (this.filterOutOfDate >= Constants.reloadFilters || newDay || force)) {
+                DateTime today = DateTime.Today;
                 SqliteCommand command;
                 System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
                 sw.Start();
@@ -120,6 +123,7 @@ namespace RPS {
                 //Debug.WriteLine("Applying filter: " + DBConnector.ToReadableString(command) + sw.ElapsedMilliseconds + "ms");
 
                 this.filterOutOfDate = 0;
+                this.filterDay = today;
             }
             return "Filter";
         }

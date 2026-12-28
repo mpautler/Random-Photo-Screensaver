@@ -119,9 +119,9 @@ namespace RPS
             _config.jsImmichCount(id, filterJson);
         }
 
-        public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom)
+        public string jsQuickFilterSql(string years, string yearsHide, string months, string monthsHide, string custom, string onThisDay)
         {
-            return _config.jsQuickFilterSql(years, yearsHide, months, monthsHide, custom);
+            return _config.jsQuickFilterSql(years, yearsHide, months, monthsHide, custom, onThisDay);
         }
 
         public void jsOpenProgramAppDataFolder()

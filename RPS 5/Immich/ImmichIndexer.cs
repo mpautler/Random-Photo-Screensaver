@@ -79,11 +79,16 @@ namespace RPS {
         /// </summary>
         async Task seed(ImmichClient client, ImmichFilter filter, CancellationToken cancel) {
             this.progress("Getting the first photos from Immich");
-            JsonObject search = await this.searchFilter(client, filter ?? new ImmichFilter(), cancel).ConfigureAwait(false);
-            IReadOnlyList<ImmichAsset> first = filter != null && filter.HasSearch
-                ? (await client.SmartSearchAsync(filter.Search, search, Math.Clamp(filter.SearchLimit, 1, 500), null, cancel, true).ConfigureAwait(false)).Assets
-                : await client.RandomAsync(search, 500, cancel).ConfigureAwait(false);
-            this.db.putImmichPhotos(first.Where(a => a.Visible && !(filter?.LeavesOut(a.OriginalPath) ?? false)).ToList(), this.known);
+            async Task<List<ImmichAsset>> First(ImmichFilter f) {
+                JsonObject search = await this.searchFilter(client, f, cancel).ConfigureAwait(false);
+                IReadOnlyList<ImmichAsset> assets = f.HasSearch
+                    ? (await client.SmartSearchAsync(f.Search, search, Math.Clamp(f.SearchLimit, 1, 500), null, cancel, true).ConfigureAwait(false)).Assets
+                    : await client.RandomAsync(search, 500, cancel).ConfigureAwait(false);
+                return assets.Where(a => a.Visible && !f.LeavesOut(a.OriginalPath)).ToList();
+            }
+            List<ImmichAsset> first = await First(filter ?? new ImmichFilter()).ConfigureAwait(false);
+            if (first.Count == 0 && filter?.WhenNoneOnThisDay() is ImmichFilter others) first = await First(others).ConfigureAwait(false);
+            this.db.putImmichPhotos(first, this.known);
             if (filter != null) this.db.setImmichMatches(this.known.Values.ToList());
             this.progress(null);
         }
@@ -163,6 +168,15 @@ namespace RPS {
         async Task match(ImmichClient client, ImmichFilter filter, CancellationToken cancel) {
             DateTime today = DateTime.Today;
             this.progress("Finding the photos for the filter");
+            List<string> found = await this.find(client, filter, cancel).ConfigureAwait(false);
+            if (found.Count == 0 && filter.WhenNoneOnThisDay() is ImmichFilter others) found = await this.find(client, others, cancel).ConfigureAwait(false);
+            this.db.setImmichMatches(found.Where(id => this.known.ContainsKey(id)).Select(id => this.known[id]).ToList());
+            this.db.setImmichState(StateFilter, filter.Fingerprint(today));
+            this.db.resetIfChangedFilter();
+            this.progress(null);
+        }
+
+        async Task<List<string>> find(ImmichClient client, ImmichFilter filter, CancellationToken cancel) {
             List<string> found;
             JsonObject search = await this.searchFilter(client, filter, cancel).ConfigureAwait(false);
             if (filter.HasSearch) {
@@ -177,10 +191,7 @@ namespace RPS {
             } else {
                 found = await this.ids(client, search, cancel, a => !filter.LeavesOut(a.OriginalPath)).ConfigureAwait(false);
             }
-            this.db.setImmichMatches(found.Where(id => this.known.ContainsKey(id)).Select(id => this.known[id]).ToList());
-            this.db.setImmichState(StateFilter, filter.Fingerprint(today));
-            this.db.resetIfChangedFilter();
-            this.progress(null);
+            return found;
         }
 
         async Task<List<string>> ids(ImmichClient client, JsonObject filter, CancellationToken cancel, Func<ImmichAsset, bool> keep = null) {
