@@ -28,6 +28,25 @@ public class ImmichFilterTests
         Assert.Equal(Build(new ImmichFilter()).ToJsonString(), Build(ImmichFilter.Parse(json)).ToJsonString());
 
     [Fact]
+    public void SeveralFolders_AreAlternatives_CombinedWithDates_AndTakenLiterally()
+    {
+        var f = Build(new ImmichFilter { Folders = new[] { "/a_b/", " ", "50%\\x", "/A_B/" }, DateMode = "years", Years = new[] { 2019, 2021 } });
+        Assert.False(f.ContainsKey("originalPath"));
+        Assert.Equal(new[] { @"/a\_b/", @"50\%/x", @"/a\_b/", @"50\%/x" }, f["or"]!.AsArray().Select(b => (string?)b!["originalPath"]!["like"]));
+        Assert.Equal(2, f["or"]!.AsArray().Select(b => b!["takenAt"]!.ToJsonString()).Distinct().Count());
+    }
+
+    [Fact]
+    public void FoldersToLeaveOut_MatchAnyLine_InAnyCase()
+    {
+        var f = ImmichFilter.Parse("{\"notFolders\":[\"/phones/tom/\",\"\",\"Phones\\\\Sue\",null]}");
+        Assert.True(f.LeavesOut("/library/Phones/Tom/2020/a.jpg"));
+        Assert.True(f.LeavesOut("/library/Phones/Sue/a.jpg"));
+        Assert.False(f.LeavesOut("/library/Phones/Anna/Tom.jpg"));
+        Assert.False(new ImmichFilter().LeavesOut("/library/a.jpg"));
+    }
+
+    [Fact]
     public void Choices_AreCombined()
     {
         var f = Build(ImmichFilter.Parse("{\"type\":\"VIDEO\",\"favorite\":true,\"rating\":\"4\",\"people\":[\"" + A + "\",\"" + B + "\",\"x' OR 1\"],\"peopleAll\":true,\"notTags\":[\"" + A + "\"],\"folder\":\" 2024\\\\x \",\"cameras\":[\"X100\"],\"names\":{\"ignored\":\"1\"}}"));

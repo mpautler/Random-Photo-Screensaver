@@ -798,6 +798,24 @@ body.source-immich .foldersOnly, body:not(.source-immich) .immichOnly {
 .immichGroup input[type=text] {
 	width: 24em;
 }
+.immichGroup textarea {
+	display: inline-block;
+	width: 32em;
+	max-width: 95%;
+	vertical-align: top;
+	font-family: Consolas, monospace;
+}
+.immichPicker[data-picker=folders] .multiSelectButton, .immichPicker[data-picker=notFolders] .multiSelectButton {
+	min-width: 6em;
+}
+.immichPicker[data-picker=folders] .multiSelectPanel, .immichPicker[data-picker=notFolders] .multiSelectPanel {
+	left: auto;
+	right: 0;
+}
+.immichHint {
+	color: #666;
+	margin-top: 0.3em;
+}
 .immichGroup input.immichNumber, input.immichNumber {
 	width: 4.5em;
 }

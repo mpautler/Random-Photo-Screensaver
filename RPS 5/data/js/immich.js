@@ -18,6 +18,8 @@ var immich = (function() {
 		places: { empty: "Anywhere", groups: [{ field: "countries", options: "countries", label: "Countries" }, { field: "states", options: "states", label: "States and regions" }, { field: "cities", options: "cities", label: "Cities" }] },
 		cameras: { empty: "Any camera", groups: [{ field: "cameras", options: "cameras" }] },
 		years: { empty: "All years", groups: [{ field: "years", options: "years", number: true }] },
+		folders: { button: "Browse\u2026", none: "The list of folders is there once the screensaver has read the photos from Immich", groups: [{ field: "folders", options: "folders" }] },
+		notFolders: { button: "Browse\u2026", none: "The list of folders is there once the screensaver has read the photos from Immich", groups: [{ field: "notFolders", options: "folders" }] },
 		without: { empty: "Nothing", groups: [{ field: "notPeople", options: "people", label: "People" }, { field: "notAlbums", options: "albums", label: "Albums" }, { field: "notTags", options: "tags", label: "Tags" }] }
 	};
 	var options = {};
@@ -29,7 +31,7 @@ var immich = (function() {
 	function defaults() {
 		return { type: "", favorite: false, rating: 0, people: [], peopleAll: false, albums: [], tags: [], notPeople: [], notAlbums: [], notTags: [],
 			countries: [], states: [], cities: [], cameras: [], dateMode: "", years: [], months: [], from: "", to: "", recentDays: 365, dayWindow: 3,
-			folder: "", search: "", searchLimit: 500 };
+			folders: [], notFolders: [], search: "", searchLimit: 500 };
 	}
 
 	function read() {
@@ -38,12 +40,14 @@ var immich = (function() {
 		names = saved.names || {};
 		filter = $.extend(defaults(), saved);
 		delete filter.names;
+		if ($.trim(filter.folder)) filter.folders = list("folders").concat($.trim(filter.folder)); // "Path contains", from before there could be several
+		delete filter.folder;
 	}
 
 	// Whether anything is chosen (what a mode's own fields hold doesn't matter while another mode is on)
 	function anyFilter() {
 		var f = filter;
-		if (f.type || f.favorite || f.rating > 0 || $.trim(f.folder) || $.trim(f.search)) return true;
+		if (f.type || f.favorite || f.rating > 0 || $.trim(f.search)) return true;
 		for (var p in pickers) {
 			if (p == "years") continue;
 			for (var g = 0; g < pickers[p].groups.length; g++) if (list(pickers[p].groups[g].field).length > 0) return true;
@@ -83,6 +87,7 @@ var immich = (function() {
 			if (this.type == "checkbox") $(this).prop("checked", !!value);
 			else if (document.activeElement !== this) $(this).val(String(value));
 		});
+		$("#immichFilters [data-lines]").each(function() { if (document.activeElement !== this) $(this).val(list($(this).data("lines")).join("\n")); });
 		$("#immichFilters .immichMonth").each(function() { $(this).prop("checked", list("months").indexOf(Number(this.value)) >= 0); });
 		$("#immichFilters [data-mode]").each(function() { $(this).toggle($(this).data("mode") == filter.dateMode); });
 		$("#immichFilters .immichPeopleAll").toggle(list("people").length > 1);
@@ -90,7 +95,7 @@ var immich = (function() {
 		$("#immichFilters .immichPicker").each(function() {
 			var picker = pickers[$(this).data("picker")], chosen = [];
 			picker.groups.forEach(function(g) { list(g.field).forEach(function(v) { chosen.push(nameOf(g, v)); }); });
-			$(".multiSelectButton .text", this).text(chosen.length ? chosen.join(", ") : picker.empty);
+			$(".multiSelectButton .text", this).text(picker.button ? picker.button : chosen.length ? chosen.join(", ") : picker.empty);
 			$(".multiSelectButton", this).attr("title", chosen.join(", "));
 		});
 	}
@@ -123,7 +128,7 @@ var immich = (function() {
 			});
 		});
 		if (more > 0) $list.append($("<div class='empty'/>").text(more.toLocaleString() + " more: type to search"));
-		if (shown == 0) $list.append($("<div class='empty'/>").text(total > 0 ? "Nothing found" : !connected ? "Connect to Immich first" : optionsLoaded ? "None in Immich" : "Loading\u2026"));
+		if (shown == 0) $list.append($("<div class='empty'/>").text(total > 0 ? "Nothing found" : !connected ? "Connect to Immich first" : optionsLoaded ? picker.none || "None in Immich" : "Loading\u2026"));
 	}
 
 	// ---- the number of photos ----
@@ -258,6 +263,12 @@ var immich = (function() {
 			}
 			if (filter[field] === value) return;
 			filter[field] = value;
+			changed();
+		});
+		$("#immichFilters").on("input change", "[data-lines]", function() {
+			var field = $(this).data("lines"), lines = this.value.split("\n").map($.trim).filter(function(l, i, all) { return l != "" && all.indexOf(l) == i; });
+			if (lines.join("\n") == list(field).join("\n")) return;
+			filter[field] = lines;
 			changed();
 		});
 		$("#immichFilters").on("change", ".immichMonth", function() {

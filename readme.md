@@ -44,7 +44,7 @@ RPS can show the photos on an [Immich](https://immich.app) server (3.2 or later)
 RPS never deletes anything in Immich, so don't give the key a delete permission. The key is stored encrypted for your Windows account only. Another person who uses the same PC enters their own.
 
 **What to expect**
-- **Filters** (Settings > Photos): dates, people, albums, tags, places, cameras, rating, favorites, path, what is in the photo ("sunset at the beach"), and people, albums or tags to leave out. The page shows how many photos match.
+- **Filters** (Settings > Photos): dates, people, albums, tags, places, cameras, rating, favorites, folders, what is in the photo ("sunset at the beach"), and folders, people, albums or tags to leave out. A folder can be part of a path, such as `/Phones/Anna/`. The page shows how many photos match.
 - **Photo index:** the first start reads the list of photos (about half a minute for 120,000), while the slideshow already runs. After that only changes are read. Archived, hidden and locked photos aren't shown.
 - **Without the server:** the slideshow goes on with the photos downloaded last (500 MB by default, Settings > Media).
 - **Photo size:** Immich's preview of about 1440 pixels, or full size (Settings > Media).

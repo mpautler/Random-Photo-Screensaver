@@ -125,6 +125,41 @@ public sealed class ImmichIndexTests : IDisposable
         Assert.All(seen, p => Assert.Contains(server.Assets, a => a.Id == ImmichPath.IdOf(p) && a.Country == "France"));
     }
 
+    [Theory]
+    [InlineData("", "/Phones/Tom/|/phones/sue/", 5)]
+    [InlineData("/Phones/", "/Phones/Tom/|/Phones/Sue/", 3)]
+    [InlineData("/Phones/|/Camera/", "/Tom/", 7)] // Sue 2, Anna 3, Camera 2; Camera/Tom is in both: left out
+    [InlineData("/Phones/Tom/|/Phones/Sue/", "", 5)]
+    [InlineData("/Camera/", "/Phones/", 2)] // folders apart from each other
+    [InlineData("", "/library/", 0)]
+    public async Task Folders_ChosenAndLeftOut_ShowAndCountTheSamePhotos(string only, string not, int expected)
+    {
+        for (int i = 0; i < 3; i++) server.Add($"/library/Phones/Tom/{i}.jpg");
+        for (int i = 0; i < 2; i++) server.Add($"/library/Phones/Sue/20{i}/a.jpg");
+        for (int i = 0; i < 3; i++) server.Add($"/library/Phones/Anna/{i}.jpg");
+        for (int i = 0; i < 2; i++) server.Add($"/library/Camera/{i}.jpg");
+        if (not == "/Tom/") server.Add("/library/Camera/Tom/x.jpg");
+        string[] Lines(string s) => s.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var filter = new ImmichFilter { Folders = Lines(only), NotFolders = Lines(not) };
+        await Update(new ImmichFilter { Favorite = true }); // the index exists; now the filter changes
+        await Update(filter);
+        db.setFilterSQL(FileDatabase.ImmichMatchSQL);
+        Assert.Equal(expected, db.nrImagesFilter());
+        Assert.Equal(expected, await ImmichIndexer.CountAsync(source.Client!, filter, null, Cancel));
+    }
+
+    [Fact]
+    public async Task FolderList_CountsSubfolders()
+    {
+        server.Add("/library/Phones/Tom/1.jpg");
+        server.Add("/library/Phones/Sue/1.jpg");
+        server.Add("/library/Phones/Sue/2020/1.jpg");
+        Assert.Empty(FileDatabase.ImmichFoldersFromFile(Path.Combine(folder, "none.sqlite")));
+        await Update();
+        Assert.Equal(new[] { "/library/ 3", "/library/Phones/ 3", "/library/Phones/Sue/ 2", "/library/Phones/Sue/2020/ 1", "/library/Phones/Tom/ 1" },
+            FileDatabase.ImmichFoldersFromFile(FileDatabase.StorePath(true)).Select(f => f.Key + " " + f.Value));
+    }
+
     [Fact]
     public async Task APhotoRemovedFromTheIndex_IsAlsoGoneFromTheFilteredList()
     {

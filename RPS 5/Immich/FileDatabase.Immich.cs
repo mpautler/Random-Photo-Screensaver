@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 
 namespace RPS {
@@ -13,6 +15,30 @@ namespace RPS {
     partial class FileDatabase {
         /// <summary>Filter for the photos in ImmichMatch.</summary>
         public const string ImmichMatchSQL = "`FileNodes`.id IN (SELECT id FROM ImmichMatch)";
+
+        /// <summary>
+        /// The folders of the photos in the saved index, and the folders those are in, with the number of photos in
+        /// and below each. (Immich has a list too, but the key would need another permission for it.)
+        /// </summary>
+        public static List<KeyValuePair<string, long>> ImmichFoldersFromFile(string storePath) {
+            var folders = new SortedDictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(storePath)) try {
+                using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString())) {
+                    c.Open();
+                    using (var command = new SqliteCommand("SELECT `parentpath`, COUNT(*) FROM `FileNodes` GROUP BY `parentpath`", c))
+                    using (var reader = command.ExecuteReader()) while (reader.Read()) {
+                        string path = reader.IsDBNull(0) ? "" : reader.GetString(0);
+                        for (int i = path.IndexOf('/', 1 <= path.Length ? 1 : 0); i >= 0; i = i + 1 < path.Length ? path.IndexOf('/', i + 1) : -1) {
+                            string folder = path.Substring(0, i + 1);
+                            folders[folder] = (folders.TryGetValue(folder, out long n) ? n : 0) + reader.GetInt64(1);
+                        }
+                    }
+                }
+            } catch (SqliteException e) {
+                System.Diagnostics.Debug.WriteLine("ImmichFoldersFromFile: " + e.Message); // no index yet
+            }
+            return folders.ToList();
+        }
 
         void createImmichTables() {
             this.dbConnector.ExecuteNonQuery("CREATE TABLE IF NOT EXISTS ImmichMatch (id INTEGER PRIMARY KEY); CREATE TABLE IF NOT EXISTS ImmichState (`key` TEXT PRIMARY KEY, `value` TEXT); " +

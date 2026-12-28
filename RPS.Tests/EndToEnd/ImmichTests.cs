@@ -59,6 +59,9 @@ public class ImmichTests
             Assert.True(window.Eval<bool>("$('#immichUseFilter').prop('checked')"));
             window.Eval<string>("$('[data-field=rating]').val('2').trigger('change'); 'ok'");
             window.WaitFor("$('#immichCount').text().indexOf('Shows 2 of 9') >= 0");
+            // Folders: one per line; the second box leaves out
+            window.Eval<string>("$('[data-lines=notFolders]').val('/library/2.jpg\\n\\n/library/7').trigger('input'); 'ok'");
+            window.WaitFor("$('#immichCount').text().indexOf('Shows 1 of 9') >= 0");
             window.CloseWithEscape();
         }
 
@@ -74,7 +77,8 @@ public class ImmichTests
 
         using (var window = ConfigWindow.Open(data))
         {
-            window.WaitFor("$('#immichCount').text().indexOf('Shows 2 of 9') >= 0");
+            window.WaitFor("$('#immichCount').text().indexOf('Shows 1 of 9') >= 0");
+            Assert.Equal("/library/2.jpg|/library/7", window.Eval<string>("$('[data-lines=notFolders]').val().split('\\n').join('|')"));
             Assert.Equal("Italy", window.Eval<string>("$('[data-picker=places] .multiSelectButton .text').text()"));
             Assert.Equal(server.Url, window.Eval<string>("$('#immichServer').val()"));
             Assert.Equal("", window.Eval<string>("$('#immichKey').val()"));

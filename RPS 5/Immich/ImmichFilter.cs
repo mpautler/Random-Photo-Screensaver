@@ -42,7 +42,9 @@ namespace RPS {
         public string To { get; set; } = "";
         public int RecentDays { get; set; } = 365;
         public int DayWindow { get; set; } = 3;           // days around today, in every year
-        public string Folder { get; set; } = "";          // text in the path or file name
+        public string[] Folders { get; set; } = Array.Empty<string>();    // text in the path or file name
+        public string[] NotFolders { get; set; } = Array.Empty<string>(); // see LeavesOut
+        public string Folder { get; set; } = "";          // before there could be several: moved to Folders by Parse
         public string Search { get; set; } = "";          // what the photo shows (Immich's content search)
         public int SearchLimit { get; set; } = 500;       // how many of the best matches
 
@@ -57,6 +59,8 @@ namespace RPS {
                     // null in the JSON: the same as left out
                     if (p.GetValue(f) == null) p.SetValue(f, p.PropertyType == typeof(string) ? "" : Array.CreateInstance(p.PropertyType.GetElementType()!, 0));
                 }
+                if (f.Folder.Trim() != "") f.Folders = f.Folders.Append(f.Folder).ToArray();
+                f.Folder = "";
                 return f;
             } catch (JsonException) {
                 return new ImmichFilter();
@@ -64,6 +68,38 @@ namespace RPS {
         }
 
         public bool HasSearch => !string.IsNullOrWhiteSpace(this.Search);
+
+        static string[] Paths(IEnumerable<string> lines) =>
+            lines.Select(l => (l ?? "").Trim().Replace('\\', '/')).Where(l => l != "").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+        /// <summary>
+        /// Whether the photo is in one of the folders to leave out. Immich can leave out one text only, so
+        /// <see cref="Build"/> doesn't do it: what Immich finds goes through this.
+        /// </summary>
+        public bool LeavesOut(string originalPath) {
+            string path = originalPath.Replace('\\', '/');
+            return Paths(this.NotFolders).Any(p => path.Contains(p, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Filters whose numbers of photos make up the number for this one, as far as Immich can count: all of
+        /// <c>plus</c> less those of <c>minus</c> (null if no folders are left out). (Wanted or unwanted folders) less
+        /// (unwanted folders) is right also when a photo is in both.
+        /// </summary>
+        public (ImmichFilter plus, ImmichFilter? minus) ForCounting() {
+            string[] wanted = Paths(this.Folders), unwanted = Paths(this.NotFolders);
+            if (unwanted.Length == 0) return (this, null);
+            return (wanted.Length == 0 ? this : this.With(wanted.Concat(unwanted)), this.With(unwanted));
+        }
+
+        ImmichFilter With(IEnumerable<string> folders) {
+            var copy = (ImmichFilter)this.MemberwiseClone();
+            copy.Folders = folders.ToArray();
+            return copy;
+        }
+
+        /// <summary>The text as it is: % and _ stand for other characters in Immich.</summary>
+        static JsonObject Contains(string text) => new JsonObject { ["like"] = text.Replace("%", "\\%").Replace("_", "\\_") };
 
         /// <summary>Needs the years there are photos of (months without years, "on this day").</summary>
         public bool NeedsYears => this.DateMode == "day" || this.DateMode == "years" && ValidMonths().Count > 0 && this.Years.Length == 0;
@@ -80,7 +116,7 @@ namespace RPS {
         /// </summary>
         public static JsonObject Base(string? retireTagId) => new ImmichFilter().Build(retireTagId, Array.Empty<int>(), DateTime.Today);
 
-        /// <summary>Immich's search filter for these choices. The content search text isn't part of it.</summary>
+        /// <summary>Immich's search filter for these choices, without the content search text and <see cref="LeavesOut"/>.</summary>
         public JsonObject Build(string? retireTagId, IReadOnlyList<int> knownYears, DateTime today, TimeZoneInfo? zone = null) {
             var f = new JsonObject {
                 ["visibility"] = new JsonObject { ["eq"] = "timeline" },
@@ -94,9 +130,9 @@ namespace RPS {
             AddIds(f, "albumIds", this.Albums, false, this.NotAlbums);
             AddIds(f, "tagIds", this.Tags, false, retireTagId == null ? this.NotTags : this.NotTags.Append(retireTagId));
             if (Clean(this.Cameras).Length > 0) f["model"] = In(this.Cameras);
-            if (!string.IsNullOrWhiteSpace(this.Folder)) f["originalPath"] = new JsonObject { ["like"] = this.Folder.Trim().Replace('\\', '/') };
 
-            // Immich allows one "or" list, so places and date ranges are combined into it
+            // Immich allows one "or" list, so folders, places and date ranges are combined into it
+            var folders = Paths(this.Folders).Select(Contains).ToList();
             var places = new List<(string field, JsonObject value)>();
             if (Clean(this.Countries).Length > 0) places.Add(("country", In(this.Countries)));
             if (Clean(this.States).Length > 0) places.Add(("state", In(this.States)));
@@ -110,18 +146,20 @@ namespace RPS {
             }
             if (places.Count == 1) { f[places[0].field] = places[0].value; places.Clear(); }
             if (dates?.Count == 1) { f["takenAt"] = dates[0]; dates = null; }
-            if (places.Count > 0 || dates != null) {
-                var or = new JsonArray();
-                foreach (var place in places.Count > 0 ? places.Select(p => ((string, JsonObject)?)p) : new (string, JsonObject)?[] { null }) {
-                    foreach (JsonObject? date in dates != null ? dates.Select(d => (JsonObject?)d) : new JsonObject?[] { null }) {
-                        var branch = new JsonObject();
-                        if (place != null) branch[place.Value.Item1] = place.Value.Item2.DeepClone();
-                        if (date != null) branch["takenAt"] = date.DeepClone();
-                        or.Add(branch);
-                    }
-                }
-                f["or"] = or;
+            if (folders.Count == 1) { f["originalPath"] = folders[0]; folders.Clear(); }
+            var branches = new List<JsonObject> { new JsonObject() };
+            void Combine(IReadOnlyCollection<(string field, JsonObject value)> alternatives) {
+                if (alternatives.Count == 0) return;
+                branches = branches.SelectMany(b => alternatives.Select(a => {
+                    var branch = (JsonObject)b.DeepClone();
+                    branch[a.field] = a.value.DeepClone();
+                    return branch;
+                })).ToList();
             }
+            Combine(places);
+            if (dates != null) Combine(dates.Select(d => ("takenAt", d)).ToList());
+            Combine(folders.Select(p => ("originalPath", p)).ToList());
+            if (branches.Count > 1) f["or"] = new JsonArray(branches.ToArray<JsonNode?>());
             return f;
         }
 

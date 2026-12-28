@@ -130,13 +130,19 @@
 								<input type="text" class="noSetting" data-field="search" placeholder="for example: sunset at the beach" spellcheck="false" autocomplete="off"/>
 								<span class="immichSearchLimit">the best <input type="text" inputmode="numeric" class="noSetting immichNumber" data-field="searchLimit" data-number="1" min="1" max="10000" aria-label="Number of matches"/> matches</span>
 							</div>
-							<div class="immichGroup"><span class="immichLabel">Path contains</span>
-								<input type="text" class="noSetting" data-field="folder" placeholder="part of a folder or file name in Immich" spellcheck="false" autocomplete="off"/>
+							<div class="immichGroup"><span class="immichLabel">Only folders</span>
+								<textarea class="noSetting" data-lines="folders" rows="2" wrap="off" placeholder="All folders" aria-label="Only folders, one per line" spellcheck="false"></textarea>
+								<div class="immichPicker" data-picker="folders"></div>
+							</div>
+							<div class="immichGroup"><span class="immichLabel">Leave out folders</span>
+								<textarea class="noSetting" data-lines="notFolders" rows="2" wrap="off" placeholder="None" aria-label="Leave out folders, one per line" spellcheck="false"></textarea>
+								<div class="immichPicker" data-picker="notFolders"></div>
+								<div class="immichHint">One folder per line. Part of a path is enough: /Phones/Anna/ stands for every folder Anna in a folder Phones, with all its subfolders. Upper and lower case are the same.</div>
 							</div>
 							<div class="immichGroup"><span class="immichLabel">Leave out</span><div class="immichPicker" data-picker="without"></div></div>
 						</div>
 						<div class="note">A photo has to match every line you fill in; choices within a line are alternatives (Italy or France). Only people you named in Immich are listed. The filter keeps working while the server is off, with the photos found last. Archived, hidden and locked photos are never shown.</div>
-						<div class="keywords">filter filters exclude include year month date people person face album tag place city country camera rating favorite search content</div>
+						<div class="keywords">filter filters exclude include year month date people person face album tag place city country camera rating favorite search content path folder folders</div>
 						<div class="clear"></div>
 					</div>
 

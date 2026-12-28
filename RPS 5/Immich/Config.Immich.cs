@@ -83,6 +83,7 @@ namespace RPS {
                             people = Options(people.Result), albums = Options(albums.Result),
                             tags = Options(tags.Result.Where(t => !t.Name.Equals(ImmichTags.Retire, StringComparison.OrdinalIgnoreCase))),
                             countries = Values(countries.Result), states = Values(states.Result), cities = Values(cities.Result), cameras = Values(cameras.Result),
+                            folders = FileDatabase.ImmichFoldersFromFile(FileDatabase.StorePath(true)).Select(f => new { id = f.Key, name = f.Key, count = f.Value }),
                             years = years.Result.Select(y => new { id = y.Key, name = y.Key.ToString(), count = y.Value }),
                         };
                     } catch (ImmichException e) {
@@ -109,7 +110,7 @@ namespace RPS {
                             retireTag = (await source.Client.TagsAsync(cancel)).FirstOrDefault(t => t.Name.Equals(ImmichTags.Retire, StringComparison.OrdinalIgnoreCase))?.Id;
                         } catch (ImmichException e) when (!e.Unreachable) { }
                         Task<long> total = source.Client.CountAsync(ImmichFilter.Base(retireTag), cancel);
-                        long count = await source.Client.CountAsync(await ImmichIndexer.SearchFilterAsync(source.Client, filter, retireTag, cancel), cancel);
+                        long count = await ImmichIndexer.CountAsync(source.Client, filter, retireTag, cancel);
                         // The content search puts every photo in order of likeness; the best ones are shown
                         if (filter.HasSearch) count = Math.Min(count, Math.Clamp(filter.SearchLimit, 1, 10000));
                         return new { id, count, total = await total, best = filter.HasSearch };

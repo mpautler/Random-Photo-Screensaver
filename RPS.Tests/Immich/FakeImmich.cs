@@ -201,7 +201,7 @@ public sealed class FakeImmich : IDisposable
                     ("rating", "gte") => a.Rating >= value!.GetValue<int>(),
                     ("country", "in") => a.Country != null && value!.AsArray().Any(v => v!.GetValue<string>() == a.Country),
                     ("model", "in") => a.Camera != null && value!.AsArray().Any(v => v!.GetValue<string>() == a.Camera),
-                    ("originalPath", "like") => a.OriginalPath.Contains(value!.GetValue<string>(), StringComparison.OrdinalIgnoreCase),
+                    ("originalPath", "like") => a.OriginalPath.Contains(value!.GetValue<string>().Replace("\\_", "_").Replace("\\%", "%"), StringComparison.OrdinalIgnoreCase),
                     ("tagIds", "any") => value!.AsArray().Any(v => a.Tags.Contains(v!.GetValue<string>())),
                     ("tagIds", "none") => !value!.AsArray().Any(v => a.Tags.Contains(v!.GetValue<string>())),
                     ("takenAt", "gte") => a.TakenUtc >= Date(value),

@@ -83,7 +83,7 @@ namespace RPS {
             IReadOnlyList<ImmichAsset> first = filter != null && filter.HasSearch
                 ? (await client.SmartSearchAsync(filter.Search, search, Math.Clamp(filter.SearchLimit, 1, 500), null, cancel, true).ConfigureAwait(false)).Assets
                 : await client.RandomAsync(search, 500, cancel).ConfigureAwait(false);
-            this.db.putImmichPhotos(first.Where(a => a.Visible).ToList(), this.known);
+            this.db.putImmichPhotos(first.Where(a => a.Visible && !(filter?.LeavesOut(a.OriginalPath) ?? false)).ToList(), this.known);
             if (filter != null) this.db.setImmichMatches(this.known.Values.ToList());
             this.progress(null);
         }
@@ -171,11 +171,11 @@ namespace RPS {
                 string cursor = null;
                 do {
                     ImmichPage page = await client.SmartSearchAsync(filter.Search, search, Math.Min(limit - found.Count, ImmichClient.PageSize), cursor, cancel).ConfigureAwait(false);
-                    found.AddRange(page.Assets.Select(a => a.Id));
+                    found.AddRange(page.Assets.Where(a => !filter.LeavesOut(a.OriginalPath)).Select(a => a.Id));
                     cursor = page.Assets.Count > 0 ? page.NextCursor : null;
                 } while (cursor != null && found.Count < limit);
             } else {
-                found = await this.ids(client, search, cancel).ConfigureAwait(false);
+                found = await this.ids(client, search, cancel, a => !filter.LeavesOut(a.OriginalPath)).ConfigureAwait(false);
             }
             this.db.setImmichMatches(found.Where(id => this.known.ContainsKey(id)).Select(id => this.known[id]).ToList());
             this.db.setImmichState(StateFilter, filter.Fingerprint(today));
@@ -183,12 +183,12 @@ namespace RPS {
             this.progress(null);
         }
 
-        async Task<List<string>> ids(ImmichClient client, JsonObject filter, CancellationToken cancel) {
+        async Task<List<string>> ids(ImmichClient client, JsonObject filter, CancellationToken cancel, Func<ImmichAsset, bool> keep = null) {
             var found = new List<string>();
             string cursor = null;
             do {
                 ImmichPage page = await client.SearchAsync(filter, false, cursor, cancel).ConfigureAwait(false);
-                found.AddRange(page.Assets.Select(a => a.Id));
+                found.AddRange(page.Assets.Where(a => keep == null || keep(a)).Select(a => a.Id));
                 cursor = page.NextCursor;
             } while (cursor != null);
             return found;
@@ -200,6 +200,14 @@ namespace RPS {
         internal static async Task<JsonObject> SearchFilterAsync(ImmichClient client, ImmichFilter filter, string retireTag, CancellationToken cancel) {
             IReadOnlyList<int> years = filter.NeedsYears ? (await client.YearsAsync(cancel).ConfigureAwait(false)).Select(y => y.Key).ToList() : new List<int>();
             return filter.Build(retireTag, years, DateTime.Today);
+        }
+
+        /// <summary>How many photos match the choices (not looking at the content search).</summary>
+        internal static async Task<long> CountAsync(ImmichClient client, ImmichFilter filter, string retireTag, CancellationToken cancel) {
+            async Task<long> Count(ImmichFilter f) => f == null ? 0 : await client.CountAsync(await SearchFilterAsync(client, f, retireTag, cancel).ConfigureAwait(false), cancel).ConfigureAwait(false);
+            var (plus, minus) = filter.ForCounting();
+            Task<long> less = Count(minus);
+            return Math.Max(0, await Count(plus).ConfigureAwait(false) - await less.ConfigureAwait(false));
         }
 
         static string Stamp(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
