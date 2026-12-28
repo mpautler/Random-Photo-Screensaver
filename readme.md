@@ -177,6 +177,7 @@ History
 - **Next version**
     - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
     - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
+    - After installing or upgrading, the setup offers to open the settings
     - With a filter on, a photo removed from the index can no longer come up again until the filter is refreshed
 
 Design rationale

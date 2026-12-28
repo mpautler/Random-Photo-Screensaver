@@ -1,0 +1,60 @@
+<!--
+  The pages shown while installing: progress, and at the end an offer to open the settings.
+  There is no welcome or licence page; the install starts at once, as before. A silent install (/qn, /qb) shows none of
+  these and doesn't open the settings.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.UiDir)dialog.jpg" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.UiDir)banner.jpg" />
+
+    <!-- Checked by default; no value means not checked -->
+    <Property Id="OPENSETTINGS" Value="1" />
+    <!-- Run by the Finish button, so by the setup window's own process: as the user who started the setup, not
+         elevated. The settings and the Immich key belong to that user. -->
+    <CustomAction Id="OpenSettings" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]RPS5.exe&quot; /c"
+                  Execute="immediate" Return="asyncNoWait" />
+
+    <UI Id="RpsUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Dialog Id="FinishedDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Finish" Type="PushButton" X="304" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="&amp;Finish">
+          <Publish Event="DoAction" Value="OpenSettings" Order="1" Condition="OPENSETTINGS = &quot;1&quot; AND NOT Installed AND ACTION = &quot;INSTALL&quot;" />
+          <Publish Event="EndDialog" Value="Return" Order="2" />
+        </Control>
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Bigger}[ProductName] is ready" />
+        <Control Id="Description" Type="Text" X="135" Y="85" Width="220" Height="80" Transparent="yes" NoPrefix="yes" Hidden="yes"
+                 ShowCondition="NOT Installed AND ACTION = &quot;INSTALL&quot;"
+                 Text="Version [ProductVersion] is installed. In the settings you choose which photos to show and how. You can also open them later from the Start menu, or with the S key while the screensaver runs." />
+        <!-- On the grey strip: a check box can't be transparent, and would be a grey block on the white part -->
+        <Control Id="OpenSettingsBox" Type="CheckBox" X="12" Y="243" Width="270" Height="17" Property="OPENSETTINGS" CheckBoxValue="1"
+                 Hidden="yes" ShowCondition="NOT Installed AND ACTION = &quot;INSTALL&quot;" Text="&amp;Open the settings now" />
+      </Dialog>
+
+      <InstallUISequence>
+        <Show Dialog="FinishedDlg" OnExit="success" />
+      </InstallUISequence>
+      <!-- msiexec /a, which only extracts the files: required by the validation, without the offer -->
+      <AdminUISequence>
+        <Show Dialog="FinishedDlg" OnExit="success" />
+      </AdminUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+  </Fragment>
+</Wix>

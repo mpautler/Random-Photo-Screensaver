@@ -47,7 +47,9 @@ Later versions of this MSI upgrade it with `MajorUpgrade` (same `UpgradeCode`), 
 - WiX 5 is used on purpose: MS-RL licensed without the Open Source Maintenance Fee (WiX 6+) or EULA (WiX 7).
 - The package is x64 so it can write the 64-bit registry view and Program Files, where the original installer put RPS;
   the app itself is x86.
-- There are no setup dialogs (only progress), and `Manufacturer` is a placeholder until branding and licensing are
-  decided.
+- Setup starts at once and shows only progress and a last page (`UI.wxs`, pictures in `ui`) with "Open the settings
+  now", checked by default, after a new install and after an upgrade. The settings open as the user who started the
+  setup, not elevated. Silent installs (`/qn`, `/qb`) show no page and don't open the settings.
+- `Manufacturer` is a placeholder until branding and licensing are decided.
 - Verified: upgrade of an installed 4.5 on a second PC (log: install folder found, old files and the old uninstall
   entry removed, `RPS5.exe`, `exiftool.exe` and the launcher replaced).
