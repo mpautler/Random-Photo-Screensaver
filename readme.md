@@ -44,7 +44,8 @@ RPS can show the photos on an [Immich](https://immich.app) server (3.2 or later)
 RPS never deletes anything in Immich, so don't give the key a delete permission. The key is stored encrypted for your Windows account only. Another person who uses the same PC enters their own.
 
 **What to expect**
-- **Filters** (Settings > Photos): dates, people, albums, tags, places, cameras, rating, favorites, folders, what is in the photo ("sunset at the beach"), and folders, people, albums or tags to leave out. A folder can be part of a path, such as `/Phones/Anna/`. The page shows how many photos match.
+- **Filters** (Settings > Photos): dates, people, albums, tags, places, cameras, rating, favorites, folders, what is in the photo ("sunset at the beach"), and folders, people, albums or tags to leave out. The page shows how many photos match.
+- **Folders in the filters:** "Only folders" and "Leave out folders" take one folder per line, and a photo in any of them counts. Part of a path is enough, and upper and lower case are the same: `/Phones/Anna/` is that folder with its subfolders, and `/Phones/Anna` also matches `/Phones/Anna.2024/`. "Browse" lists the folders once the photo index has been read.
 - **Photo index:** the first start reads the list of photos (about half a minute for 120,000), while the slideshow already runs. After that only changes are read. Archived, hidden and locked photos aren't shown.
 - **Without the server:** the slideshow goes on with the photos downloaded last (500 MB by default, Settings > Media).
 - **Photo size:** Immich's preview of about 1440 pixels, or full size (Settings > Media).
@@ -56,7 +57,7 @@ RPS never deletes anything in Immich, so don't give the key a delete permission.
 ### Retiring photos: RPS Retire
 With photos from Immich, the Delete key tags the photo `RPS/Retire` and stops showing it; the file isn't touched. To bring it back, take the tag off in Immich.
 
-`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip (`_retired.zip`) in its own folder, checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file.
+`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip (`_retired.zip`) in its own folder, checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file. Don't put it in the RPS installation folder: the launcher starts the newest `RPS*.exe` there as the screensaver.
 
 | Command | What it does |
 |---|---|
@@ -178,7 +179,7 @@ History
     - The preview in Screen Saver Settings is now just a picture: one random photo from the photo index, or the logo and name if there are no photos. It no longer runs the whole screensaver (no browser, folder scan or ExifTool, about 10 MB instead of almost 200 MB), only reads the photo index, and no longer makes settings opened next to it read only. The Preview button still runs the full screensaver
     - Delete key (#19): a file that can't be deleted (no permission, read-only folder, in use) is reported once on the slide instead of an error dialog that kept coming back. Network and removable drives have no Recycle Bin, so Delete there asks before deleting permanently (with the confirm dialog on) or leaves the file and says why (with it off); use soft delete to keep a copy
 - **Next version**
-    - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
+    - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, folders to show or leave out, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
     - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
     - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
     - After installing or upgrading, the setup offers to open the settings
