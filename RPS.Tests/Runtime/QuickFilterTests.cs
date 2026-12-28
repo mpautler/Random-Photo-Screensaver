@@ -78,6 +78,42 @@ namespace RPS.Tests.Runtime {
             Assert.Equal(new[] { "2021:1", "2020:1", "2019:2" }, counts.Select(p => p.Key + ":" + p.Value));
         }
 
+        /// <summary>"On this day", for a fixed today: earlier years only, across New Year and with 29 February.</summary>
+        [Theory]
+        [InlineData("2026-06-15", 2, "2019-06-13 00:00:01|2025-06-17 23:59:59", "2019-06-12 23:59:59|2025-06-18 00:00:00|2026-06-15 10:00:00|2026-06-14 10:00:00")]
+        [InlineData("2026-06-15", 0, "2019-06-15 12:00:00", "2019-06-14 12:00:00|2019-06-16 12:00:00")]
+        [InlineData("2026-01-01", 2, "2024-12-30 10:00:00|2025-01-03 10:00:00|2020-01-01 10:00:00", "2025-12-30 10:00:00|2025-12-31 10:00:00|2024-12-29 10:00:00")]
+        [InlineData("2026-12-31", 2, "2025-12-29 10:00:00|2025-01-02 10:00:00|2026-01-02 10:00:00", "2026-12-30 10:00:00|2026-01-03 10:00:00")]
+        [InlineData("2026-02-28", 0, "2024-02-29 10:00:00|2024-02-28 10:00:00", "2024-03-01 10:00:00")]
+        [InlineData("2024-02-29", 0, "2023-02-28 10:00:00|2020-02-29 10:00:00", "2023-03-01 10:00:00|2024-02-29 10:00:00")]
+        public void On_this_day_is_around_today_in_earlier_years(string today, int days, string shown, string notShown) {
+            string[] yes = shown.Split('|'), no = notShown.Split('|');
+            using var c = Library();
+            Exec(c, "DELETE FROM mdb.Metadata; DELETE FROM FileNodes");
+            int id = 0;
+            foreach (string taken in yes.Concat(no)) {
+                Exec(c, "INSERT INTO FileNodes (id, path, modified) VALUES (" + ++id + ", 'p" + id + "', '2001-09-09 00:00:00')");
+                Exec(c, "INSERT INTO mdb.Metadata (id, taken) VALUES (" + id + ", '" + taken + "')");
+            }
+            string sql = MetadataDates.WithOnThisDay("", days, "'" + today + "'");
+            Assert.Equal(Enumerable.Range(1, yes.Length).Select(i => (long)i), FilterIds(c, sql));
+        }
+
+        [Fact]
+        public void On_this_day_combines_with_other_filters_and_shows_those_when_there_are_none() {
+            using var c = Library(); // taken 2019-06-15 (1), 2020-02-01 (2); by modified date 2019-11-05 (3), 2021-06-01 (4)
+            Assert.Equal(new long[] { 1 }, FilterIds(c, MetadataDates.WithOnThisDay("", 2, "'2026-06-14'")));
+            Assert.Equal(new long[] { 4 }, FilterIds(c, MetadataDates.WithOnThisDay("", 2, "'2026-05-31'")));
+            Assert.Equal(new long[] { 1, 2, 3, 4 }, FilterIds(c, MetadataDates.WithOnThisDay("", 2, "'2026-08-20'")));
+            // Photo 1 fits the day but not the other filter: that filter alone, not photo 1
+            Assert.Equal(new long[] { 2, 3 }, FilterIds(c, MetadataDates.WithOnThisDay("`path` = 'b' OR `path` = 'c'", 2, "'2026-06-14'")));
+            Assert.Equal(new long[] { 1 }, FilterIds(c, MetadataDates.WithOnThisDay("`path` = 'a' OR `path` = 'c'", 2, "'2026-06-14'")));
+            // The saved filter: SQLite knows today, and the page's count works with it
+            string today = DateTime.Today.AddYears(-1).ToString("yyyy-MM-dd");
+            Exec(c, "UPDATE mdb.Metadata SET taken = '" + today + " 10:00:00' WHERE id = 2");
+            Assert.Equal(new long[] { 2 }, FilterIds(c, MetadataDates.WithOnThisDay("", 0)));
+        }
+
         [Fact]
         public void Year_counts_from_the_files_work_before_the_column_exists() {
             string dir = Directory.CreateTempSubdirectory("rps-years").FullName;

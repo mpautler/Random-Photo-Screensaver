@@ -94,6 +94,10 @@ public class ImmichFilterTests
         var newYear = f.DateRanges(new[] { 2020 }, new DateTime(2026, 1, 1))!;
         Assert.Contains((new DateTime(2019, 12, 29), new DateTime(2020, 1, 5)), newYear);
         Assert.Contains((new DateTime(2020, 12, 29), new DateTime(2021, 1, 5)), newYear);
+        // Only earlier years: not last week, nor this year's date
+        Assert.DoesNotContain(f.DateRanges(new[] { 2025, 2026 }, new DateTime(2026, 1, 1))!, r => r.to > new DateTime(2025, 6, 1));
+        Assert.Equal(new (DateTime?, DateTime?)[] { (new(2024, 5, 30), new(2024, 6, 4)), (new(2025, 5, 30), new(2025, 6, 4)) },
+            new ImmichFilter { DateMode = "day" }.DateRanges(new[] { 2025, 2026 }, new DateTime(2026, 6, 1))!);
         var leap = new ImmichFilter { DateMode = "day", DayWindow = 0 }.DateRanges(new[] { 2023 }, new DateTime(2024, 2, 29))!;
         Assert.Contains((new DateTime(2023, 2, 28), new DateTime(2023, 3, 1)), leap);
         Assert.NotEqual(f.Fingerprint(Today), f.Fingerprint(Today.AddDays(1)));

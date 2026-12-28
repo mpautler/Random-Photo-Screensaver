@@ -78,6 +78,32 @@ namespace RPS {
             return "substr(" + DateSql + ",6,2) " + (hide ? "NOT IN" : "IN") + " ('" + string.Join("','", list) + "')";
         }
 
+        /// <summary>Most days before and after today for <see cref="OnThisDaySql"/>.</summary>
+        public const int MaxDaysAround = 30;
+
+        /// <summary>
+        /// SQL for "on this day": taken up to <paramref name="days"/> days before or after today's date, in an earlier
+        /// year. SQLite works out today when the filter runs, so a saved filter stays right the next day. 29 February
+        /// counts as the 28th. Around New Year, photos of last week are not from an earlier year (hence the 180 days).
+        /// </summary>
+        /// <param name="now">SQLite's time value and modifiers for today (another day in the tests).</param>
+        public static string OnThisDaySql(int days, string now = "'now','localtime'") {
+            days = Math.Clamp(days, 0, MaxDaysAround);
+            static string Day(string monthDay) => "replace(" + monthDay + ",'02-29','02-28')";
+            var around = Enumerable.Range(-days, 2 * days + 1).Select(d => Day("strftime('%m-%d'," + now + ",'" + d.ToString("+0;-0;+0", CultureInfo.InvariantCulture) + " days')"));
+            return Day("substr(" + DateSql + ",6,5)") + " IN (" + string.Join(",", around) + ") AND " + DateSql + " < date(" + now + ",'-180 days')";
+        }
+
+        /// <summary>
+        /// Adds "on this day" to the other filters (<paramref name="others"/>, may be empty). On a day without such
+        /// photos only the others apply, so that there is always something to show.
+        /// </summary>
+        public static string WithOnThisDay(string? others, int days, string now = "'now','localtime'") {
+            string day = "(" + OnThisDaySql(days, now) + ")";
+            string rest = string.IsNullOrWhiteSpace(others) ? "" : "(" + others + ") AND ";
+            return rest + "(" + day + " OR NOT EXISTS (SELECT 1 FROM `FileNodes` LEFT JOIN mdb.Metadata USING (id) WHERE " + rest + day + "))";
+        }
+
         /// <summary>
         /// Index with just the date taken: reading it instead of the metadata rows (several KB of text each) makes
         /// counting the years of 130,000 photos about five times faster.

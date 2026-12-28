@@ -45,6 +45,7 @@ RPS never deletes anything in Immich, so don't give the key a delete permission.
 
 **What to expect**
 - **Filters** (Settings > Photos): dates, people, albums, tags, places, cameras, rating, favorites, folders, what is in the photo ("sunset at the beach"), and folders, people, albums or tags to leave out. The page shows how many photos match.
+- **On this day** (Dates in the filters): photos from up to 2 days before or after today's date in earlier years; you can change the number of days. On days without any, the other choices apply to photos of any date. Folders have the same as a quick filter.
 - **Folders in the filters:** "Only folders" and "Leave out folders" take one folder per line, and a photo in any of them counts. Part of a path is enough, and upper and lower case are the same: `/Phones/Anna/` is that folder with its subfolders, and `/Phones/Anna` also matches `/Phones/Anna.2024/`. "Browse" lists the folders once the photo index has been read.
 - **Photo index:** the first start reads the list of photos (about half a minute for 120,000), while the slideshow already runs. After that only changes are read. Archived, hidden and locked photos aren't shown.
 - **Without the server:** the slideshow goes on with the photos downloaded last (500 MB by default, Settings > Media).
@@ -180,6 +181,7 @@ History
     - Delete key (#19): a file that can't be deleted (no permission, read-only folder, in use) is reported once on the slide instead of an error dialog that kept coming back. Network and removable drives have no Recycle Bin, so Delete there asks before deleting permanently (with the confirm dialog on) or leaves the file and says why (with it off); use soft delete to keep a copy
 - **Next version**
     - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, folders to show or leave out, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
+    - On this day (Settings > Photos): show only photos from around today's date in earlier years, for folders and Immich. Up to 2 days before or after by default. It follows the date, also when the slideshow runs past midnight, and on days without such photos the others are shown
     - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
     - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
     - After installing or upgrading, the setup offers to open the settings

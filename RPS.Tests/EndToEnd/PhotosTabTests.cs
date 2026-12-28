@@ -72,4 +72,30 @@ public class PhotosTabTests
         string text = window.Eval<string>("$('#useFilter').prop('checked', true); $('#filter').val(\"`filename` LIKE 'photo1%'\"); updatePhotosSummary(); $('#photosSummary').text()");
         Assert.Equal("12 photos and videos in the index; the filters show 4.", text);
     }
+
+    [Fact]
+    public void OnThisDay_TurnsTheFiltersOn_AndIsSaved()
+    {
+        using var data = new TestDataFolder();
+        data.SeedIndex(3);
+        using (var window = ConfigWindow.Open(data))
+        {
+            Assert.Equal("2", window.Eval<string>("$('#quickFilterDays').val()"));
+            window.Eval<string>("$('#quickFilterOnThisDay').prop('checked', true).trigger('change'); $('#quickFilterDays').val('5').trigger('change'); 'ok'");
+            Assert.True(window.Eval<bool>("$('#useFilter').prop('checked')"));
+            // The program can run the filter: it gives a number (which photos is in QuickFilterTests)
+            Assert.Matches("the filters show \\d+\\.$", window.Eval<string>("updatePhotosSummary(); $('#photosSummary').text()"));
+            window.CloseWithEscape();
+        }
+        var settings = data.ReadSettings();
+        Assert.Equal(MetadataDates.WithOnThisDay("", 5), settings["filter"]);
+        Assert.Equal("5", settings["quickFilterDays"]);
+        using (var window = ConfigWindow.Open(data))
+        {
+            Assert.True(window.Eval<bool>("$('#quickFilterOnThisDay').prop('checked')"));
+            window.Eval<string>("$('#quickFilterOnThisDay').prop('checked', false).trigger('change'); 'ok'");
+            Assert.Equal("", window.Eval<string>("$('#filter').val()"));
+            window.CloseWithEscape();
+        }
+    }
 }
