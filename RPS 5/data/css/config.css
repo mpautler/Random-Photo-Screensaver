@@ -224,22 +224,73 @@ a.button.disabled {
 	height: 4em;
 }
 
-/* Quick metadata items: one column per group */
-.quickMetadataItems .quickMetadataGroup {
-	float: left;
-	min-width: 13em;
-	margin: 0 2em 1em 0;
+/* On screen tab: a sample screen, and the items in columns by group */
+#onScreenSample {
+	position: relative;
+	max-width: 760px;
+	aspect-ratio: 16 / 9;
+	margin: 1em 0 0.5em 0;
+	overflow: hidden;
+	color: white;
+	background: linear-gradient(#5d83a8, #8fa9bd 55%, #5b7350 55%, #3d5236);
+	text-shadow: 1px 1px #000000;
 }
-.quickMetadataItems .quickMetadataGroup h3 {
-	margin-top: 0.5em;
+.sampleCorner {
+	position: absolute;
+	max-width: 75%;
+	line-height: 1.5;
 }
-.quickMetadataItems label {
-	display: block;
+.sampleCorner.top { top: 0.5em; }
+.sampleCorner.bottom { bottom: 0.5em; }
+.sampleCorner.left { left: 0.75em; }
+.sampleCorner.right { right: 0.75em; text-align: right; }
+.sampleItem, .sampleItem:visited {
+	color: white;
+	text-decoration: none;
+	padding: 1px 3px;
+	border-radius: 3px;
+}
+.sampleItem:hover, .sampleItem:focus { background-color: rgba(0, 0, 0, 0.35); }
+.sampleItem.selected { background-color: #811788; }
+.sampleItem.clock { font-size: 2.6em; line-height: 1.1; }
+#onScreenTools {
+	min-height: 3.2em;
+	line-height: 3.2em;
+}
+#onScreenTools .itemName {
+	font-size: 1.2em;
+	margin-right: 0.75em;
+}
+#onScreenTools label {
+	display: inline;
+	font-size: 1em;
 	white-space: nowrap;
 }
-.quickMetadataItems label.indent {
-	margin-left: 1.8em;
+#onScreenItems {
+	columns: 24em 3;
+	column-gap: 2.5em;
 }
+.onScreenGroup {
+	break-inside: avoid;
+	padding-bottom: 1em;
+}
+.onScreenGroup h3 { margin: 0.5em 0 0.25em 0; }
+.onScreenItem {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2px 4px;
+	font-size: 1.1em;
+}
+.onScreenItem.selected { background-color: #f6eef7; }
+.onScreenItem select {
+	flex: none;
+	width: 9em;
+	margin-left: 1em;
+}
+[id^=onScreenM] { margin-right: 3em; }
+[id^=onScreenM] > label { display: table; }
+.multi .singleOnly { display: none; }
 
 .keywords {
 	display: none;

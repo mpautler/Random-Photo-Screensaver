@@ -231,6 +231,13 @@ namespace RPS {
 
         public void jsInputChanged(string id, string value) {
             this.setPersistant(id, value, false);
+            // The slideshow behind the settings shows the new layout straight away
+            if (id == OnScreenLayout.SettingKey || id == "quickMetadata" || id == "quickMetadataDateFormat") this.refreshOnScreen();
+        }
+
+        void refreshOnScreen() {
+            if (this.InvokeRequired) { this.BeginInvoke(new Action(this.refreshOnScreen)); return; }
+            if (this.screensaver.monitors != null) foreach (Monitor monitor in this.screensaver.monitors) monitor?.refreshOnScreen();
         }
 
         public void jsSetSelectedEffects(string jsonEffects) {
@@ -543,6 +550,7 @@ namespace RPS {
                 MediaFormats.UpgradeExtensionSettings(this.persistant);
                 SlideHistory.UpgradeHistorySettings(this.persistant);
                 QuickMetadataItems.UpgradeSettings(this.persistant); // before the page defaults: keeps a custom template
+                OnScreenLayout.UpgradeSettings(this.persistant);
                 addMonitorDefaults(this.persistant, Math.Max(nrMonitors, Screen.AllScreens.Length));
                 addPageDefaults(this.persistant);
 

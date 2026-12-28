@@ -2,6 +2,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -135,11 +136,19 @@ namespace RPS {
             Add("State", ImmichClient.Str(exif, "state"));
             Add("Country", ImmichClient.Str(exif, "country"));
             Add("Description", ImmichClient.Str(exif, "description"));
+            Add("PersonInImage", People(a)); // the tag photo programs write names in
             Add("ProjectionType", ImmichClient.Str(exif, "projectionType"));
             string? rating = ImmichClient.Str(exif, "rating");
             if (rating != null && rating != "0") Add("Rating", rating);
             if (ImmichClient.Bool(a, "isFavorite")) Add("Favorite", "Yes");
             return text.ToString();
+        }
+
+        /// <summary>The named people in the photo, without those hidden in Immich.</summary>
+        static string? People(JsonElement a) {
+            if (!a.TryGetProperty("people", out JsonElement people) || people.ValueKind != JsonValueKind.Array) return null;
+            return string.Join(", ", people.EnumerateArray().Where(p => !ImmichClient.Bool(p, "isHidden"))
+                .Select(p => (ImmichClient.Str(p, "name") ?? "").Trim()).Where(n => n != "").Distinct());
         }
 
         /// <summary>The metadata text with another rating (0: none).</summary>

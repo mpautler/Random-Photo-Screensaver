@@ -14,17 +14,20 @@ namespace RPS {
         /// </summary>
         public const string DateTaken = "dateTaken";
 
-        /// <summary>The columns for a "Sort by" value; anything unknown sorts by <paramref name="fallback"/>.</summary>
-        public static string[] For(string? sortBy, string fallback = "path") {
+        /// <summary>
+        /// The columns for a "Sort by" value; anything unknown sorts by <paramref name="fallback"/>. The "path" of a
+        /// photo in Immich starts with its id, so those are sorted by folder and filename instead.
+        /// </summary>
+        public static string[] For(string? sortBy, string fallback = "path", bool immich = false) {
             switch (sortBy) {
-                case "path": return new[] { "path" };
+                case "path": return immich ? new[] { "parentpath", "filename" } : new[] { "path" };
                 case "created": return new[] { "created" };
                 case "modified": return new[] { "modified" };
                 case "size": return new[] { "size" };
                 case "taken": return new[] { DateTaken };
                 // Each folder (often one event) in the order its photos were taken, folders by path
                 case "folderTaken": return new[] { "parentpath", DateTaken };
-                default: return sortBy == fallback ? new[] { "path" } : For(fallback, "path");
+                default: return For(sortBy == fallback ? "path" : fallback, "path", immich);
             }
         }
 

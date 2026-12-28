@@ -214,6 +214,9 @@ var immich = (function() {
 
 	function updateSource() {
 		$("body").toggleClass("source-immich", isImmich());
+		// Immich's "created" date is the date taken, so that order is only offered if it was chosen already
+		$("label[for=sortByCreation]").toggle(!isImmich() || $("#sortByCreation").prop("checked"));
+		if (typeof(onScreenEditor) !== "undefined") onScreenEditor.show();
 		var status = { connected: false };
 		if (host("jsImmichStatus")) try { status = JSON.parse(window.external.jsImmichStatus("dummy")); } catch (e) { }
 		showConnection(status);

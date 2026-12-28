@@ -23,7 +23,9 @@ public sealed class FakeAsset
     public DateTime UpdatedUtc = DateTime.UtcNow.AddDays(-1);
     public long Size = 1000;
     public int? Rating;
-    public string? Country, Camera;
+    public string? Country, State, City, Camera;
+    /// <summary>Names of the people in the photo; "-" before the name: hidden in Immich, "": not named.</summary>
+    public List<string> People = new();
     public Color Colour = Color.SteelBlue;
     public HashSet<string> Tags = new();
 }
@@ -173,9 +175,9 @@ public sealed class FakeImmich : IDisposable
         var found = Assets.Where(a => Matches(a, filter)).ToList();
         if (kind == "statistics") { Json(context, new { total = found.Count }); return; }
         int size = Math.Min(body["size"]!.GetValue<int>(), PageSize);
-        if (kind == "random") { Json(context, found.OrderBy(_ => Random.Shared.Next()).Take(size).Select(a => Dto(a))); return; }
+        if (kind == "random") { Json(context, found.OrderBy(_ => Random.Shared.Next()).Take(size).Select(a => Dto(a, body?["withPeople"]?.GetValue<bool>() == true))); return; }
         int from = int.Parse(body["cursor"]?.GetValue<string>() ?? "0");
-        Json(context, new { assets = new { items = found.Skip(from).Take(size).Select(a => Dto(a)), nextCursor = from + size < found.Count ? (from + size).ToString() : null } });
+        Json(context, new { assets = new { items = found.Skip(from).Take(size).Select(a => Dto(a, body?["withPeople"]?.GetValue<bool>() == true)), nextCursor = from + size < found.Count ? (from + size).ToString() : null } });
     }
 
     bool Matches(FakeAsset a, JsonObject filter)
@@ -216,13 +218,14 @@ public sealed class FakeImmich : IDisposable
     static DateTime Date(JsonNode? value) => DateTimeOffset.Parse(value!.GetValue<string>(), CultureInfo.InvariantCulture).UtcDateTime;
     static string Date(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    static object Dto(FakeAsset a) => new
+    static object Dto(FakeAsset a, bool people = true) => new
     {
         id = a.Id, type = a.Type, originalPath = a.OriginalPath, originalFileName = Path.GetFileName(a.OriginalPath), visibility = a.Visibility,
         isOffline = a.Offline, isTrashed = a.Trashed, isArchived = a.Visibility == "archive", isFavorite = a.Favorite, libraryId = a.LibraryId, livePhotoVideoId = a.LiveVideoId,
         fileCreatedAt = Date(a.TakenUtc), fileModifiedAt = Date(a.TakenUtc), localDateTime = Date(a.TakenUtc), updatedAt = Date(a.UpdatedUtc), width = 640, height = 480,
         duration = a.Type == "VIDEO" ? "12345" : null,
-        exifInfo = new { fileSizeInByte = a.Size, rating = a.Rating, country = a.Country, model = a.Camera },
+        exifInfo = new { fileSizeInByte = a.Size, rating = a.Rating, country = a.Country, state = a.State, city = a.City, model = a.Camera },
+        people = people ? a.People.Select(n => new { id = "p-" + n, name = n.TrimStart('-'), isHidden = n.StartsWith('-') }).ToArray() : null,
     };
 
     void Asset(HttpListenerContext context, HttpListenerRequest request, string[] parts, JsonNode? body)

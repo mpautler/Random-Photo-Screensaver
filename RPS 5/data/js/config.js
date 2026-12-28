@@ -971,6 +971,7 @@ function persistantConfigLoaded() {
 	updateDeleteKeyOptions();
 	updateMouseSensitivityOptions();
 	if (typeof(immich) !== "undefined") immich.loaded();
+	if (typeof(onScreenEditor) !== "undefined") onScreenEditor.loaded();
 	setTimeout(updatePhotosSummary, 0);
 }
 
@@ -1447,11 +1448,13 @@ function initMonitors(count) {
 	if (monitorsInitialised) return;
 	monitorsInitialised = true;
 	if (count > 1) {
-		var m1 = $("#M1")[0];
-		var h = m1.outerHTML ;
-		for(i = count; i > 1; i--) {
-			$(h.replace(/M1/g, "M" + i).replace("Monitor 1", "Monitor " + i)).insertAfter("#M1");
-		}
+		// Each block for monitor 1 is repeated: on the Monitors tab and on the On screen tab
+		["#M1", "#onScreenM1"].forEach(function(block) {
+			var h = $(block)[0].outerHTML;
+			for(i = count; i > 1; i--) {
+				$(h.replace(/M1/g, "M" + i).replace("Monitor 1", "Monitor " + i)).insertAfter(block);
+			}
+		});
 	}
 	$(".multimonitor input, .multimonitor textarea").bind('change keyup input', function() {
 		if (typeof(window.external.InvokeScriptOnMonitor)=== "undefined") {

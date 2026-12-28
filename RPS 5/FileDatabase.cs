@@ -114,6 +114,7 @@ namespace RPS {
                 }
                 command = new SqliteCommand("CREATE INDEX temp.Filter_folder_taken ON Filter(parentpath, " + SortColumns.DateTaken + ");", this.dbConnector.connection);
                 command.ExecuteNonQuery();
+                if (this.immich) this.dbConnector.ExecuteNonQuery("CREATE INDEX temp.Filter_folder_name ON Filter(parentpath, filename);");
                 this.contentChanged();
                 sw.Stop();
                 //Debug.WriteLine("Applying filter: " + DBConnector.ToReadableString(command) + sw.ElapsedMilliseconds + "ms");
@@ -200,7 +201,7 @@ namespace RPS {
             string tableName = this.filterReady();
             SqliteCommand command;
             if (direction == null) direction = new SortOrder(SortOrder.Direction.ASC);
-            string[] columns = SortColumns.For(orderBy, "created");
+            string[] columns = SortColumns.For(orderBy, "created", this.immich);
             command = new SqliteCommand("SELECT * FROM `" + tableName + "` ORDER BY " + SortColumns.OrderBy(columns, direction) + " LIMIT 1 OFFSET " + Math.Abs(offset) + ";", this.dbConnector.connection);
             return DBConnector.executeReaderFirstDataRow(command);
         }
@@ -221,7 +222,7 @@ namespace RPS {
                     return this.getFirstImage(sortByColumn, sortByDirection);
                 }
             } else {
-                string[] columns = SortColumns.For(sortByColumn);
+                string[] columns = SortColumns.For(sortByColumn, "path", this.immich);
                 if (sortByDirection == null) sortByDirection = new SortOrder(SortOrder.Direction.ASC);
                 string than = "<";
 

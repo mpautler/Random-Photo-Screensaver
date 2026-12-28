@@ -49,6 +49,8 @@ RPS never deletes anything in Immich, so don't give the key a delete permission.
 - **Without the server:** the slideshow goes on with the photos downloaded last (500 MB by default, Settings > Media).
 - **Photo size:** Immich's preview of about 1440 pixels, or full size (Settings > Media).
 - **Videos** play from the server as they are, so the same formats work as from folders (see below). Others show a still picture.
+- **On the slides:** Settings > On screen can also show the names of the people in a photo, the state or region, and a heart on favorites. A name you add or change in Immich can take up to a week to appear, because Immich doesn't report it as a change to the photo.
+- **Order:** "Path and filename" sorts by the folder and filename in Immich.
 - **Different from folders:** E opens the photo in Immich, rotating only turns it on the screen, and renaming, hiding and the external editor aren't available.
 
 ### Retiring photos: RPS Retire
@@ -99,6 +101,7 @@ These relied on Internet Explorer or on services that are no longer used:
 | Internet Explorer 8+ requirement, IE version display and IE8 notes on the settings page | Removed | Uses the WebView2 Runtime |
 | Update check and installer download from abscreensavers.com (MD5 check, settings window only) | Replaced | GitHub Releases with SHA-256 check, in every mode |
 | Loading the sample `_custom.monitor.css` | Removed | Your own `css\custom.monitor.css` (ProgramData, user or install data folder) is still loaded |
+| Placing the filename, clock, status or metadata with your own CSS | Changed | Choose their corners in Settings > On screen. CSS rules that move `#filename`, `#clock`, `#indexprogress` or `#quickMetadata` no longer do; colors, fonts and sizes still work (`.quickMetadata` for the photo details) |
 | Windows 7, 8 and 8.1, and 32-bit Windows | Not supported | Use the original RPS 4 |
 
 Compiling from source
@@ -177,6 +180,7 @@ History
 - **Next version**
     - Photos from an Immich server instead of folders (see [Photos from Immich](#photos-from-immich)): filters on people, albums, places, content and more, ratings and retiring from the slideshow, wallpaper and preview, and no access to the files needed. Folders stay the default, and nothing changes for them
     - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
+    - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
     - After installing or upgrading, the setup offers to open the settings
     - With a filter on, a photo removed from the index can no longer come up again until the filter is refreshed
 
@@ -262,7 +266,8 @@ graph TB
 | **DBConnector.cs**, **DBTableDefinition.cs** | SQLite connections and table definitions (Microsoft.Data.Sqlite) |
 | **RandomOrder.cs** | Random order: fewer repeats, and "Show every photo once before repeating" |
 | **ExifToolWrapper.cs** | Runs `exiftool.exe` to read metadata |
-| **Metadata.cs**, **QuickMetadataItems.cs** | The metadata text on the slides: custom template and Quick metadata items |
+| **Metadata.cs**, **QuickMetadataItems.cs** | The photo details on the slides: custom template and separate items |
+| **OnScreenLayout.cs** | Which item is in which corner of the slides (Settings > On screen) |
 | **MediaFormats.cs** | Supported formats and the image/video extension lists |
 | **Immich/** | Photos from Immich: requests (`ImmichClient.cs`), index (`ImmichIndexer.cs`), filters (`ImmichFilter.cs`), downloaded photos (`ImmichMedia.cs`) and the encrypted key (`ImmichConnection.cs`) |
 | **HeifImages.cs** | Converts HEIC photos to JPEG through Windows |

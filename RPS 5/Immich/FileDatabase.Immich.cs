@@ -15,7 +15,8 @@ namespace RPS {
         public const string ImmichMatchSQL = "`FileNodes`.id IN (SELECT id FROM ImmichMatch)";
 
         void createImmichTables() {
-            this.dbConnector.ExecuteNonQuery("CREATE TABLE IF NOT EXISTS ImmichMatch (id INTEGER PRIMARY KEY); CREATE TABLE IF NOT EXISTS ImmichState (`key` TEXT PRIMARY KEY, `value` TEXT);");
+            this.dbConnector.ExecuteNonQuery("CREATE TABLE IF NOT EXISTS ImmichMatch (id INTEGER PRIMARY KEY); CREATE TABLE IF NOT EXISTS ImmichState (`key` TEXT PRIMARY KEY, `value` TEXT); " +
+                "CREATE INDEX IF NOT EXISTS `FileNodes_parentpath_filename` ON `FileNodes` (`parentpath`, `filename`);"); // "Path and filename" order
         }
 
         public string getImmichState(string key) {

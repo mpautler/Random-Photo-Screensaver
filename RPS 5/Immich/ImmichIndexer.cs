@@ -13,7 +13,9 @@ namespace RPS {
     /// the index as it is when the server can't be reached.
     /// </summary>
     class ImmichIndexer {
-        const string StateFull = "lastFull", StateSince = "since", StateServer = "server", StateFilter = "filter", StateRetireTag = "retireTag";
+        const string StateFull = "lastFull", StateSince = "since", StateServer = "server", StateFilter = "filter", StateRetireTag = "retireTag", StateDetails = "details";
+        /// <summary>Raised when more is kept of each photo, so that everything is read again once (2: names of people).</summary>
+        const string Details = "2";
         /// <summary>Everything is read again after this long: a few changes don't alter the "updated" date in Immich.</summary>
         internal static readonly TimeSpan FullEvery = TimeSpan.FromDays(7);
 
@@ -48,7 +50,7 @@ namespace RPS {
                 // isn't mounted, which marks every photo as missing): keep the index as it is
                 if (this.known.Count > 0 && await count(client, ImmichFilter.Base(this.retireTag), cancel).ConfigureAwait(false) == 0) return true;
 
-                bool full = !this.recentFull() || this.db.getImmichState(StateServer) != client.Server;
+                bool full = !this.recentFull() || this.db.getImmichState(StateDetails) != Details || this.db.getImmichState(StateServer) != client.Server;
                 if (!full) full = !await this.changes(client, cancel).ConfigureAwait(false);
                 if (full) await this.everything(client, cancel).ConfigureAwait(false);
                 if (filter != null) await this.match(client, filter, cancel).ConfigureAwait(false);
@@ -110,6 +112,7 @@ namespace RPS {
             this.db.setImmichState(StateSince, newest != "" && string.CompareOrdinal(newest, since) < 0 ? newest : since);
             this.db.setImmichState(StateFull, Stamp(DateTime.UtcNow));
             this.db.setImmichState(StateServer, client.Server);
+            this.db.setImmichState(StateDetails, Details);
         }
 
         /// <summary>What changed since the last update. False if the index then still differs from Immich.</summary>

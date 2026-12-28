@@ -102,24 +102,24 @@ html, body {
 	overflow:hidden;
 }
 
-#filename {
+/* The corners hold lines (.line.info) of items: #filename, #clock, #indexprogress and .quickMetadata (photo details,
+   data-item="dateTaken" etc.). Which item is where is chosen on the On screen tab of the settings. */
+.corner {
+	position: absolute;
 	z-index: 100;
-	left: 0.5em;
-	top: 0.25em;
+	max-width: calc(100% - 1em);
 }
-
-#indexprogress {
-	z-index: 100;
-	left: 0.5em;
-	bottom: 0.5em;
+.corner.left { left: 0.5em; }
+.corner.right { right: 0.5em; text-align: right; }
+.corner.top { top: 0.25em; }
+.corner.bottom { bottom: 0.5em; }
+.corner .line {
+	position: static;
+	width: fit-content;
 }
-
-#quickMetadata {
-	z-index: 100;
-	right: 0.5em;
-	bottom: 0.5em;
-	text-align: right;
-}
+.corner.right .line { margin-left: auto; }
+.corner .separator { white-space: pre; }
+#unplaced { display: none; }
 
 #debug {
 	z-index: 100;
@@ -215,11 +215,12 @@ html, body {
 }
 
 #clock {
+	display: inline-block;
 	font-size: 5em;
-	z-index: 90;
-	right: 0.25em;
-	top: -0.125em;
 }
+/* The digits level with the edges of the screen, without the space above large text */
+.corner.top .line:first-child #clock { margin-top: -0.175em; }
+.corner.right .line:only-child #clock:only-child { margin-right: 0.15em; }
 /*
 .animStart {
 	display: none;

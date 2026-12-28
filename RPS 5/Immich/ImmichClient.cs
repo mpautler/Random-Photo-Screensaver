@@ -110,14 +110,14 @@ namespace RPS {
 
         /// <summary>One page of photos matching the filter, with camera, place and other details if asked for.</summary>
         public Task<ImmichPage> SearchAsync(JsonObject filter, bool details, string? cursor, CancellationToken cancel = default) {
-            var body = new JsonObject { ["size"] = PageSize, ["withExif"] = details, ["filter"] = filter.DeepClone() };
+            var body = new JsonObject { ["size"] = PageSize, ["withExif"] = details, ["withPeople"] = details, ["filter"] = filter.DeepClone() };
             if (cursor != null) body["cursor"] = cursor;
             return this.PageAsync("search/metadata", body, cancel);
         }
 
         /// <summary>One page of photos that look like the text, best matches first.</summary>
         public Task<ImmichPage> SmartSearchAsync(string text, JsonObject filter, int size, string? cursor, CancellationToken cancel = default, bool details = false) {
-            var body = new JsonObject { ["query"] = text.Trim(), ["size"] = Math.Clamp(size, 1, PageSize), ["withExif"] = details, ["filter"] = filter.DeepClone() };
+            var body = new JsonObject { ["query"] = text.Trim(), ["size"] = Math.Clamp(size, 1, PageSize), ["withExif"] = details, ["withPeople"] = details, ["filter"] = filter.DeepClone() };
             if (cursor != null) body["cursor"] = cursor;
             return this.PageAsync("search/smart", body, cancel);
         }
@@ -137,7 +137,7 @@ namespace RPS {
 
         /// <summary>Random photos matching the filter, with details.</summary>
         public async Task<IReadOnlyList<ImmichAsset>> RandomAsync(JsonObject filter, int size, CancellationToken cancel = default) {
-            var body = new JsonObject { ["size"] = Math.Clamp(size, 1, PageSize), ["withExif"] = true, ["filter"] = filter.DeepClone() };
+            var body = new JsonObject { ["size"] = Math.Clamp(size, 1, PageSize), ["withExif"] = true, ["withPeople"] = true, ["filter"] = filter.DeepClone() };
             using var json = await this.JsonAsync(HttpMethod.Post, "search/random", body, cancel, 60).ConfigureAwait(false);
             return json.RootElement.EnumerateArray().Select(ImmichAsset.Parse).Where(a => a != null).Select(a => a!).ToList();
         }

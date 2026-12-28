@@ -55,6 +55,9 @@ namespace RPS {
         //string metadata;
         public MetadataTemplate quickMetadata;
         Hashtable imageSettings = new Hashtable();
+        /// <summary>Whether quickMetadata belongs to the current photo, and what went wrong reading it.</summary>
+        private bool hasMetadata = false;
+        private string metadataMessage;
 
         #region Win32 API functions
 
@@ -306,7 +309,29 @@ namespace RPS {
         [DllImport("user32.dll")]
         static extern bool IsWindow(IntPtr hWnd);
 
+        OnScreenLayout onScreenLayout() {
+            Config config = this.screensaver.config;
+            return OnScreenLayout.Parse(config.hasPersistantKey(OnScreenLayout.SettingKey) ? config.getPersistantString(OnScreenLayout.SettingKey) : null);
+        }
+
+        /// <summary>The current photo's details for the layout: item id and HTML (see showItems in monitor.js).</summary>
+        Dictionary<string, string> onScreenValues() {
+            if (!this.hasMetadata) return new Dictionary<string, string>();
+            Config config = this.screensaver.config;
+            OnScreenLayout layout = this.onScreenLayout();
+            var values = QuickMetadataItems.Values(this.quickMetadata.metadata, layout.Details, config.hasPersistantKey("quickMetadataDateFormat") ? config.getPersistantString("quickMetadataDateFormat") : null);
+            if (layout.Has(OnScreenLayout.Template)) values[OnScreenLayout.Template] = this.quickMetadata.fillTemplate(Utils.HtmlDecode(config.getPersistantString("quickMetadata")));
+            return values;
+        }
+
+        /// <summary>Shows the layout and the current photo's details again after a change in the settings.</summary>
+        public void refreshOnScreen() {
+            this.PostScript("setLayout", this.onScreenLayout().ToJson());
+            this.PostScript("showItems", JsonConvert.SerializeObject(this.onScreenValues()), this.metadataMessage ?? "");
+        }
+
         public void defaultShowHide() {
+            this.PostScript("setLayout", this.onScreenLayout().ToJson());
             this.PostScript("setBackgroundColour", new string[] { Convert.ToString(this.screensaver.config.getPersistant("backgroundColour")) });
             this.PostScript("toggle", new string[] { "#quickMetadata", Convert.ToString(this.screensaver.config.getPersistantBool("showQuickMetadataM" + this.screenNumber)) });
             this.PostScript("toggle", new string[] { "#filename", Convert.ToString(this.screensaver.config.getPersistantBool("showFilenameM" + this.screenNumber)) });
@@ -712,7 +737,8 @@ namespace RPS {
                 string rawMetadata = null;
 
                 this.imageSettings.Clear();
-                this.imageSettings["metadata"] = "";
+                this.hasMetadata = false;
+                this.metadataMessage = null;
 
                 string path = Convert.ToString(this.currentImage["path"]);
                 bool immich = ImmichPath.Is(path);
@@ -744,24 +770,18 @@ namespace RPS {
                         try {
                             rawMetadata = this.screensaver.fileNodes.exifToolGetMetadata(Convert.ToString(this.currentImage["path"]) + Constants.ExifToolMetadataOptions, Convert.ToInt32(this.currentImage["id"]));
                         } catch (System.IO.FileNotFoundException) {
-                            this.imageSettings["metadata"] = "ExifTool not found: '" + this.screensaver.config.getPersistant("exifTool") + "'";
+                            this.metadataMessage = "ExifTool not found: '" + this.screensaver.config.getPersistant("exifTool") + "'";
                         } catch (Exception e) {
-                            this.imageSettings["metadata"] = e.Message;
+                            this.metadataMessage = e.Message;
                         }
                     }
                 }
                 if (rawMetadata != null && rawMetadata != "") {
-                    Config config = this.screensaver.config;
-                    this.quickMetadata = new MetadataTemplate(rawMetadata, Utils.HtmlDecode(config.getPersistantString("quickMetadata")));
-                    string Setting(string key) => config.hasPersistantKey(key) ? config.getPersistantString(key) : null;
-                    if (Setting("quickMetadataMode") == "template") {
-                        this.imageSettings["metadata"] = this.quickMetadata.fillTemplate();
-                    } else {
-                        // The items ticked on the Metadata tab (QuickMetadataItems)
-                        var items = QuickMetadataItems.Selected(key => config.hasPersistantKey(key) ? config.getPersistantBool(key) : (bool?)null);
-                        this.imageSettings["metadata"] = QuickMetadataItems.Format(this.quickMetadata.metadata, items, Setting("quickMetadataDateFormat"));
-                    }
+                    this.quickMetadata = new MetadataTemplate(rawMetadata);
+                    this.hasMetadata = true;
                 }
+                this.imageSettings["items"] = this.onScreenValues();
+                this.imageSettings["metadataMessage"] = this.metadataMessage ?? "";
                 this.imageSettings["mediatype"] = "image";
                 if (immich) {
                     // Videos WebView2 can't play (.avi, .3gp) are shown as the still picture Immich has of them

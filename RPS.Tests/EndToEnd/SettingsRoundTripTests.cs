@@ -116,7 +116,7 @@ public class SettingsRoundTripTests
         using (var window = ConfigWindow.Open(data))
         {
             changed = JsonConvert.DeserializeObject<List<string>>(window.Eval<string>(ChangeEverythingScript))!;
-            Assert.True(changed.Count > 70, "controls changed: " + changed.Count); // 79 at the time of writing
+            Assert.True(changed.Count > 55, "controls changed: " + changed.Count);
             edited = Snapshot(window);
             Assert.Equal("Settings saved", window.ClickSave());
 

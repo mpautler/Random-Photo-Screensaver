@@ -139,6 +139,54 @@ public sealed class ImmichIndexTests : IDisposable
     }
 
     [Fact]
+    public async Task PeoplePlacesAndFavorites_AreKept_WithoutHiddenOrUnnamedPeople()
+    {
+        server.Add("/library/a.jpg", a => { a.People.AddRange(new[] { "Emma", "", "-Stranger", "Jack" }); a.City = "St. Louis"; a.State = "Missouri"; a.Favorite = true; });
+        server.Add("/library/b.jpg");
+        await Update();
+        string[] items = { "people", "cityState", "favorite" };
+        Dictionary<string, string> Shown(int i) => QuickMetadataItems.Values(new MetadataTemplate(db.getMetadataById(db.getIdFromImmichId(server.Assets[i].Id))).metadata, items, null);
+        Assert.Equal(new Dictionary<string, string> { ["people"] = "Emma, Jack", ["cityState"] = "St. Louis, Missouri", ["favorite"] = "\u2665" }, Shown(0));
+        Assert.Empty(Shown(1));
+    }
+
+    [Fact]
+    public async Task AnIndexFromBeforeTheNames_IsReadInFullOnce()
+    {
+        server.Add("/library/a.jpg", a => a.People.Add("Emma"));
+        server.Add("/library/newer.jpg", a => a.UpdatedUtc = DateTime.UtcNow.AddHours(-1)); // the newest change is always read again
+        await Update();
+        long id = db.getIdFromImmichId(server.Assets[0].Id);
+        db.updateMetadataText(id, "Model\tX");
+        await Update(); // nothing changed in Immich: not read again
+        Assert.DoesNotContain("Emma", db.getMetadataById(id));
+        db.setImmichState("details", "");
+        await Update();
+        Assert.Contains("PersonInImage\tEmma", db.getMetadataById(id));
+        Assert.Equal(id, db.getIdFromImmichId(server.Assets[0].Id));
+    }
+
+    [Fact]
+    public async Task PathAndFilename_IsByFolderAndName_NotByImmichsId()
+    {
+        var names = new[] { "/library/b/1.jpg", "/library/a/2.jpg", "/library/a/1.jpg", "/library/c/0.jpg" };
+        foreach (string name in names) server.Add(name);
+        await Update(new ImmichFilter());
+        void InOrder()
+        {
+            DataRow? row = db.getFirstImage("path", new SortOrder("asc"));
+            foreach (string name in names.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                Assert.Equal(server.Assets.Single(a => a.OriginalPath == name).Id, ImmichPath.IdOf((string)row!["path"]));
+                row = db.getImageById(Convert.ToInt64(row["id"]), 1, "path", new SortOrder("asc"));
+            }
+        }
+        InOrder();
+        db.setFilterSQL("size > 0"); // the filtered list has its own index
+        InOrder();
+    }
+
+    [Fact]
     public async Task ARating_ShowsInTheMetadata()
     {
         server.Add("/library/a.jpg", a => a.Rating = 2);
