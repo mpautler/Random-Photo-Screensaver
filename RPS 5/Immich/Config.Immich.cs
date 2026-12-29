@@ -34,12 +34,12 @@ namespace RPS {
                     connection.Save(ImmichSource.DefaultConnectionFile);
                     IReadOnlyList<string> missing = ImmichSource.MissingPermissions(permissions);
                     string message = "Connected to Immich " + version + ".";
-                    if (missing.Count > 0) message += " This key isn't allowed to: " + string.Join(", ", missing) + ".";
+                    if (missing.Count > 0) message += missing.Count == 1 ? " The key lacks 1 permission, marked below." : " The key lacks " + missing.Count + " permissions, marked below.";
                     if (connection.Server.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) message += " The address starts with http, so the key and photos aren't encrypted on the way: fine at home, not over the internet.";
                     this.immichConnectionChanged();
-                    return new { ok = true, connected = true, server = connection.Server, message, missing };
+                    return new { ok = true, connected = true, server = connection.Server, message, missing, granted = permissions };
                 } catch (Exception e) when (e is ImmichException || e is ArgumentException || e is IOException || e is UnauthorizedAccessException) {
-                    return new { ok = false, message = e.Message };
+                    return new { ok = false, message = e.Message, granted = (e as ImmichException)?.Granted };
                 }
             });
         }
@@ -76,10 +76,12 @@ namespace RPS {
                         var people = Try(c.PeopleAsync()); var albums = Try(c.AlbumsAsync()); var tags = Try(c.TagsAsync());
                         var countries = Try(c.SuggestionsAsync("country")); var states = Try(c.SuggestionsAsync("state")); var cities = Try(c.SuggestionsAsync("city"));
                         var cameras = Try(c.SuggestionsAsync("camera-model")); var years = Try(c.YearsAsync());
-                        await Task.WhenAll(people, albums, tags, countries, states, cities, cameras, years);
+                        var granted = Try(c.PermissionsAsync());
+                        await Task.WhenAll(people, albums, tags, countries, states, cities, cameras, years, granted);
                         object Options(IEnumerable<ImmichOption> list) => list.Select(o => new { id = o.Id, name = o.Name, count = o.Count });
                         object Values(IEnumerable<string> list) => list.Select(v => new { id = v, name = v });
                         return new {
+                            granted = granted.Result,
                             people = Options(people.Result), albums = Options(albums.Result),
                             tags = Options(tags.Result.Where(t => !t.Name.Equals(ImmichTags.Retire, StringComparison.OrdinalIgnoreCase))),
                             countries = Values(countries.Result), states = Values(states.Result), cities = Values(cities.Result), cameras = Values(cameras.Result),
