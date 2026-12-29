@@ -130,6 +130,7 @@ the permissions listed in `readme.md` and no delete permission.
 - [ ] Delete adds the tag `RPS/Retire` and stops showing the photo; taking the tag off brings it back
 - [ ] Switching back to folders restores the folder index, filters and history
 - [ ] `RPSRetire` lists the tagged photos and changes nothing. Try `RPSRetire --apply` on copies of photos first
+- [ ] `RPSRetire install` makes the task "RPS Retire"; started from Task Scheduler, it moves a tagged photo and its Last Run Result is 0x0. `issues.log` only has lines about problems
 
 ## Troubleshooting
 
