@@ -43,8 +43,26 @@ public class ImmichTests
 
             window.Eval<string>("$('#immichServer').val('" + server.Url + "'); $('#immichKey').val('nope').trigger('keyup').trigger('change'); $('#immichConnect').click(); 'ok'");
             window.WaitFor("$('#immichResult').text().indexOf('accept the API key') >= 0");
-            window.Eval<string>("$('#immichKey').val('" + FakeImmich.Key + "').trigger('keyup').trigger('change'); $('#immichConnect').click(); 'ok'");
+            Assert.Equal(0, window.Eval<int>("$('#immichPermissions .granted, #immichPermissions .missing').length")); // not known
+
+            // A key that lacks some: they are marked, also when it can't be used at all
+            string Missing() => window.Eval<string>("$('#immichPermissions .missing').map(function() { return $(this).data('permission'); }).get().join()");
+            void Connect() => window.Eval<string>("$('#immichResult').text(''); $('#immichKey').val('" + FakeImmich.Key + "').trigger('keyup').trigger('change'); $('#immichConnect').click(); 'ok'");
+            server.Permissions.Remove("asset.view");
+            server.Permissions.Remove("face.read");
+            Connect();
+            window.WaitFor("$('#immichResult').text().indexOf('tick asset.view for it') >= 0");
+            Assert.Equal("asset.view,face.read", Missing());
+            Assert.Equal(9, window.Eval<int>("$('#immichPermissions .granted').length"));
+            server.Permissions.Add("asset.view");
+            Connect();
+            window.WaitFor("$('#immichResult').text().indexOf('lacks 1 permission') >= 0");
+            Assert.Equal("face.read", Missing());
+            server.Permissions.Add("face.read");
+            Connect();
             window.WaitFor("$('#immichResult').text().indexOf('Connected to Immich 4.0.1') >= 0");
+            Assert.Equal("", Missing());
+            Assert.False(window.Eval<bool>("$('#immichPermissions').prop('open')")); // all OK: folded away
             Assert.Equal("", window.Eval<string>("$('#immichKey').val()"));
             window.WaitFor("$('#immichCount').text().indexOf('all 9 photos') >= 0");
 
@@ -114,11 +132,12 @@ public class ImmichTests
             window.Press(0x34, true);
             Assert.True(WaitUntil(() => server.Assets.Any(a => a.Rating == 4)), "not rated");
 
-            // Delete tags it
+            // Delete tags it, on every monitor as none was chosen
+            int screens = System.Windows.Forms.Screen.AllScreens.Length;
             window.Press(0x2E);
-            Assert.True(WaitUntil(() => server.Assets.Any(a => a.Tags.Count == 1)), "not tagged");
-            FakeAsset retired = server.Assets.Single(a => a.Tags.Count == 1);
-            Assert.Equal(ImmichTags.Retire, server.Tags[retired.Tags.Single()]);
+            Assert.True(WaitUntil(() => server.Assets.Count(a => a.Tags.Count == 1) == screens), "not tagged");
+            FakeAsset[] retired = server.Assets.Where(a => a.Tags.Count == 1).ToArray();
+            Assert.All(retired, a => Assert.Equal(ImmichTags.Retire, server.Tags[a.Tags.Single()]));
 
             // Right arrow: never the retired one or one outside the filter, and different ones
             var seen = new HashSet<string>();
@@ -128,8 +147,8 @@ public class ImmichTests
                 Thread.Sleep(700);
                 seen.Add(window.Eval<string>(shown));
             }
-            Assert.True(seen.Count >= 4, "seen " + seen.Count);
-            Assert.DoesNotContain(seen, s => s.Contains(retired.Id) || s.Contains(server.Assets[6].Id));
+            Assert.True(seen.Count >= Math.Min(4, 6 - screens - 1), "seen " + seen.Count);
+            Assert.DoesNotContain(seen, s => retired.Any(a => s.Contains(a.Id)) || s.Contains(server.Assets[6].Id));
 
             server.Dispose();
             var offline = new HashSet<string>();

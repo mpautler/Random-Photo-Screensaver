@@ -164,6 +164,20 @@ var immich = (function() {
 		$("#immichResult").removeClass("ok warning checking").addClass(kind || "").text(text).toggle(!!text);
 	}
 
+	// Marks what the key has and lacks in the list of permissions; nothing is marked while that isn't known
+	function showPermissions(granted) {
+		var known = !!granted && granted.length > 0;
+		$("#immichPermissions [data-permission]").each(function() {
+			var has = known && (granted.indexOf("all") >= 0 || granted.indexOf($(this).data("permission")) >= 0);
+			$(this).toggleClass("granted", has).toggleClass("missing", known && !has);
+			$(".immichPermissionState", this).text(!known ? "" : has ? "OK" : "Missing");
+		});
+		// Nothing left to do there: folded away
+		var complete = known && $("#immichPermissions .missing").length == 0;
+		$("#immichPermissions").prop("open", !complete);
+		$("#immichPermissions summary").text("Permissions of the API key" + (complete ? ": all OK" : ""));
+	}
+
 	function showConnection(status) {
 		connected = !!status.connected;
 		if (status.server) $("#immichServer").val(status.server);
@@ -185,6 +199,7 @@ var immich = (function() {
 	function connectDone(json) {
 		var r = JSON.parse(json);
 		$("#immichConnect").removeClass("disabled");
+		showPermissions(r.granted);
 		if (!r.ok) return message(r.message, "warning");
 		showConnection(r);
 		message(r.message, r.missing && r.missing.length ? "warning" : "ok");
@@ -198,6 +213,7 @@ var immich = (function() {
 		optionsLoaded = false;
 		options = {};
 		showConnection({ connected: false });
+		showPermissions(null);
 		message("The address and key were removed from this computer.", "ok");
 		count();
 	}
@@ -212,6 +228,7 @@ var immich = (function() {
 		if (r.error) return message(r.error, "warning");
 		options = r;
 		optionsLoaded = true;
+		showPermissions(r.granted);
 		["people", "albums", "tags"].forEach(function(kind) { (r[kind] || []).forEach(function(o) { names[o.id] = o.name; }); });
 		show();
 		$("#immichFilters .immichPicker.open").each(function() { fillPicker($(this)); });

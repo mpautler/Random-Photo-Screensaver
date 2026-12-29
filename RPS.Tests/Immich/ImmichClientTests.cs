@@ -50,7 +50,18 @@ public class ImmichClientTests
         server.Permissions.Remove("asset.view");
         e = await Assert.ThrowsAsync<ImmichException>(() => ImmichSource.TestAsync(server.Url, FakeImmich.Key, Cancel));
         Assert.Contains("asset.view", e.Message);
-        Assert.Contains("retire", string.Join(";", ImmichSource.MissingPermissions(new[] { "asset.read", "asset.view" })));
+        Assert.DoesNotContain("asset.read", e.Message); // it has that one
+        Assert.Contains("asset.read", e.Granted!);
+        Assert.Null((await Assert.ThrowsAsync<ImmichException>(() => ImmichSource.TestAsync(server.Url, "wrong", Cancel))).Granted);
+        Assert.Contains("tag.asset", ImmichSource.MissingPermissions(new[] { "asset.read", "asset.view" }));
+        Assert.Empty(ImmichSource.MissingPermissions(new[] { "all" }));
+    }
+
+    [Fact]
+    public void TheSettingsPage_ListsTheSamePermissions_InTheSameOrder()
+    {
+        string page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "config.html"), System.Text.Encoding.Latin1);
+        Assert.Equal(ImmichSource.Permissions, System.Text.RegularExpressions.Regex.Matches(page, "data-permission=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
     }
 
     [Fact]

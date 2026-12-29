@@ -779,6 +779,48 @@ body.source-immich .foldersOnly, body:not(.source-immich) .immichOnly {
 }
 #immichResult.ok { color: #2a7a2a; }
 #immichResult.warning { color: #b02a00; }
+/* The permissions of the API key, grouped like the API key page in Immich */
+#immichPermissions {
+	margin: 0.5em 0 1em 0;
+	max-width: 46em;
+}
+#immichPermissions summary {
+	cursor: pointer;
+	margin-bottom: 6px;
+}
+.immichPermissionGroup {
+	border: 1px solid #ccc;
+	border-radius: 5px;
+	background-color: #f5f5f5;
+	padding: 6px 12px;
+	margin-bottom: 6px;
+}
+.immichPermissionName {
+	font-family: Consolas, monospace;
+	font-weight: bold;
+	font-size: 1.1em;
+	margin-bottom: 2px;
+}
+#immichPermissions [data-permission] {
+	display: flex;
+	align-items: baseline;
+	padding: 2px 6px;
+	border-radius: 3px;
+}
+#immichPermissions code {
+	flex: 0 0 12em;
+	font-family: Consolas, monospace;
+	font-size: 1em;
+}
+.immichPermissionState {
+	flex: 0 0 5.5em;
+}
+.immichPermissionState:empty { display: none; }
+#immichPermissions .granted .immichPermissionState { color: #2a7a2a; }
+#immichPermissions .granted .immichPermissionState:before { content: "\2713\00a0"; }
+#immichPermissions .missing { background-color: #fbe3dc; }
+#immichPermissions .missing .immichPermissionState { color: #b02a00; font-weight: bold; }
+#immichPermissions .missing .immichPermissionState:before { content: "\2717\00a0"; }
 .immichGroups {
 	border: 1px solid #ccc;
 	border-radius: 5px;

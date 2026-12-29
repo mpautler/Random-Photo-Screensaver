@@ -32,15 +32,21 @@ Photos from Immich
 ------------------
 RPS can show the photos on an [Immich](https://immich.app) server (3.2 or later) instead of those in folders. It then needs no access to the files themselves. It is one or the other: each has its own photo index, filters and slide history, and you can switch back at any time.
 
-**Setting it up:** in Immich, make an API key under Account settings > API keys. In RPS, open Settings > Photos, choose "An Immich server", enter the address and the key, and click Connect.
+**Setting it up:** in Immich, make an API key under Account settings > API keys. In RPS, open Settings > Photos, choose "An Immich server", enter the address and the key, and click Connect. The permissions are in the same order as in Immich, and RPS marks the ones the key has and lacks.
 
-| Permissions of the key | For |
+| Permission of the key | For |
 |---|---|
-| `asset.read`, `asset.view`, `asset.download`, `asset.statistics` | Finding, showing and counting photos and videos |
-| `album.read`, `person.read`, `tag.read` | Filtering by album, person and tag |
-| `tag.create`, `tag.asset` | Retiring photos with the Delete key |
-| `asset.update` | Rating photos with Ctrl+0 to Ctrl+5 |
-| `face.read` | Keeping faces in view when photos move or are cropped |
+| `asset.read` | Find photos (always needed) |
+| `asset.update` | Rate photos with Ctrl+0 to Ctrl+5 |
+| `asset.statistics` | Count photos |
+| `asset.view` | Show photos and videos (always needed) |
+| `asset.download` | Show full size photos and moving GIFs |
+| `album.read` | Filter by album |
+| `face.read` | Keep faces in view when photos move or are cropped |
+| `person.read` | Filter by person |
+| `tag.create` | Retire photos with the Delete key |
+| `tag.read` | Filter by tag |
+| `tag.asset` | Retire photos with the Delete key |
 
 RPS never deletes anything in Immich, so don't give the key a delete permission. The key is stored encrypted for your Windows account only. Another person who uses the same PC enters their own.
 

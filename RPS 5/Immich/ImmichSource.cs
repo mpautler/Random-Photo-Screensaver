@@ -140,19 +140,26 @@ namespace RPS {
 
         public Task RateAsync(string id, int stars, CancellationToken cancel = default) => this.TryAsync(async c => { await c.RateAsync(id, stars, cancel).ConfigureAwait(false); return true; });
 
-        /// <summary>What the key can't do, in words for the settings page. Empty when everything works.</summary>
-        public static IReadOnlyList<string> MissingPermissions(IReadOnlyCollection<string> granted) {
-            if (granted.Contains("all")) return System.Array.Empty<string>();
-            var uses = new (string permission, string use)[] {
-                ("asset.read", "find photos"), ("asset.view", "show photos and videos"), ("asset.download", "show full size photos and moving GIFs"),
-                ("asset.statistics", "count photos"), ("album.read", "filter by album"), ("person.read", "filter by person"), ("tag.read", "filter by tag"),
-                ("tag.create", "retire"), ("tag.asset", "retire"), ("asset.update", "rate"), ("face.read", "keep faces in view"),
-            };
-            return uses.Where(u => !granted.Contains(u.permission)).Select(u => u.permission + " (" + u.use + ")").ToList();
-        }
+        /// <summary>
+        /// What RPS uses, in the order of the API key page in Immich (not alphabetical), so the two can be compared from
+        /// top to bottom. The settings page (config.html) lists the same with what each is for.
+        /// </summary>
+        public static readonly IReadOnlyList<string> Permissions = new[] {
+            "asset.read", "asset.update", "asset.statistics", "asset.view", "asset.download",
+            "album.read",
+            "face.read",
+            "person.read",
+            "tag.create", "tag.read", "tag.asset",
+        };
+
+        /// <summary>The permissions RPS uses that the key doesn't have. Empty when everything works.</summary>
+        public static IReadOnlyList<string> MissingPermissions(IReadOnlyCollection<string> granted) =>
+            granted.Contains("all") ? System.Array.Empty<string>() : Permissions.Where(p => !granted.Contains(p)).ToList();
+
+        static readonly string[] Needed = { "asset.read", "asset.view" };
 
         /// <summary>Without these there is nothing to show.</summary>
-        public static bool Usable(IReadOnlyCollection<string> granted) => granted.Contains("all") || granted.Contains("asset.read") && granted.Contains("asset.view");
+        public static bool Usable(IReadOnlyCollection<string> granted) => !MissingPermissions(granted).Intersect(Needed).Any();
 
         /// <summary>
         /// Tries the address and key. The key is only sent once an Immich server has answered at the address. An
@@ -169,7 +176,9 @@ namespace RPS {
                 using var c = new ImmichClient(candidate, key);
                 if (!await c.PingAsync(cancel).ConfigureAwait(false)) continue;
                 IReadOnlyList<string> permissions = await c.PermissionsAsync(cancel).ConfigureAwait(false);
-                if (!Usable(permissions)) throw new ImmichException("This API key can't show photos: it needs at least asset.read and asset.view", HttpStatusCode.Forbidden);
+                if (!Usable(permissions)) {
+                    throw new ImmichException("This API key can't show photos yet. In Immich, tick " + string.Join(" and ", MissingPermissions(permissions).Intersect(Needed)) + " for it and save, then click Connect again.", HttpStatusCode.Forbidden) { Granted = permissions };
+                }
                 return (new ImmichConnection(candidate, key), await c.VersionAsync(cancel).ConfigureAwait(false), permissions);
             }
             throw new ImmichException("No Immich server answers at " + server);

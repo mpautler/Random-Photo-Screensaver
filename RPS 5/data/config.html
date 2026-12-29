@@ -71,7 +71,31 @@
 							<a id="immichDisconnect" class="button" href="#" style="display: none">Remove from this computer</a>
 						</div>
 						<div id="immichResult" class="note" style="display: none"></div>
-						<div class="note">Make a key in Immich under Account settings &gt; API keys (Immich 3.2 or later) with these permissions: <code>asset.read</code>, <code>asset.view</code>, <code>asset.download</code>, <code>asset.statistics</code>, <code>album.read</code>, <code>person.read</code>, <code>tag.read</code>. Add <code>face.read</code> to keep faces in view when photos move, <code>tag.create</code> and <code>tag.asset</code> to retire photos with the Delete key, and <code>asset.update</code> to rate them. RPS never deletes anything in Immich, so don't give it a delete permission. The key is stored encrypted, for your Windows account only.</div>
+						<div class="note">Make a key in Immich under Account settings &gt; API keys (Immich 3.2 or later) and tick the permissions below. They are in the same order as in Immich. RPS never deletes anything there, so don't give it a delete permission. The key is stored encrypted, for your Windows account only.</div>
+						<details id="immichPermissions" open>
+							<summary>Permissions of the API key</summary>
+							<div class="immichPermissionGroup"><div class="immichPermissionName">asset</div>
+								<div data-permission="asset.read"><span class="immichPermissionState"></span><code>asset.read</code> <span>Find photos <strong>(always needed)</strong></span></div>
+								<div data-permission="asset.update"><span class="immichPermissionState"></span><code>asset.update</code> <span>Rate photos with Ctrl+0 to Ctrl+5</span></div>
+								<div data-permission="asset.statistics"><span class="immichPermissionState"></span><code>asset.statistics</code> <span>Count photos</span></div>
+								<div data-permission="asset.view"><span class="immichPermissionState"></span><code>asset.view</code> <span>Show photos and videos <strong>(always needed)</strong></span></div>
+								<div data-permission="asset.download"><span class="immichPermissionState"></span><code>asset.download</code> <span>Show full size photos and moving GIFs</span></div>
+							</div>
+							<div class="immichPermissionGroup"><div class="immichPermissionName">album</div>
+								<div data-permission="album.read"><span class="immichPermissionState"></span><code>album.read</code> <span>Filter by album</span></div>
+							</div>
+							<div class="immichPermissionGroup"><div class="immichPermissionName">face</div>
+								<div data-permission="face.read"><span class="immichPermissionState"></span><code>face.read</code> <span>Keep faces in view when photos move or are cropped</span></div>
+							</div>
+							<div class="immichPermissionGroup"><div class="immichPermissionName">person</div>
+								<div data-permission="person.read"><span class="immichPermissionState"></span><code>person.read</code> <span>Filter by person</span></div>
+							</div>
+							<div class="immichPermissionGroup"><div class="immichPermissionName">tag</div>
+								<div data-permission="tag.create"><span class="immichPermissionState"></span><code>tag.create</code> <span>Retire photos with the Delete key</span></div>
+								<div data-permission="tag.read"><span class="immichPermissionState"></span><code>tag.read</code> <span>Filter by tag</span></div>
+								<div data-permission="tag.asset"><span class="immichPermissionState"></span><code>tag.asset</code> <span>Retire photos with the Delete key</span></div>
+							</div>
+						</details>
 						<div class="keywords">server url api key connect login photos library</div>
 					</div>
 

@@ -20,6 +20,9 @@ namespace RPS {
         /// <summary>The server didn't answer (off, wrong address, no network), as opposed to refusing the request.</summary>
         public bool Unreachable => this.Status == null || (int)this.Status >= 502 && (int)this.Status <= 504;
 
+        /// <summary>What the key may do, if that is the problem.</summary>
+        public IReadOnlyList<string>? Granted { get; init; }
+
         public ImmichException(string message, HttpStatusCode? status = null, Exception? inner = null) : base(message, inner) { this.Status = status; }
     }
 
