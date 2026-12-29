@@ -27,6 +27,7 @@
     <Compile Include="..\RPS 5\Immich\ImmichClient.cs" Link="Shared\ImmichClient.cs" />
     <Compile Include="..\RPS 5\Immich\ImmichAsset.cs" Link="Shared\ImmichAsset.cs" />
     <Compile Include="..\RPS 5\Immich\ImmichFilter.cs" Link="Shared\ImmichFilter.cs" />
+    <Compile Include="..\RPS 5\Immich\FaceMotion.cs" Link="Shared\FaceMotion.cs" />
     <Compile Include="..\RPS 5\Immich\ImmichConnection.cs" Link="Shared\ImmichConnection.cs" />
     <Compile Include="..\RPS 5\Retirer.cs" Link="Shared\Retirer.cs" />
   </ItemGroup>

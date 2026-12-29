@@ -28,7 +28,8 @@ public sealed class RetireRunnerTests : IDisposable
     }
 
     string Local(string name) => Path.Combine(root, "2024", name);
-    string Zip => Local("_retired.zip");
+    const string ZipName = "_retired2026.zip";
+    string Zip => Local(ZipName);
 
     /// <summary>A photo in Immich and its file.</summary>
     FakeAsset Photo(string name, bool tagged = true, string? text = null)
@@ -39,12 +40,12 @@ public sealed class RetireRunnerTests : IDisposable
         return asset;
     }
 
-    Task<IReadOnlyList<RetireReport>> Run(bool apply = true) =>
-        new RetireRunner(client, new PathMapper(new[] { new PathMapping("/mnt/photos/", root) }), null, apply).RunAsync(null, int.MaxValue, Cancel);
+    Task<IReadOnlyList<RetireReport>> Run(bool apply = true, int year = 2026, string? zipName = null) =>
+        new RetireRunner(client, new PathMapper(new[] { new PathMapping("/mnt/photos/", root) }), zipName, apply, year).RunAsync(null, int.MaxValue, Cancel);
 
-    string[] Zipped()
+    string[] Zipped(string name = ZipName)
     {
-        using var zip = ZipFile.OpenRead(Zip);
+        using var zip = ZipFile.OpenRead(Local(name));
         return zip.Entries.Select(e => e.FullName).Order().ToArray();
     }
 
@@ -70,7 +71,7 @@ public sealed class RetireRunnerTests : IDisposable
         var c = Photo("c.jpg");
         Assert.All(await Run(), r => Assert.Equal(RetireOutcome.Retired, r.Outcome));
         Assert.Equal(new[] { "a.jpg", "c.jpg" }, Zipped());
-        Assert.Equal(new[] { "_retired.zip", "b.jpg" }, Directory.GetFiles(Local("")).Select(Path.GetFileName).Order());
+        Assert.Equal(new[] { ZipName, "b.jpg" }, Directory.GetFiles(Local("")).Select(Path.GetFileName).Order());
         AssertRetired(a);
         AssertRetired(c);
         Assert.Empty(server.Forbidden());
@@ -101,7 +102,7 @@ public sealed class RetireRunnerTests : IDisposable
     public async Task ARunThatStoppedBeforeTheTag_IsFinishedByTheNext()
     {
         var photo = Photo("a.jpg");
-        Assert.True(Retirer.Retire(Local("a.jpg"), null, Cancel).SourceRemoved);
+        Assert.True(Retirer.Retire(Local("a.jpg"), ZipName, Cancel).SourceRemoved);
         Assert.Equal(RetireOutcome.Retired, Assert.Single(await Run()).Outcome);
         Assert.Equal(new[] { "a.jpg" }, Zipped());
         AssertRetired(photo);
@@ -121,6 +122,45 @@ public sealed class RetireRunnerTests : IDisposable
         Assert.Equal(new[] { "a.jpg" }, Zipped());
         AssertRetired(photo);
     }
+
+    [Fact]
+    public async Task EveryYear_HasItsOwnZip()
+    {
+        Photo("old.jpg");
+        await Run(year: 2026);
+        Photo("new.jpg");
+        await Run(year: 2027, zipName: "_retired.zip"); // as an earlier setup saved it
+        Assert.Equal(new[] { "old.jpg" }, Zipped("_retired2026.zip"));
+        Assert.Equal(new[] { "new.jpg" }, Zipped("_retired2027.zip"));
+        Assert.Equal(2, Directory.GetFiles(Local("")).Length);
+    }
+
+    [Theory]
+    [InlineData("_retired2026.zip")]
+    [InlineData("_retired.zip")] // from before the year was in the name
+    public async Task WhatAnEarlierYearStarted_IsFinishedWithoutASecondCopy(string earlier)
+    {
+        var untagged = Photo("untagged.jpg");
+        Assert.True(Retirer.Retire(Local("untagged.jpg"), earlier, Cancel).SourceRemoved);
+        var stuck = Photo("stuck.jpg");
+        File.SetAttributes(Local("stuck.jpg"), FileAttributes.ReadOnly);
+        Assert.False(Retirer.Retire(Local("stuck.jpg"), earlier, Cancel).SourceRemoved);
+        File.SetAttributes(Local("stuck.jpg"), FileAttributes.Normal);
+
+        Assert.All(await Run(year: 2027), r => Assert.Equal(RetireOutcome.Retired, r.Outcome));
+        Assert.Equal(new[] { earlier }, Directory.GetFiles(Local("")).Select(Path.GetFileName));
+        Assert.Equal(new[] { "stuck.jpg", "untagged.jpg" }, Zipped(earlier));
+        AssertRetired(untagged);
+        AssertRetired(stuck);
+    }
+
+    [Theory]
+    [InlineData(null, "_retired2027.zip")]
+    [InlineData("_retired.zip", "_retired2027.zip")]
+    [InlineData("_retired{Year}.zip", "_retired2027.zip")]
+    [InlineData("old {year}", "old 2027.zip")]
+    [InlineData("archive.zip", "archive.zip")] // a name that was chosen stays
+    public void ZipNames(string? saved, string expected) => Assert.Equal(expected, YearlyZip.Name(saved, 2027));
 
     [Fact]
     public async Task AFileInUse_IsNotTouched()
@@ -154,7 +194,7 @@ public sealed class RetireRunnerTests : IDisposable
         Photo("b.jpg");
         File.WriteAllText(Local("b.cr2"), "raw");
         File.WriteAllText(Local("b.xmp"), "of the raw file, maybe");
-        var runner = new RetireRunner(client, new PathMapper(new[] { new PathMapping("/mnt/photos", root) }), null, true);
+        var runner = new RetireRunner(client, new PathMapper(new[] { new PathMapping("/mnt/photos", root) }), null, true, 2026);
         await runner.RunAsync(null, int.MaxValue, Cancel);
         Assert.Equal(new[] { "a.jpg", "b.jpg" }, Zipped());
         runner.SweepSidecars(runner.Moved, Cancel);

@@ -33,8 +33,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RPS 5\RPS 5.csproj" />
+    <!-- Only built, so a change in the shared files that breaks it is noticed -->
+    <ProjectReference Include="..\RPS Retire\RPS Retire.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
     <!-- RPS Retire shares source files with RPS 5, so only its own part is compiled in here -->
     <Compile Include="..\RPS Retire\RetireRunner.cs" Link="Immich\RetireRunner.cs" />
+    <Compile Include="..\RPS Retire\RetireCommand.cs" Link="Immich\RetireCommand.cs" />
+    <Compile Include="..\RPS Retire\IssueLog.cs" Link="Immich\IssueLog.cs" />
+    <Compile Include="..\RPS Retire\Nightly.cs" Link="Immich\Nightly.cs" />
+    <Compile Include="..\RPS Retire\YearlyZip.cs" Link="Immich\YearlyZip.cs" />
   </ItemGroup>
 
   <ItemGroup>

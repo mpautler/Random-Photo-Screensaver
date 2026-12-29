@@ -60,17 +60,20 @@ RPS never deletes anything in Immich, so don't give the key a delete permission.
 ### Retiring photos: RPS Retire
 With photos from Immich, the Delete key tags the photo `RPS/Retire` and stops showing it; the file isn't touched. To bring it back, take the tag off in Immich.
 
-`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip (`_retired.zip`) in its own folder, checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file. Don't put it in the RPS installation folder: the launcher starts the newest `RPS*.exe` there as the screensaver.
+`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip in its own folder, a new one every year (`_retired2026.zip`), checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file. Don't put it in the RPS installation folder: the launcher starts the newest `RPS*.exe` there as the screensaver.
 
 | Command | What it does |
 |---|---|
 | `RPSRetire setup` | Asks for the server, an API key (`asset.read`, `tag.read`, `tag.create`, `tag.asset`) and where the folders in Immich are on this computer |
 | `RPSRetire` | Lists what would be moved; changes nothing |
 | `RPSRetire --apply` | Moves the photos |
+| `RPSRetire install` | Copies the program to `C:\Program Files\RPS Retire` and makes a task that runs it with `--apply` every night at 3:00 (`--time 01:30` for another time) |
 
+- `setup` asks for the name of the zip. `{Year}` in it stands for the year the photo is retired in, not the year it was taken; the default is `_retired{Year}.zip`. A name saved as `_retired.zip`, the default before, now means the same. Existing zips stay as they are.
 - Only photos in an external library are moved, and only if the file is there and as large as Immich says. The rest are skipped, reported, and tried again next time.
 - `.xmp` files and the video file of a live photo go along. With write access to the library, Immich itself writes an `.xmp` file next to a photo when its tags or rating change.
-- To run it regularly, make a task in Windows Task Scheduler for `RPSRetire --apply`, as the same Windows user who ran the setup. The log is `%localappdata%\RPS Retire\retire.log`. The exit code is 0 if all went well, 1 if photos were skipped, and 2 if it couldn't run.
+- **Every night:** run `RPSRetire install` in a Terminal opened as administrator, as the same Windows user who ran the setup (only that user can read the API key). It asks if the task should also run when you are signed out; Windows then asks for your password. If the computer was off, the task runs once it is on again. Run `install` from a newer `RPSRetire.exe` to update it. To remove it: `schtasks /Delete /TN "RPS Retire"`, then delete the folder in Program Files.
+- **Problems** are in `%localappdata%\RPS Retire\issues.log`: photos that were skipped or failed, and why a run stopped. If all goes well nothing is written, so there may be no such file. If the task itself didn't start, Task Scheduler shows it (task "RPS Retire", Last Run Result). The exit code is 0 if all went well, 1 if there were problems with photos, and 2 if it couldn't run.
 
 Supported formats
 -----------------
@@ -186,7 +189,7 @@ History
     - On this day (Settings > Photos): show only photos from around today's date in earlier years, for folders and Immich. Up to 2 days before or after by default. It follows the date, also when the slideshow runs past midnight, and on days without such photos the others are shown
     - Collages (Settings > Slideshow > Slides) instead of one photo at a time: prints scattered on a table, a pile of large photos, a grid, a strip of film, or the newest photo large with the ones before it small. Tick several and they take turns
     - Zoom and pan keeps faces in view for photos from Immich
-    - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder
+    - RPS Retire, a separate program that moves photos retired in Immich into a zip in their own folder, every night if you like
     - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
     - After installing or upgrading, the setup offers to open the settings
     - With a filter on, a photo removed from the index can no longer come up again until the filter is refreshed
