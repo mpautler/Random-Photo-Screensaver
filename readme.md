@@ -60,7 +60,7 @@ RPS never deletes anything in Immich, so don't give the key a delete permission.
 ### Retiring photos: RPS Retire
 With photos from Immich, the Delete key tags the photo `RPS/Retire` and stops showing it; the file isn't touched. To bring it back, take the tag off in Immich.
 
-`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip (`_retired.zip`) in its own folder, checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file. Don't put it in the RPS installation folder: the launcher starts the newest `RPS*.exe` there as the screensaver.
+`RPSRetire.exe` is a separate program that does what "soft delete" does for folders. It moves the original of each tagged photo into a zip in its own folder, a new one every year (`_retired2026.zip`), checks the copy before the original is removed, and changes the tag to `RPS/Retired`. Run it on a computer that can write to the original files. It isn't part of the installer; [build it](#compiling-from-source) and copy the one file. Don't put it in the RPS installation folder: the launcher starts the newest `RPS*.exe` there as the screensaver.
 
 | Command | What it does |
 |---|---|
@@ -69,6 +69,7 @@ With photos from Immich, the Delete key tags the photo `RPS/Retire` and stops sh
 | `RPSRetire --apply` | Moves the photos |
 | `RPSRetire install` | Copies the program to `C:\Program Files\RPS Retire` and makes a task that runs it with `--apply` every night at 3:00 (`--time 01:30` for another time) |
 
+- `setup` asks for the name of the zip. `{Year}` in it stands for the year the photo is retired in, not the year it was taken; the default is `_retired{Year}.zip`. A name saved as `_retired.zip`, the default before, now means the same. Existing zips stay as they are.
 - Only photos in an external library are moved, and only if the file is there and as large as Immich says. The rest are skipped, reported, and tried again next time.
 - `.xmp` files and the video file of a live photo go along. With write access to the library, Immich itself writes an `.xmp` file next to a photo when its tags or rating change.
 - **Every night:** run `RPSRetire install` in a Terminal opened as administrator, as the same Windows user who ran the setup (only that user can read the API key). It asks if the task should also run when you are signed out; Windows then asks for your password. If the computer was off, the task runs once it is on again. Run `install` from a newer `RPSRetire.exe` to update it. To remove it: `schtasks /Delete /TN "RPS Retire"`, then delete the folder in Program Files.

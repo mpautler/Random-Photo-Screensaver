@@ -104,7 +104,7 @@ Problems of --apply are written to issues.log in the folder with the settings; i
             }
             using (one)
             using (var client = new ImmichClient(connection.Server, connection.Key)) {
-                Console.WriteLine(apply ? "Moving photos tagged " + ImmichTags.Retire + " into " + Retirer.ZipNameOrDefault(settings.ZipName)
+                Console.WriteLine(apply ? "Moving photos tagged " + ImmichTags.Retire + " into " + YearlyZip.Name(settings.ZipName, DateTime.Now.Year)
                     : "Only showing what would be done; nothing is changed. Add --apply to move the photos.");
                 var runner = new RetireRunner(client, new PathMapper(settings.Folders), settings.ZipName, apply);
                 var reports = await runner.RunAsync(r => {
@@ -207,7 +207,8 @@ Problems of --apply are written to issues.log in the folder with the settings; i
                 if (found == 0 && !Ask("Use it anyway? (y/n) ").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase)) continue;
                 mappings.Add(mapping);
             }
-            string zip = Retirer.ZipNameOrDefault(Ask("Name of the zip (Enter for " + Retirer.DefaultZipName + "): "));
+            Console.WriteLine("The photos go into a zip in their own folder. {Year} in its name is replaced by the year, for a new zip every year.");
+            string zip = YearlyZip.Pattern(Ask("Name of the zip (Enter for " + YearlyZip.Default + "): "));
 
             new ImmichConnection(server, key).Save(Path.Combine(folder, ImmichConnection.FileName));
             File.WriteAllText(Path.Combine(folder, "settings.json"), JsonSerializer.Serialize(new Settings(mappings, zip), new JsonSerializerOptions { WriteIndented = true }));

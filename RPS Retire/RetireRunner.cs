@@ -55,13 +55,17 @@ namespace RPS {
         readonly ImmichClient client;
         readonly PathMapper mapper;
         readonly string zipName;
+        readonly IReadOnlyList<string> recentZips;
         readonly bool apply;
         string retiredTag = "", retireTag = "";
 
-        public RetireRunner(ImmichClient client, PathMapper mapper, string? zipName, bool apply) {
+        public RetireRunner(ImmichClient client, PathMapper mapper, string? zipName, bool apply, int? year = null) {
             this.client = client;
             this.mapper = mapper;
-            this.zipName = Retirer.ZipNameOrDefault(zipName);
+            // Once for the whole run, also if it goes on past midnight on New Year's Eve
+            int y = year ?? DateTime.Now.Year;
+            this.zipName = YearlyZip.Name(zipName, y);
+            this.recentZips = YearlyZip.Recent(zipName, y);
             this.apply = apply;
         }
 
@@ -119,14 +123,16 @@ namespace RPS {
 
             // Check all of them first: a photo and its video go together or not at all
             var todo = new List<string>();
+            string already = this.zipName;
             foreach (var (file, size) in files) {
-                string? problem = this.Check(file, size, out bool done);
+                string? problem = this.Check(file, size, out string? doneIn);
                 if (problem != null) return new RetireReport(RetireOutcome.Skipped, shown, (file == path ? "" : Path.GetFileName(file) + ": ") + problem);
-                if (!done) todo.Add(file);
+                if (doneIn == null) todo.Add(file);
+                else already = doneIn;
             }
             string names = string.Join(", ", todo.Select(Path.GetFileName));
             if (!this.apply) {
-                return new RetireReport(RetireOutcome.Listed, shown, todo.Count == 0 ? "already in " + this.zipName + "; would only change the tag" : "would move " + names + " into " + this.zipName);
+                return new RetireReport(RetireOutcome.Listed, shown, todo.Count == 0 ? "already in " + already + "; would only change the tag" : "would move " + names + " into " + this.zipName);
             }
 
             // Both tags must work before a file is touched
@@ -134,13 +140,14 @@ namespace RPS {
             await this.client.TagAsync(this.retiredTag, asset.Id, cancel).ConfigureAwait(false);
 
             foreach (string file in todo) {
-                if (this.SameInZip(file)) {
+                string? same = this.ZipWithSame(file);
+                if (same != null) {
                     // An earlier run put it in the zip but couldn't remove the original (in use, or read-only)
                     try {
                         File.Delete(file);
                         continue;
                     } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
-                        return new RetireReport(RetireOutcome.Failed, shown, "'" + Path.GetFileName(file) + "' is in " + this.zipName + " but the original can't be removed: " + e.Message);
+                        return new RetireReport(RetireOutcome.Failed, shown, "'" + Path.GetFileName(file) + "' is in " + same + " but the original can't be removed: " + e.Message);
                     }
                 }
                 RetireResult result = Retirer.Retire(file, this.zipName, cancel);
@@ -152,28 +159,28 @@ namespace RPS {
             }
             this.Moved.AddRange(files.Select(f => f.path));
             await this.client.UntagAsync(this.retireTag, asset.Id, CancellationToken.None).ConfigureAwait(false);
-            return new RetireReport(RetireOutcome.Retired, shown, todo.Count == 0 ? "already in " + this.zipName + "; changed the tag" : "moved " + names + " into " + this.zipName);
+            return new RetireReport(RetireOutcome.Retired, shown, todo.Count == 0 ? "already in " + already + "; changed the tag" : "moved " + names + " into " + this.zipName);
         }
 
         /// <summary>
-        /// Null if the file can be moved, or if it is in the zip already (<paramref name="done"/>: an earlier run
+        /// Null if the file can be moved, or if it is in the zip already (<paramref name="doneIn"/>, its name: an earlier run
         /// stopped before it could change the tag); else what is wrong.
         /// </summary>
-        string? Check(string file, long size, out bool done) {
-            done = false;
+        string? Check(string file, long size, out string? doneIn) {
+            doneIn = null;
             string? folder = Path.GetDirectoryName(file);
             if (folder == null || !Directory.Exists(folder)) return "the folder can't be reached";
             var info = new FileInfo(file);
             if (!info.Exists) {
-                done = size > 0 && this.InZip(Path.Combine(folder, this.zipName), info.Name, size);
-                return done ? null : "the file isn't there";
+                if (size > 0) doneIn = this.recentZips.FirstOrDefault(z => InZip(Path.Combine(folder, z), info.Name, size));
+                return doneIn != null ? null : "the file isn't there";
             }
             if (size <= 0) return "Immich doesn't know the size of the file, so it can't be checked";
             if (info.Length != size) return "the file isn't the one Immich knows (" + info.Length + " bytes instead of " + size + "); Immich looks again after the tag changed, so the next run may do it";
             return this.apply ? Retirer.CheckFolderAccess(folder) : null;
         }
 
-        bool InZip(string zip, string name, long size) {
+        static bool InZip(string zip, string name, long size) {
             if (!File.Exists(zip)) return false;
             try {
                 using ZipArchive archive = ZipFile.OpenRead(zip);
@@ -190,9 +197,10 @@ namespace RPS {
                 || e.FullName.StartsWith(stem + " (", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(")" + ext, StringComparison.OrdinalIgnoreCase)));
         }
 
-        /// <summary>Whether the zip has this very file, byte for byte.</summary>
-        bool SameInZip(string file) {
-            string zip = Path.Combine(Path.GetDirectoryName(file)!, this.zipName);
+        /// <summary>The zip that has this very file, byte for byte, or null.</summary>
+        string? ZipWithSame(string file) => this.recentZips.FirstOrDefault(z => SameInZip(file, Path.Combine(Path.GetDirectoryName(file)!, z)));
+
+        static bool SameInZip(string file, string zip) {
             if (!File.Exists(zip)) return false;
             try {
                 using ZipArchive archive = ZipFile.OpenRead(zip);
