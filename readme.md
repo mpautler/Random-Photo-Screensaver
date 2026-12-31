@@ -201,6 +201,7 @@ History
     - One settings page for everything on the slides (Settings > On screen): choose a corner for the filename, clock, status and each photo detail, stack several in one corner, and see the result on a sample screen. It replaces the Quick metadata items on the Metadata tab and the Information and Clock settings per monitor; what you had chosen is carried over. New details: how long ago, people, state or region, favorite (Immich)
     - After installing or upgrading, the setup offers to open the settings
     - With a filter on, a photo removed from the index can no longer come up again until the filter is refreshed
+    - Closing the screensaver while it is still starting no longer shows "WebView2 Initialization Error (E_ABORT)"
 
 Design rationale
 ----------------

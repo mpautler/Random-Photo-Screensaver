@@ -144,6 +144,10 @@ namespace RPS {
                 // Navigate using virtual host name
                 browser.Navigate($"https://rps.local/{Constants.ConfigHtmlFile}");
             }
+            catch (Exception ex) when (this.IsDisposed || this.Disposing || this.screensaver.applicationClosing) {
+                // Closed while WebView2 was starting, which then fails with E_ABORT: nothing to report
+                Debug.WriteLine($"[Config] Closed during initialization: {ex.Message}");
+            }
             catch (Exception ex) {
                 MessageBox.Show($"Failed to initialize WebView2: {ex.Message}\n\nPlease ensure WebView2 Runtime is installed.", 
                     "WebView2 Initialization Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
