@@ -19,7 +19,8 @@ public class CollageTests
     public void Collage_FillsUp_HighlightsAfterAKey_AndLosesARetiredPhoto()
     {
         using var server = new FakeImmich();
-        for (int i = 0; i < 12; i++) server.Add($"/library/{i}.jpg", a => a.Colour = Color.FromArgb(20 * i, 100, 200 - 10 * i));
+        // Random order avoids the photos shown lately on any monitor, at most half of all: enough for several monitors
+        for (int i = 0; i < 50; i++) server.Add($"/library/{i}.jpg", a => a.Colour = Color.FromArgb(5 * i, 100, 200 - 4 * i));
         using var data = new TestDataFolder();
         Connect(data, server);
         data.SetSetting("slideStyle", "collage");

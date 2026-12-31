@@ -124,6 +124,8 @@ namespace RPS {
             } catch (Exception ex) when (this.IsPreviewGone()) {
                 Debug.WriteLine($"[Monitor {this.id}] Preview closed during initialization: {ex.Message}");
                 if (!this.IsDisposed) this.Close();
+            } catch (Exception ex) when (this.IsClosing()) {
+                Debug.WriteLine($"[Monitor {this.id}] Closed during initialization: {ex.Message}");
             } catch (Exception ex) {
                 Debug.WriteLine($"[Monitor {this.id}] Init exception: {ex.Message}");
                 MessageBox.Show($"Error initializing Monitor: {ex.Message}\n\n{ex.StackTrace}");
@@ -226,6 +228,11 @@ namespace RPS {
                 Debug.WriteLine($"[Monitor {this.id}] Preview closed during initialization: {ex.Message}");
                 if (!this.IsDisposed) this.Close();
             }
+            catch (Exception ex) when (this.IsClosing()) {
+                // A key or a moving mouse ended the screensaver while WebView2 was starting, which then fails with
+                // E_ABORT. Nothing to report: a dialog here would also keep the program running
+                Debug.WriteLine($"[Monitor {this.id}] Closed during initialization: {ex.Message}");
+            }
             catch (Exception ex) {
                 Debug.WriteLine($"[Monitor {this.id}] ERROR: {ex.Message}");
                 Debug.WriteLine($"[Monitor {this.id}] Stack trace: {ex.StackTrace}");
@@ -305,6 +312,11 @@ namespace RPS {
         /// <summary>True in preview mode once the preview box (the parent window) no longer exists.</summary>
         private bool IsPreviewGone() {
             return this.previewParent != IntPtr.Zero && (this.IsDisposed || !IsWindow(this.previewParent));
+        }
+
+        /// <summary>True once this window is closed or the whole program is closing.</summary>
+        private bool IsClosing() {
+            return this.IsDisposed || this.Disposing || this.screensaver.applicationClosing;
         }
 
         private IntPtr previewParent;
